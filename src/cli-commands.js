@@ -64,19 +64,22 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     return { list: listParsers, install: installParsers, verify: verifyParsers }[operands[0]](parserOptions);
   }
   const projectRoot = options.projectRoot || process.cwd();
+  // `directory` takes projectRoot itself as the project, such as one nested inside another's repository.
+  const rootMode = options.rootMode;
   const stackPackages = await cliStackPackages(projectRoot, options.stackPackages || []);
-  if (command === 'init') return initialize({ projectRoot, stackPackages });
+  if (command === 'init') return initialize({ projectRoot, rootMode, stackPackages });
   if (command === 'templates') {
-    const templateOptions = { projectRoot, stackPackages, templateSources: options.templateSources };
+    const templateOptions = { projectRoot, rootMode, stackPackages, templateSources: options.templateSources };
     return operands[0] === 'list' ? listTemplates(templateOptions) : applyTemplate({ ...templateOptions, templateId: operands[1] });
   }
-  if (command === 'migrate') return migrate({ environment: process.env, projectRoot, stackPackages });
-  if (command === 'skills') return syncSkills({ projectRoot, stackPackages });
+  if (command === 'migrate') return migrate({ environment: process.env, projectRoot, rootMode, stackPackages });
+  if (command === 'skills') return syncSkills({ projectRoot, rootMode, stackPackages });
   if (command === 'passes') {
     // `done master-pass <pass...>` records a Master pass that ran those passes; `done <pass...>`, each pass.
     const master = operands[1] === 'master-pass';
     return recordPassDone({
       projectRoot,
+      rootMode,
       ...(options.request === undefined ? { master, passes: operands.slice(master ? 2 : 1) } : { request: options.request }),
       at: options.at ?? null,
       commitRecord: options.commit,
@@ -85,17 +88,18 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   // adopt, prompt, check, migrate and inspect environment check resource inputs against the CLI's own environment: it
   // runs in the shell whose commands they are about, so that is the Env those commands receive.
   if (command === 'adopt') {
-    return adoptProject({ environment: process.env, projectRoot, request: operands.join(' '), stackPackages });
+    return adoptProject({ environment: process.env, projectRoot, rootMode, request: operands.join(' '), stackPackages });
   }
   if (command === 'codex') return installCodex();
   if (command === 'collaboration') {
     if (operands[0] === 'show') {
-      return { action: 'show', ...await inspectCollaboration({ projectRoot }) };
+      return { action: 'show', ...await inspectCollaboration({ projectRoot, rootMode }) };
     }
     return {
       action: 'set',
       ...await setCollaboration({
         projectRoot,
+        rootMode,
         tone: operands[1],
         responseLength: operands[2],
         experience: operands[3],
@@ -110,7 +114,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
       return { action: 'list', status: 'ok', profiles: await listEngineeringProfiles() };
     }
     if (operands[0] === 'show') {
-      if (!operands[1]) return { action: 'show', ...await inspectEngineering({ projectRoot }) };
+      if (!operands[1]) return { action: 'show', ...await inspectEngineering({ projectRoot, rootMode }) };
       const [baseline, profile] = await Promise.all([
         readEngineeringBaseline(),
         engineeringProfile(operands[1]),
@@ -132,12 +136,12 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     }
     return {
       action: 'set',
-      ...await setEngineeringProfile({ profile: operands[1], projectRoot }),
+      ...await setEngineeringProfile({ profile: operands[1], projectRoot, rootMode }),
     };
   }
   if (command === 'stack') {
     if (operands[0] === 'list') {
-      return { status: 'ok', pieces: await listStackPieces({ projectRoot, stackPackages }) };
+      return { status: 'ok', pieces: await listStackPieces({ projectRoot, rootMode, stackPackages }) };
     }
     return addStack({ pieces: operands.slice(1), projectRoot, stackPackages });
   }
@@ -145,13 +149,14 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     return generatePrompt({
       environment: process.env,
       projectRoot,
+      rootMode,
       task: options.task || 'work',
       request: operands.join(' '),
       stackPackages,
     });
   }
-  if (command === 'context') return getContext({ paths: operands, projectRoot, stackPackages });
-  if (command === 'index') return indexCodebase({ projectRoot, queries: operands, stackPackages, callWeb: options.callWeb });
+  if (command === 'context') return getContext({ paths: operands, projectRoot, rootMode, stackPackages });
+  if (command === 'index') return indexCodebase({ projectRoot, rootMode, queries: operands, stackPackages, callWeb: options.callWeb });
   if (command === 'inspect') {
     if (operands[0] === 'section') {
       return {
@@ -159,6 +164,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
         ...await inspectStackSection({
           name: operands.slice(1).join(' '),
           projectRoot,
+          rootMode,
           stackPackages,
         }),
       };
@@ -172,12 +178,12 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     };
     return {
       inspection: operands[0],
-      ...await inspections[operands[0]]({ projectRoot, stackPackages }),
+      ...await inspections[operands[0]]({ projectRoot, rootMode, stackPackages }),
     };
   }
   if (command === 'hook') {
     if (operands[0] === 'discover') {
-      return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot }) };
+      return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot, rootMode }) };
     }
     return {
       kind: 'session',
@@ -187,6 +193,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
           hostDriverInput: { scope: 'session' },
         }),
         projectRoot,
+        rootMode,
         stackPackages,
       }),
     };
@@ -194,6 +201,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   if (command === 'verify') {
     return verify({
       projectRoot,
+      rootMode,
       signal,
       stackPackages,
       onEvent: (event) => {

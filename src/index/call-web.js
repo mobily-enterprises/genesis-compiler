@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { CALL_CERTAINTIES, CALL_METHODS, EXACT_CALL_METHODS, FUNCTION_KINDS, MAX_CALLEE_LENGTH, MAX_CALL_TARGETS, MAX_CALLS_PER_FILE, functionId } from './architecture-observations.js';
 import { GenesisError } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { sha256 } from './utils.js';
 
 export const CALL_WEB_SCHEMA = 'genesis.call-web.v1';
@@ -403,8 +403,8 @@ export function validateCallWeb(document, { files } = {}) {
  * without it the saved Machine City supplies it. Returns null when no call web
  * matches the current Machine City.
  */
-export async function readCallWeb({ projectRoot = process.cwd(), identity } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function readCallWeb({ projectRoot = process.cwd(), identity, rootMode = 'repository' } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Call web' });
   let expected = identity;
   if (expected === undefined) {
     try { expected = JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8')).architecture?.callWeb?.identity ?? null; }

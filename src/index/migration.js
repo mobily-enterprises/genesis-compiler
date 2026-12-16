@@ -2,7 +2,7 @@ import { readBlueprint } from './blueprint.js';
 import { materializeDefaultCollaboration } from './collaboration.js';
 import { readEngineering } from './engineering.js';
 import { asDiagnostic, GenesisError } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { initializeProject } from './init.js';
 import { inspectProgram } from './program.js';
 import {
@@ -47,8 +47,8 @@ const MIGRATIONS = new Map([
   [2, materializeDefaultCollaboration],
 ]);
 
-export async function migrateProject({ projectRoot, stackPackages = [] } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function migrateProject({ projectRoot, stackPackages = [], rootMode = 'repository' } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Migration' });
   const initial = await inspectProjectFormatAtRoot(root);
   if (initial.status === 'uninitialized') {
     throw new GenesisError(
@@ -84,6 +84,7 @@ export async function migrateProject({ projectRoot, stackPackages = [] } = {}) {
   const initialized = await initializeProject({
     allowUnresolvedSections: true,
     projectRoot: root,
+    rootMode: 'directory',
     stackPackages,
   });
   const changedFiles = uniqueSorted([...migratedFiles, ...initialized.changedFiles]);

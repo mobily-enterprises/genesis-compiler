@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { fail } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { runGitText, runProcess } from './process.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
@@ -147,7 +147,7 @@ export function unknownRecordMessage(unknown) {
  * @returns the passes recorded (the Master pass first), their time, `commit`, the commit each counts from where it is
  * known (`at`, or the commit Genesis made), `committed`, the commit Genesis made or null, and the files changed
  */
-export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, commitRecord = false, now = new Date() } = {}) {
+export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, commitRecord = false, now = new Date(), rootMode = 'repository' } = {}) {
   const unknown = passes.find((id) => !RECORDED_IDS.includes(id));
   if (unknown !== undefined) {
     fail('PASS_UNKNOWN', `${JSON.stringify(unknown)} is not a pass this Genesis knows; use one of ${RECORDED_IDS.join(', ')}; a Genesis release that added it records it.`);
@@ -156,7 +156,7 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
     fail('PASS_RECORD_PASSES_INVALID', `Name each pass to record once, one or more of ${PASS_IDS.join(', ')}; `
       + `for a ${MASTER_PASS.title}, name ${MASTER_PASS.task} first, then the passes it ran.`);
   }
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Pass record' });
   const format = await inspectProjectFormatAtRoot(root);
   if (format.status !== 'current') {
     fail('PASS_RECORD_PROJECT_REQUIRED', `Passes are recorded in a current Genesis project; this one is ${format.status} (next action: ${format.action}).`);

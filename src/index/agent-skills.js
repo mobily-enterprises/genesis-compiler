@@ -661,7 +661,7 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
  */
 export async function syncManagedCopies({ projectRoot, stack } = {}) {
   const skills = await syncProjectSkills({ projectRoot, stack });
-  const plugin = await installOpenCodePlugin({ projectRoot });
+  const plugin = await installOpenCodePlugin({ projectRoot, rootMode: 'directory' });
   const changedFiles = [...skills.changedFiles, ...plugin.changedFiles].sort();
   return { ...skills, status: changedFiles.length > 0 ? 'updated' : 'unchanged', changedFiles };
 }
@@ -715,7 +715,7 @@ async function ignoredCopies(projectRoot, names) {
   return {
     names: new Set(names.filter((name) => ignored.has(`${SKILLS_ROOT}/${name}/SKILL.md`))),
     stalePlugin: ignored.has(OPENCODE_PLUGIN_PATH)
-      && (await inspectOpenCodePlugin({ projectRoot })).status !== 'current',
+      && (await inspectOpenCodePlugin({ projectRoot, rootMode: 'directory' })).status !== 'current',
   };
 }
 

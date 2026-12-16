@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
-import { gitContext, inspectionRoot } from './git.js';
+import { inspectionRoot } from './git.js';
 import { COLLABORATION_PATH } from './paths.js';
 import { normalizeSource, writeFileAtomic } from './utils.js';
 
@@ -379,8 +379,9 @@ export async function setProjectCollaboration({
   requirements,
   responseLength,
   tone,
+  rootMode = 'repository',
 } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Collaboration' });
   const current = await readCollaboration(root);
   const next = parseCollaborationSource(renderCollaboration({
     tone: tone ?? current.tone,

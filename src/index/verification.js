@@ -1,6 +1,6 @@
 import { runProcess } from './process.js';
 import { asDiagnostic } from './errors.js';
-import { gitContext, inspectionRoot } from './git.js';
+import { inspectionRoot } from './git.js';
 import { clearVerification, writeVerification } from './project-state.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { missingStackResources } from './stack-preflight.js';
@@ -29,8 +29,9 @@ export async function verifyProject({
   signal,
   stackPackages = [],
   timeoutMs = DEFAULT_FINITE_COMMAND_TIMEOUT_MS,
+  rootMode = 'repository',
 } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Verification' });
   const stack = await readStack(root, { stackPackages });
   const resolvedEnvironment = withStackEnvironmentDefaults(
     environment,

@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, readlink, rename, rm, symlink } from 'node:fs
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { genesisHookCommand } from './hook-command.js';
 import { isAtomicTemporary, writeFileAtomic } from './utils.js';
 
@@ -14,8 +14,8 @@ const TURN_COMMAND = genesisHookCommand('turn');
 const OWNED_COMMANDS = new Set([...SESSION_COMMANDS, TURN_COMMAND,
   genesisHookCommand('session')]);
 
-async function renderedSettings(projectRoot) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+async function renderedSettings(projectRoot, rootMode = 'repository') {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Claude hooks' });
   const location = path.join(root, SETTINGS_PATH);
   let source = null;
   let value = {};
@@ -101,8 +101,8 @@ export async function claudeSkillLinks(root, write = false) {
   return { changedFiles, ...(warnings.length ? { warnings } : {}) };
 }
 
-export async function installClaudeHooks({ projectRoot } = {}) {
-  const { root, location, source, rendered } = await renderedSettings(projectRoot);
+export async function installClaudeHooks({ projectRoot, rootMode } = {}) {
+  const { root, location, source, rendered } = await renderedSettings(projectRoot, rootMode);
   const result = await claudeSkillLinks(root, true);
   if (source !== rendered) {
     await writeFileAtomic(location, rendered);
@@ -111,8 +111,8 @@ export async function installClaudeHooks({ projectRoot } = {}) {
   return { status: result.changedFiles.length ? 'updated' : 'unchanged', ...result };
 }
 
-export async function inspectClaudeHooks({ projectRoot } = {}) {
-  const { root, source, rendered } = await renderedSettings(projectRoot);
+export async function inspectClaudeHooks({ projectRoot, rootMode } = {}) {
+  const { root, source, rendered } = await renderedSettings(projectRoot, rootMode);
   const { changedFiles, warnings } = await claudeSkillLinks(root);
   return { status: source === null ? 'missing' : source !== rendered || changedFiles.length ? 'outdated' : 'current',
     ...(warnings ? { warnings } : {}) };

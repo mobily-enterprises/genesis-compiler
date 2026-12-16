@@ -8,7 +8,7 @@ import { syncAgentIntegrations } from './agent-integrations.js';
 import { GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES } from './code-index.js';
 import { COLLABORATION_SKELETON_SOURCE } from './collaboration.js';
 import { ENGINEERING_SKELETON_SOURCE } from './engineering.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import {
   BLUEPRINT_PATH,
   COLLABORATION_PATH,
@@ -58,8 +58,9 @@ export async function initializeProject({
   allowUnresolvedSections = false,
   projectRoot,
   stackPackages = [],
+  rootMode = 'repository',
 } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Initialization' });
   const projectFormat = await inspectProjectFormatAtRoot(root);
   requireCurrentProjectFormat(projectFormat, { allowUninitialized: true });
   const created = (await Promise.all([
@@ -77,7 +78,7 @@ export async function initializeProject({
   const stack = await readStack(root, { allowUnresolvedSections, stackPackages });
   const decisions = stackDecisionResult(stack);
   const skills = await syncProjectSkills({ projectRoot: root, stack });
-  const integrations = await syncAgentIntegrations({ projectRoot: root });
+  const integrations = await syncAgentIntegrations({ projectRoot: root, rootMode: 'directory' });
   const version = projectFormat.status === 'uninitialized'
     ? await createIfMissing(root, PROJECT_VERSION_PATH, CURRENT_PROJECT_FORMAT_SOURCE)
     : null;

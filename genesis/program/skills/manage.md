@@ -36,7 +36,10 @@ produce override diagnostics. No second copy of skill content is maintained.
 
 `genesis init`, `genesis adopt`, `genesis migrate`, and `genesis stack add`
 synchronize complete standard Agent Skill directories below `.agents/skills/`.
-`syncSkills()` and `genesis skills sync` perform that synchronization alone,
+`syncSkills()` and `genesis skills sync` perform that synchronization alone
+(`rootMode: "directory"` or `--root-mode directory` for a project nested inside
+another project's repository, whose copies and OpenCode plugin then stay in that
+folder),
 with the OpenCode plugin, returning changed paths, diagnostics, and a fresh
 inspection. They do not initialize hooks or other project files, migrate formats,
 build indexes, install packages, or execute verification. A second

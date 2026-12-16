@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { OPENCODE_PLUGIN_PATH } from './paths.js';
 import { writeFileAtomic } from './utils.js';
 
@@ -16,8 +16,8 @@ async function existingSource(location) {
   }
 }
 
-export async function installOpenCodePlugin({ projectRoot } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function installOpenCodePlugin({ projectRoot, rootMode = 'repository' } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'OpenCode plugin' });
   const location = path.join(root, OPENCODE_PLUGIN_PATH);
   const source = await readFile(OPENCODE_PLUGIN_SOURCE, 'utf8');
   if (await existingSource(location) === source) {
@@ -27,8 +27,8 @@ export async function installOpenCodePlugin({ projectRoot } = {}) {
   return { status: 'updated', changedFiles: [OPENCODE_PLUGIN_PATH] };
 }
 
-export async function inspectOpenCodePlugin({ projectRoot } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function inspectOpenCodePlugin({ projectRoot, rootMode = 'repository' } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'OpenCode plugin' });
   const current = await existingSource(path.join(root, OPENCODE_PLUGIN_PATH));
   const source = await readFile(OPENCODE_PLUGIN_SOURCE, 'utf8');
   return { status: current === source ? 'current' : current === null ? 'missing' : 'outdated' };

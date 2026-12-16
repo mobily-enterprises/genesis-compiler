@@ -5,7 +5,7 @@ import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js
 import { indexedFunctions } from './code-index.js';
 import { asDiagnostic, GenesisError } from './errors.js';
 import { readEngineering } from './engineering.js';
-import { gitContext } from './git.js';
+import { gitContext, inspectionRoot } from './git.js';
 import { inspectProgram } from './program.js';
 import { readStack } from './stack.js';
 import { normalizeRelative } from './utils.js';
@@ -60,13 +60,16 @@ function stackContracts(stack) {
   ];
 }
 
-export async function contextForProjectPaths({ paths, projectRoot, stackPackages = [] } = {}) {
+export async function contextForProjectPaths({ paths, projectRoot, rootMode = 'repository', stackPackages = [] } = {}) {
   if (!Array.isArray(paths) || paths.length === 0) {
     throw new GenesisError('CONTEXT_PATH_REQUIRED', 'Genesis context requires at least one project path.');
   }
-  const location = await gitContext(projectRoot);
+  // A nested project's paths are relative to the project, never to the repository around it.
+  const location = rootMode === 'directory'
+    ? { repositoryRoot: await inspectionRoot({ projectRoot, rootMode, subject: 'Context' }) }
+    : await gitContext(projectRoot);
   const root = location.repositoryRoot;
-  const targets = [...new Set(paths.map((value) => projectPath(root, location.workingDirectory, value)))];
+  const targets = [...new Set(paths.map((value) => projectPath(root, location.workingDirectory ?? root, value)))];
   const [program, stack, engineering] = await Promise.all([
     inspectProgram(root).catch((error) => ({
       status: 'invalid',

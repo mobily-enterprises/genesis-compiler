@@ -1,4 +1,5 @@
 import process from 'node:process';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { asDiagnostic, fail } from './index/errors.js';
@@ -50,6 +51,9 @@ const USAGE = `Usage:
 
 Options:
   --project-root <path>  Set the project root (default: current directory)
+  --root-mode <mode>     repository (default): the Git worktree around the project
+                         root; directory: the project root itself, such as a
+                         project nested inside another's repository
   --stack-package <name> Add an installed external Stack package (repeatable)
   --template-source <namespace=repository[#branch]> Add a template catalogue (repeatable)
   --task <task>          Select the prompt task (default: work)
@@ -137,6 +141,7 @@ function parseCommand(argv) {
         'call-web': { type: 'boolean', default: false },
         directory: { type: 'string' },
         'project-root': { type: 'string' },
+        'root-mode': { type: 'string' },
         'stack-package': { type: 'string', multiple: true, default: [] },
         'template-source': { type: 'string', multiple: true, default: [] },
         request: { type: 'string' },
@@ -155,6 +160,7 @@ function parseCommand(argv) {
     callWeb: parsed.values['call-web'],
     directory: parsed.values.directory,
     projectRoot: parsed.values['project-root'],
+    rootMode: parsed.values['root-mode'],
     stackPackages: parsed.values['stack-package'],
     templateSources: parsed.values['template-source'].map((source) => {
       const separator = source.indexOf('=');
@@ -169,6 +175,14 @@ function parseCommand(argv) {
   const operands = parsed.positionals;
   if (options.claudePart !== undefined && (command !== 'hook' || operands[0] !== 'session' || !/^[1-4]$/u.test(options.claudePart) || options.json)) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --claude-part requires hook session, a part from 1 to 4, and no --json.');
+  }
+  if (options.rootMode !== undefined) {
+    if (!['repository', 'directory'].includes(options.rootMode)) {
+      fail('CLI_ARGUMENT_INVALID', 'Use --root-mode repository or --root-mode directory.');
+    }
+    if (command === 'parsers') fail('CLI_OPTION_NOT_APPLICABLE', 'Option --root-mode is not applicable to parsers.');
+    // A directory project root is taken as given, so it is made absolute from the current directory.
+    options.projectRoot = path.resolve(options.projectRoot || process.cwd());
   }
   if (command !== 'parsers' && (options.all || options.directory !== undefined)) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Options --all and --directory apply only to parsers commands.');
@@ -553,9 +567,9 @@ async function executeCommand(parsed, { signal, hostContext }) {
   return runCommand(parsed, { signal, hostContext, progress: (message) => line(process.stderr, message) });
 }
 
-async function optionalProjectFormat(projectRoot) {
+async function optionalProjectFormat(projectRoot, rootMode) {
   try {
-    return await inspectProjectFormat({ projectRoot });
+    return await inspectProjectFormat({ projectRoot, rootMode });
   } catch (error) {
     if (error?.code === 'GIT_REPOSITORY_REQUIRED') return null;
     throw error;
@@ -610,7 +624,7 @@ export async function runCli(argv = process.argv.slice(2)) {
       }
     }
     const projectFormat = hookResult || parsed.command === 'parsers'
-      ? null : await optionalProjectFormat(projectRoot);
+      ? null : await optionalProjectFormat(projectRoot, options.rootMode);
     const formatDiagnostic = projectFormatDiagnostic(projectFormat);
     if (formatDiagnostic && !options.json) {
       line(process.stderr, `WARNING: ${formatDiagnostic.message}`);

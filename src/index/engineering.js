@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { ENGINEERING_PATH } from './paths.js';
 import { normalizeSource, writeFileAtomic } from './utils.js';
 
@@ -235,8 +235,8 @@ export function listEngineeringProfileCatalog() {
   return Promise.all(PROFILE_IDS.map(engineeringProfile));
 }
 
-export async function inspectProjectEngineering({ projectRoot } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function inspectProjectEngineering({ projectRoot, rootMode = 'repository' } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Engineering' });
   const [engineering, profiles] = await Promise.all([
     readEngineering(root),
     listEngineeringProfileCatalog(),
@@ -252,8 +252,8 @@ export async function inspectProjectEngineering({ projectRoot } = {}) {
   };
 }
 
-export async function selectEngineeringProfile({ profile, projectRoot } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function selectEngineeringProfile({ profile, projectRoot, rootMode = 'repository' } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Engineering' });
   const selected = await engineeringProfile(profile);
   const current = await readEngineering(root);
   const rendered = renderEngineering({

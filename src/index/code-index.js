@@ -8,7 +8,7 @@ import { inspectNpmPackages, recheckNpmInputs } from './code-indexers/npm-packag
 import { asDiagnostic, GenesisError } from './errors.js';
 import { buildCityPresentation } from './city-presentation.js';
 import { cityPathExcluded } from './stack-city-presentation.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { isProjectContentPath } from './paths.js';
 import { inspectProgram } from './program.js';
 import { inspectSubsystemsAtRoot } from './subsystems.js';
@@ -409,11 +409,12 @@ export async function buildProjectIndex({
   observations = null,
   callWeb = false,
   signal,
+  rootMode = 'repository',
 } = {}) {
   signal?.throwIfAborted();
   const observationReader = typeof observations === 'function' ? observations : null;
   if (observationReader) observations = null;
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Index' });
   const stack = await readStack(root, { allowUnresolvedSections, stackPackages });
   const packageRoots = stackPackageRoots(stack);
   const includePath = filePath => isProjectContentPath(filePath) && !packageRoots.some(directory => filePath === directory || filePath.startsWith(`${directory}/`));

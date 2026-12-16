@@ -1394,6 +1394,17 @@ of a Git worktree, whose files `inspectProject()` and `inspectPasses()` still
 list through Git. Their default stays `"repository"`, which discovers the root
 once per call.
 
+Every other operation that takes a `projectRoot` (initialization, adoption,
+migration, Skills sync and inspection, agent integrations, session context,
+prompts, context, the index, checks, verification, the pass record and
+templates) accepts the same `rootMode`, and the command line takes it as
+`--root-mode directory`. `"directory"` is how a project nested inside another
+project's repository, such as `public/` of a repository with its own Genesis
+files at its root, is its own project: Genesis reads and writes only that folder,
+and names its files from it, while Git still answers for the repository around
+it. Without it, Genesis discovers the repository's root and works on the outer
+project.
+
 `inspectStackSections({ names, projectRoot, rootMode, stackPackages })` returns
 an array of those same section results in the requested order. Names must be
 distinct and the array must be nonempty. It discovers the root once and reads

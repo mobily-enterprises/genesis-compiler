@@ -27,6 +27,10 @@ its repository discovery and trust checks.
 Hosts can read several named opaque sections together from one fresh Stack
 read, retaining each section's existing result and a shared Stack identity.
 Repeated calls observe current files rather than reusing a cached declaration.
+A project can also live in a folder inside another project's repository. When
+the host or person names that folder as the project's own root, every Genesis
+operation, Skills sync included, reads and writes only that folder and names its
+files from it; without that choice Genesis works on the repository's root.
 
 The person describes the product in a non-technical Blueprint and may select a
 project-wide engineering approach. Every approach keeps implementation easy to

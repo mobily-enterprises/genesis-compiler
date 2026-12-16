@@ -43,17 +43,21 @@ const STATUS_PATH_FIELD = { 1: 8, 2: 9, u: 10 };
  * The Git-visible files at `projectRoot` (a repository root) that `includePath` accepts, as Git's status sees them:
  * `unchanged`, each file whose working copy Git knows matches its index entry, with that entry's `{ oid, mode }`,
  * which Git keeps current from the file's metadata without reading it; and `changed`, the others (modified, added,
- * untracked, deleted or unmerged), sorted. Two Git processes, whatever the size of the codebase.
+ * untracked, deleted or unmerged), sorted. Paths are relative to `projectRoot`, which may be a folder inside its
+ * repository (a nested project). Three Git processes, whatever the size of the codebase.
  * @returns {Promise<{ unchanged: Map<string, { oid: string, mode: number }>, changed: string[] }>}
  */
 export async function gitVisibleFileChanges(projectRoot, { includePath = () => true } = {}) {
-  const [index, status] = await Promise.all([
+  const [index, status, prefix] = await Promise.all([
     runGit(projectRoot, ['ls-files', '-z', '--stage', '--', '.']),
     // Status compares the index with the working tree; it never rewrites the index here.
     runGit(projectRoot, ['status', '--porcelain=v2', '-z', '--untracked-files=all', '--no-renames', '--ignore-submodules=all', '--', '.'], {
       env: { GIT_OPTIONAL_LOCKS: '0' },
     }),
+    // Status names paths from the repository's root, while ls-files names them from projectRoot.
+    runGitText(projectRoot, ['rev-parse', '--show-prefix']),
   ]);
+  const relative = (file) => file.slice(prefix.length);
   const unchanged = new Map();
   for (const entry of index.stdout.toString('utf8').split('\0')) {
     const tab = entry.indexOf('\t');
@@ -66,11 +70,11 @@ export async function gitVisibleFileChanges(projectRoot, { includePath = () => t
   const entries = status.stdout.toString('utf8').split('\0');
   for (let position = 0; position < entries.length; position += 1) {
     const entry = entries[position];
-    if (entry.startsWith('? ')) changed.add(entry.slice(2));
+    if (entry.startsWith('? ')) changed.add(relative(entry.slice(2)));
     else if (Object.hasOwn(STATUS_PATH_FIELD, entry[0])) {
       const fields = entry.split(' ');
       // An ordinary entry whose working tree matches the index keeps the index's identity.
-      if (entry[0] !== '1' || fields[1][1] !== '.') changed.add(fields.slice(STATUS_PATH_FIELD[entry[0]]).join(' '));
+      if (entry[0] !== '1' || fields[1][1] !== '.') changed.add(relative(fields.slice(STATUS_PATH_FIELD[entry[0]]).join(' ')));
       if (entry[0] === '2') position += 1;
     }
   }

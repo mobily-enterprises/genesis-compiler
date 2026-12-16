@@ -3,7 +3,7 @@ import { readCollaboration } from './collaboration.js';
 import { inspectProjectSkills } from './agent-skills.js';
 import { readStack, stackPendingDiagnostics } from './stack.js';
 import { asDiagnostic } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
 import { changedFixedBindings, stackResourceInputs } from './stack-preflight.js';
@@ -68,8 +68,9 @@ export async function checkProject({
   environment = null,
   projectRoot,
   stackPackages = [],
+  rootMode = 'repository',
 } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Check' });
   const projectFormat = await inspectProjectFormatAtRoot(root);
   if (!['current', 'uninitialized'].includes(projectFormat.status)) {
     return formatMismatchResult(projectFormat);
@@ -120,10 +121,11 @@ export async function checkProject({
   const resourceInputs = stackResourceInputs({ environment, stack });
   const missingResources = resourceInputs.missing;
   const changedBindings = changedFixedBindings(stack);
-  const verification = await inspectVerification({ projectRoot: root, stack });
+  const verification = await inspectVerification({ projectRoot: root, rootMode: 'directory', stack });
   const projectEnvironment = await inspectProjectEnvironment({
     environment,
     projectRoot: root,
+    rootMode: 'directory',
     stackPackages,
   });
   const pendingStack = stackPendingDiagnostics(stack);

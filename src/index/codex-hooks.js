@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { classifyProjectKind } from './project-files.js';
 import { writeFileAtomic } from './utils.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
@@ -84,8 +84,8 @@ async function installedHooksSource(location) {
   }
 }
 
-async function renderedHooks(projectRoot) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+async function renderedHooks(projectRoot, rootMode = 'repository') {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Codex hooks' });
   const location = path.join(root, HOOKS_PATH);
   const { source, value } = await installedHooksSource(location);
   if (value.description === LEGACY_GENESIS_HOOKS_DESCRIPTION) delete value.description;
@@ -99,21 +99,21 @@ async function renderedHooks(projectRoot) {
   return { source, rendered, location };
 }
 
-export async function inspectCodexHooks({ projectRoot } = {}) {
-  const { source, rendered } = await renderedHooks(projectRoot);
+export async function inspectCodexHooks({ projectRoot, rootMode } = {}) {
+  const { source, rendered } = await renderedHooks(projectRoot, rootMode);
   return { status: source === rendered ? 'current' : source === null ? 'missing' : 'outdated' };
 }
 
-export async function installCodexHooks({ projectRoot } = {}) {
-  const { source, rendered, location } = await renderedHooks(projectRoot);
+export async function installCodexHooks({ projectRoot, rootMode } = {}) {
+  const { source, rendered, location } = await renderedHooks(projectRoot, rootMode);
   if (source === rendered) return { status: 'unchanged', changedFiles: [] };
   await writeFileAtomic(location, rendered);
   return { status: 'updated', changedFiles: [HOOKS_PATH] };
 }
 
-export async function codexAdoptionRecommendation({ projectRoot = process.cwd() } = {}) {
+export async function codexAdoptionRecommendation({ projectRoot = process.cwd(), rootMode = 'repository' } = {}) {
   let root;
-  try { root = (await gitContext(projectRoot)).repositoryRoot; } catch { return { status: 'not-applicable', output: '' }; }
+  try { root = await inspectionRoot({ projectRoot, rootMode, subject: 'Codex discovery' }); } catch { return { status: 'not-applicable', output: '' }; }
   if ((await inspectProjectFormatAtRoot(root)).status !== 'uninitialized') {
     return { status: 'not-applicable', output: '' };
   }

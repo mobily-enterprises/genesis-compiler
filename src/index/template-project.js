@@ -4,7 +4,7 @@ import { parseBlueprintSource } from './blueprint.js';
 import { buildProjectIndex } from './code-index.js';
 import { GenesisError } from './errors.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { initializeProject } from './init.js';
 import { GENESIS_BOOTSTRAP_PATHS, inspectProject } from './project-inspection.js';
 import { runGit, runGitText } from './process.js';
@@ -69,15 +69,15 @@ async function filesBelow(root, relative = '') {
 }
 
 async function assertSeedable(root, stackPackages) {
-  const inspection = await inspectProject({ projectRoot: root, stackPackages });
+  const inspection = await inspectProject({ projectRoot: root, rootMode: 'directory', stackPackages });
   if (!inspection.templateEligible) {
     throw new GenesisError('TEMPLATE_PROJECT_NOT_EMPTY', 'This project contains existing content or Genesis needs attention. Its source was preserved.', { inspection });
   }
 }
 
 /** Apply one complete source tree without changing Git history or running application commands. */
-export async function applyTemplate({ projectRoot, templateId, stackPackages = [], templateSources = [] } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function applyTemplate({ projectRoot, templateId, stackPackages = [], templateSources = [], rootMode = 'repository' } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Template' });
   // The lock directory also holds the scratch repositories, so a host that
   // confines Git to the project accepts them and they never outlive the lock.
   const lockPath = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis-template.lock']));

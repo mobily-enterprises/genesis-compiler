@@ -15,7 +15,7 @@ import { listStackCatalogPieces } from './stack-catalog.js';
 import { normalizeStackPieceId } from './stack-piece.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { asDiagnostic, GenesisError } from './errors.js';
-import { gitContext, inspectionRoot } from './git.js';
+import { inspectionRoot } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
 import { stackResourceInputs } from './stack-preflight.js';
@@ -418,8 +418,8 @@ function passPromptGuidance({ pass, stack, run, report, deep, connected }) {
  * the pass request alone, a narrowed pass or a run over a base, which is never the pass.
  * @returns {Promise<{ master: boolean, passes: string[] } | null>}
  */
-export async function requestedPasses({ projectRoot, request }) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function requestedPasses({ projectRoot, request, rootMode = 'repository' }) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Pass record' });
   const [support, { record }] = await Promise.all([projectPassSupport(root), inspectPassRecord(root)]);
   const offered = PASSES.filter((pass) => support.unavailableFor(pass) === null);
   const starts = await passRecordStarts(root, [MASTER_PASS, ...offered].map(({ task }) => [task, record[task] ?? null]));
@@ -607,7 +607,7 @@ async function generateStartPrompt({
   sessionPrompt,
   stackPackages,
 }) {
-  inspection ??= await inspectProject({ projectRoot: root, stackPackages });
+  inspection ??= await inspectProject({ projectRoot: root, rootMode: 'directory', stackPackages });
   if (inspection.state === 'adoption') {
     return {
       status: 'ready', task: 'start',
@@ -719,8 +719,8 @@ async function generateStartPrompt({
  * Post-change or a pass's prose). A host offers a Stack-dependent operation, such as an automatic UI pass,
  * from this answer instead of inferring it from component ids.
  */
-export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [] } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [], rootMode = 'repository' } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Prompt tasks' });
   const stack = await readStack(root, { stackPackages });
   const lanes = {
     adopt: stack.adoption,
@@ -840,6 +840,7 @@ export async function generateProjectPrompt({
   sessionContextInstalled = false,
   stackPackages = [],
   task = 'work',
+  rootMode = 'repository',
 } = {}) {
   if (!TASKS.has(task)) {
     throw new GenesisError('PROMPT_TASK_INVALID', `Prompt task must be one of: ${[...TASKS].join(', ')}.`);
@@ -848,7 +849,7 @@ export async function generateProjectPrompt({
     || pendingResources.some((entry) => typeof entry?.component !== 'string' || typeof entry?.id !== 'string')) {
     throw new TypeError('pendingResources lists the resources the host creates later, each as { component, id }.');
   }
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Prompt' });
   const userRequest = requestText(request, task);
   // A pass task's prompt sends the agent to the serving Genesis's skill for it, so that Genesis must have it; a
   // Master pass runs other passes through that Genesis, so it must run them too. A self-contained pass's prompt
@@ -886,7 +887,7 @@ export async function generateProjectPrompt({
   const masterGuidance = master
     ? await masterPromptGuidance({ root, request: userRequest, support: passSupport })
     : null;
-  const openingInspection = task === 'start' ? await inspectProject({ projectRoot: root, stackPackages }) : null;
+  const openingInspection = task === 'start' ? await inspectProject({ projectRoot: root, rootMode: 'directory', stackPackages }) : null;
   if (openingInspection) {
     const inspection = openingInspection;
     if (inspection.state === 'attention') {
@@ -1029,7 +1030,7 @@ export async function generateProjectPrompt({
     codeIndex: codeIndexContext(stack, program),
   };
   if (task === 'review') {
-    const verification = await inspectVerification({ projectRoot: root, stack });
+    const verification = await inspectVerification({ projectRoot: root, rootMode: 'directory', stack });
     context.verificationEvidence = { status: verification.status };
   }
   const prompt = renderPrompt({

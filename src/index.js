@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { checkProject } from './index/check.js';
 import { ignoreManagedCopies, inspectProjectSkills, syncManagedCopies } from './index/agent-skills.js';
-import { gitContext } from './index/git.js';
+import { inspectionRoot } from './index/git.js';
 import { inspectProjectFormatAtRoot, requireCurrentProjectFormat } from './index/project-format.js';
 import { buildProjectIndex, GENESIS_DERIVED_ARTIFACTS } from './index/code-index.js';
 import {
@@ -71,15 +71,15 @@ function withIndexResult(result, index) {
   };
 }
 
-async function initializeWithIndex(projectRoot, stackPackages = []) {
-  const initialized = await initializeProject({ projectRoot, stackPackages });
-  const index = await buildProjectIndex({ projectRoot, stackPackages });
+async function initializeWithIndex(projectRoot, stackPackages = [], rootMode = 'repository') {
+  const initialized = await initializeProject({ projectRoot, rootMode, stackPackages });
+  const index = await buildProjectIndex({ projectRoot, rootMode, stackPackages });
   return withIndexResult(initialized, index);
 }
 
-export async function initialize({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
-  const initialized = await initializeWithIndex(projectRoot, stackPackages);
-  const inspection = await inspectProject({ projectRoot, stackPackages });
+export async function initialize({ projectRoot = process.cwd(), rootMode = 'repository', stackPackages = [] } = {}) {
+  const initialized = await initializeWithIndex(projectRoot, stackPackages, rootMode);
+  const inspection = await inspectProject({ projectRoot, rootMode, stackPackages });
   return { ...initialized, inspection, guidance: `${initialized.guidance}\n${inspection.state === 'adoption'
     ? 'Existing application detected. Initialization has not documented it: open your agent to describe the project and choose what to run. Do not seed this repository.'
     : inspection.state === 'new'
@@ -88,11 +88,11 @@ export async function initialize({ projectRoot = process.cwd(), stackPackages = 
 }
 
 /** Migrates the project's format; its check reads resource inputs against `environment`, as `check()` does. */
-export async function migrate({ environment = null, projectRoot = process.cwd(), stackPackages = [] } = {}) {
-  const migrated = await migrateProject({ projectRoot, stackPackages });
-  const index = await buildProjectIndex({ allowUnresolvedSections: true, projectRoot, stackPackages });
+export async function migrate({ environment = null, projectRoot = process.cwd(), rootMode = 'repository', stackPackages = [] } = {}) {
+  const migrated = await migrateProject({ projectRoot, rootMode, stackPackages });
+  const index = await buildProjectIndex({ allowUnresolvedSections: true, projectRoot, rootMode, stackPackages });
   const result = withIndexResult(migrated, index);
-  const checked = await checkProject({ environment, projectRoot, stackPackages });
+  const checked = await checkProject({ environment, projectRoot, rootMode, stackPackages });
   return {
     ...result,
     projectFormat: checked.projectFormat,
@@ -108,12 +108,14 @@ export async function adoptProject({
   environment = null,
   projectRoot = process.cwd(),
   request = '',
+  rootMode = 'repository',
   stackPackages = [],
 } = {}) {
-  const initialized = await initializeWithIndex(projectRoot, stackPackages);
+  const initialized = await initializeWithIndex(projectRoot, stackPackages, rootMode);
   const description = await generateProjectPrompt({
     environment,
     projectRoot,
+    rootMode,
     request,
     stackPackages,
     task: 'adopt',
@@ -218,12 +220,12 @@ export function inspectPasses(options) {
 export async function recordPassDone({ request, ...options } = {}) {
   if (request === undefined) return recordProjectPassDone(options);
   if (options.passes?.length || options.master) throw new TypeError('recordPassDone takes passes or a request, not both.');
-  const ran = await requestedPasses({ projectRoot: options.projectRoot, request });
+  const ran = await requestedPasses({ projectRoot: options.projectRoot, rootMode: options.rootMode, request });
   return ran ? recordProjectPassDone({ ...options, ...ran }) : { status: 'not-a-pass', recorded: [], commit: null };
 }
 
-export function getContext({ paths, projectRoot = process.cwd(), stackPackages = [] } = {}) {
-  return contextForProjectPaths({ paths, projectRoot, stackPackages });
+export function getContext({ paths, projectRoot = process.cwd(), rootMode = 'repository', stackPackages = [] } = {}) {
+  return contextForProjectPaths({ paths, projectRoot, rootMode, stackPackages });
 }
 
 export function indexCodebase({
@@ -234,8 +236,9 @@ export function indexCodebase({
   observations = null,
   callWeb = false,
   signal,
+  rootMode = 'repository',
 } = {}) {
-  return buildProjectIndex({ projectRoot, queries, stackPackages, write, observations, callWeb, signal });
+  return buildProjectIndex({ projectRoot, rootMode, queries, stackPackages, write, observations, callWeb, signal });
 }
 
 export function inspectDerivedArtifacts() {
@@ -257,8 +260,8 @@ export function check(options) {
   return checkProject(options);
 }
 
-async function projectSkillContext({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+async function projectSkillContext({ projectRoot = process.cwd(), rootMode = 'repository', stackPackages = [] } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Agent Skills' });
   requireCurrentProjectFormat(await inspectProjectFormatAtRoot(root), { allowUninitialized: true });
   return { projectRoot: root, stack: await readStack(root, { stackPackages }) };
 }

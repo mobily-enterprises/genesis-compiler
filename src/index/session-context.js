@@ -4,7 +4,7 @@ import { inspectProjectSkills, renderAgentSkillCatalog, syncManagedCopies } from
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering, readEngineeringBaseline } from './engineering.js';
 import { asDiagnostic } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { STACK_PATH } from './paths.js';
 import { inspectProjectAtRoot } from './project-inspection.js';
 import { readStack } from './stack.js';
@@ -85,8 +85,9 @@ export async function projectSessionContext({
   hostDriverInput,
   projectRoot,
   stackPackages = [],
+  rootMode = 'repository',
 } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Session context' });
   const [stack, collaboration, engineering, host, inspection] = await Promise.all([
     optionalStack(root, stackPackages),
     optionalCollaboration(root),
@@ -104,7 +105,7 @@ export async function projectSessionContext({
         }))
       : { diagnostics: [] },
     // Only an integration file Genesis cannot read is reported; a missing or outdated one is synchronization work.
-    current ? inspectAgentIntegrations({ projectRoot: root }).then(() => [], (error) => [asDiagnostic(error)]) : [],
+    current ? inspectAgentIntegrations({ projectRoot: root, rootMode: 'directory' }).then(() => [], (error) => [asDiagnostic(error)]) : [],
   ]);
   const selected = stack?.components.map(({ id }) => id) || [];
   const stackStatus = stack
