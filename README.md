@@ -969,10 +969,10 @@ The eight task types are deliberately explicit:
   and selected Stack guidance where it affects accurate explanation.
 - `review` asks the agent to compare Blueprint, code, Program, and tests,
   identify contradictions and gaps, and distinguish evidence from inference.
-  It judges the tests too: the relevant ones run and pass, with what ran and
-  what was not verified reported; changed behavior has tests; no test was
-  weakened, skipped, deleted or loosened to pass; and the changed tests stay
-  fast against coarse sanity limits. For each defect it writes the test that
+  It judges the tests of what changes: the relevant ones run and pass, with
+  what ran and what was not verified reported; changed behavior has tests; and
+  a change that deletes, skips or loosens a test or raises a time limit is a
+  finding, read from its own diff. The suite itself is the Test pass's. For each defect it writes the test that
   fails first, then fixes the code.
 
 Prompt generation is read-only. Missing external resources are reported in

@@ -15,7 +15,7 @@ for that (see [Runs over a base](#runs-over-a-base)). Genesis has eleven:
 | Security pass | `security-pass` | `Security pass the whole app.` | Makes every way in refuse what it should, each fix proved by trying the attack. |
 | User experience pass | `ux-pass` | `User experience pass the whole app.` | Makes the main tasks short and clear, each walked before and after. |
 | Speed pass | `speed-pass` | `Speed pass the whole app.` | Makes screens, requests, jobs and startup take the time their work needs, each wait measured before and after. |
-| Review | `review` | `Review the whole app.` | Checks the work and its tests against what the app should do, writing each defect's failing test, then fixing it. |
+| Review | `review` | `Review the whole app.` | Checks the work against what the app should do, with a test for each changed behavior, writing each defect's failing test, then fixing it. Leaves the suite itself to the Test pass. |
 | Test pass | `test-pass` | `Test pass the whole app.` | Makes the test suite prove what the app does, quickly: each behavior's test fails without it, each file owns its data and reaches no outside service, the suite runs in parallel from a snapshot, every run names every failure, and the guidance says how it runs. Owns the tests' speed. |
 | UI masterclass pass | `ui-masterclass-pass` | `UI masterclass pass the whole app.` | Rebuilds the whole app's UI and UX to the design system's own standard, two fresh experts per screen until both find nothing. Rare, long and costly: it runs only when a person names it. See [UI masterclass pass](ui-masterclass-pass.md). |
 
@@ -161,8 +161,9 @@ are what a host matches.
   full, plus the lens's items (every way in for the security pass, every query,
   migration and constraint for the data pass, every screen for the UI and
   identity passes, every main task for the user experience pass, every slow
-  screen and request for the speed pass, every test file and part of the suite
-  for the Test pass). When the host keeps a plan of its own that the person
+  screen and request for the speed pass, every behavior and every list, batch
+  and write path for the review, whose inventory leaves out the declared test
+  files, and every test file and part of the suite for the Test pass). When the host keeps a plan of its own that the person
   sees, the checklist is that plan, with no second copy; otherwise it is the
   file the prompt names in Git's own directory for the worktree
   (`.git/genesis/passes/<pass>.md` in an ordinary clone), which is never
@@ -818,15 +819,20 @@ and after. The prompt is `prompts/test-pass.txt` and the workflow skill
 ## The review
 
 The agent compares Blueprint intent, observable implementation, tests, the
-Program and recorded verification in both directions, and judges the tests as
-part of the work: each changed behavior has a test that would fail without it,
-none was weakened, skipped or loosened to pass, and none costs more than its
-work. It reports what makes requests or tests slower than their work, behavior
+Program and recorded verification in both directions. It judges the tests of
+what changes: each changed behavior has a test that would fail without it, and
+a change that deletes, skips or loosens a test, or raises a time limit, is a
+finding read from the change's own diff. The suite itself (its speed, cost,
+isolation and every test file) is the Test pass's, so the two never judge the
+same tests twice; Review knows the test files from the Test pass's map of the
+suite or the Stack's declared test files, never from names, and judges the
+whole suite as before, saying so, only where the project declares neither. It
+reports what makes requests slower than their work, behavior
 a refactor dropped, and protections nothing enforces, and runs the tests the
 scope needs, reporting what actually ran. It fixes what it finds: for each
 defect it writes the test that fails first, then fixes the code.
-Its checklist holds every behavior the source exposes, every test file and
-every list, batch and write path. The prompt is `prompts/review.txt`
+Its checklist holds every behavior the source exposes and every list, batch and
+write path; its deep inventory leaves out the declared test files. The prompt is `prompts/review.txt`
 and the workflow skill `genesis-review`.
 
 ## The UI masterclass pass

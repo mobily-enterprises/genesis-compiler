@@ -195,16 +195,19 @@ without preventing the rest of the architecture from loading.
 
 People can also generate a review prompt that asks their agent to compare
 Blueprint, code, Program, and tests, identify contradictions or gaps, and
-distinguish evidence from inference. It judges the tests: the relevant ones run
-and pass, with what ran and what was not verified reported; changed behavior has
-tests, which the review writes; a test weakened,
-skipped, deleted or loosened to pass is a finding; and the changed tests stay
-fast against coarse sanity limits. The review fixes what it finds, writing each
-defect's failing test before the fix. It also reports
-what makes requests or tests slower than their work: query counts that grow with
-the rows, history-sized access checks, paths never tested at realistic counts,
-test preparation that replays migrations, tests that share drifting data, and
-time limits raised to absorb slowness; reads narrowed in code instead of the
+distinguish evidence from inference. It judges the tests of what changes, not
+the suite, which is the Test pass's alone, so a project never pays for its tests
+twice: the relevant ones run and pass, with what ran and what was not verified
+reported; changed behavior has tests, which the review writes; and a change
+that deletes, skips or loosens a test or raises a time limit is a finding, read
+from the change's own diff. It knows the test files from what the project
+declares (the Test pass's map of the suite or the Stack's declared test files),
+never from names, leaves them out of its deep run's inventory, and judges the
+whole suite as before, saying so, only where the project declares neither. The
+review fixes what it finds, writing each defect's failing test before the fix.
+It also reports what makes requests slower than their work: query counts that
+grow with the rows, history-sized access checks, paths never tested at
+realistic counts; reads narrowed in code instead of the
 query, and capped reads used as if complete; behavior a refactor dropped;
 declared constraints nothing enforces or access taken from ids the client sends;
 and structure as well as the change: the project's lint and checks, tables

@@ -69,14 +69,15 @@ technology guidance for an agent the person already uses.
 runs passes in turn.
 `review` judges the tests: it runs the relevant ones and reports what ran and
 what was not verified,
-writes missing tests for changed behavior, treats a test
-weakened, skipped, deleted or loosened to pass as a finding, and checks the
-changed tests' cost against coarse sanity limits; for each defect it writes the
-failing test first, then fixes the code. It also
-asks for what makes requests or tests slower than their work, such as query
-counts that grow with the rows, history-sized access checks, paths never tested
-at realistic counts, test preparation that replays migrations, tests that share
-drifting data and raised time limits, for reads narrowed in code instead of the
+writes missing tests for changed behavior and treats a change
+that deletes, skips or loosens a test or raises a time limit as a finding, read
+from the change's own diff; the suite itself (its speed, cost, isolation and
+every test file) is the Test pass's, and the review knows the test files from
+the Test pass's map of the suite or the Stack's declared test files, judging the
+whole suite only where neither exists; for each defect it writes the failing
+test first, then fixes the code. It also asks for what makes requests slower
+than their work, such as query counts that grow with the rows, history-sized
+access checks and paths never tested at realistic counts, for reads narrowed in code instead of the
 query and capped reads used as if complete, for behavior a refactor dropped, for
 declared constraints nothing enforces or access taken from client-sent ids, and
 for structure beyond the change (the project's lint and checks, a table without

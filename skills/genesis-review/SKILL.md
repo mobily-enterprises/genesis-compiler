@@ -1,12 +1,13 @@
 ---
 name: genesis-review
-description: Review the work against what the software should do through an explicitly requested review over the whole app, the changes since its last completed run, a named section or the current work, judging the tests (each changed behavior has one that would fail without it; none weakened or skipped), the gaps between intent, code and explanation, and costs that grow with the data, fixing each defect after writing the test that fails without the fix. Use when asked for a review, a review pass, or to check the tests and the work against the Blueprint.
+description: Review the work against what the software should do through an explicitly requested review over the whole app, the changes since its last completed run, a named section or the current work, judging the tests of what changes (each changed behavior has one that would fail without it; none deleted, skipped or loosened by the change; the suite itself is the Test pass's), the gaps between intent, code and explanation, and costs that grow with the data, fixing each defect after writing the test that fails without the fix. Use when asked for a review, a review pass, or to check the tests and the work against the Blueprint.
 ---
 
 # Genesis review
 
-Judge the work against what the software should do, and the tests against the
-work, and say plainly what was and was not verified. A review is explicit:
+Judge the work against what the software should do, and the tests of the
+behavior it changes against the work; the Test pass judges the suite itself.
+Say plainly what was and was not verified. A review is explicit:
 never run it merely because implementation finished.
 
 Run Genesis operations as the "Run Genesis commands" section of
@@ -50,10 +51,10 @@ request names, and its scope is the one that section states, whatever the
 defaults below say. Each of the pass's own runs also has a `DEEP RUN`
 section; follow it with "Deep run" below.
 
-- **The work (default).** The relationship between the Blueprint, the code, the
-  Program and the tests as they stand now.
-- **The whole app.** Every behavior the project's own source exposes and the
-  tests that prove it.
+- **The work (default).** The relationship between the Blueprint, the code and
+  the Program as they stand now, and the tests that prove what changed.
+- **The whole app.** Every behavior the project's own source exposes, each with
+  the test that proves it.
 - **A section or the changes.** A named area, explicit commits, or the current
   task's changes: the behavior they create or change and its tests.
 
@@ -90,13 +91,17 @@ are not parts:
 
 - every behavior the source exposes (operation, screen, command or job), each
   with the test that would fail without it, or the missing test written;
-- every test file: whether it runs in the whole suite, what it proves, what it
-  costs, and any test weakened, skipped or loosened;
 - every list, batch and write path, with its query or call counts at a few rows
   and at a realistic number;
 - the Blueprint, Program and `genesis/subsystems.md` entries against the code;
 - the cross-subsystem item: the same behavior tested in different ways or not
   at all, a table with more than one owner, and work over a whole population
   done inside a request.
+
+The deep inventory leaves out the project's test files, as the project declares
+them (the Test pass's map of the suite or the test files its Stack declares,
+never a guess from names): a test file is opened only to write or check a
+finding's or a changed behavior's test. When the project declares neither, the
+inventory keeps them and the report says so.
 
 In a deep run too, each defect gets its failing test first, then its fix.

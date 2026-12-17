@@ -48,7 +48,8 @@ they were named in: the review first, so every later pass starts from tested
 work, then the Test pass, so every later pass's own checks and the final whole
 run use a correct, fast suite, then security, so later passes build on the
 access it fixes, and Deslop last, so it cleans up after what the others
-changed. If you see a reason in
+changed. The review judges the code and the tests of what it changes, the Test
+pass the suite itself, so the two no longer overlap. If you see a reason in
 this project for another order, say so in the report rather than changing it.
 
 Each pass runs as that pass's own run, from its own prompt. Its `DEEP RUN`
