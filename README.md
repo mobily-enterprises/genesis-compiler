@@ -1531,6 +1531,12 @@ modules. Context includes the relevant subsystem through its Program Sources;
 associations, including data-only districts, and changes its hash when the map
 changes. Opening context stays concise; detailed associations load on demand.
 
+`inspectTests({ projectRoot, rootMode, stackPackages })` and `genesis inspect tests --json`
+return `{ declared, locations, files }`: the Git-visible files at or below each
+`## Test locations` entry of `genesis/stack.md`, sorted, or `declared: false` with no
+files when the section is absent. The review leaves exactly these files out of its
+deep inventory, so a host checking that inventory uses this list.
+
 Adoption, Program refresh, work prompts, session guidance and installed workflow
 skills maintain the map alongside Program in the same turn. Review checks it
 read-only; Blueprint-only work leaves it alone. Ordinary private helper edits
