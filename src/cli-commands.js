@@ -15,6 +15,7 @@ import {
   inspectStackSection,
   inspectSubsystems,
   inspectPasses,
+  inspectTests,
   recordPassDone,
   inspectProject,
   inspectSkills,
@@ -175,6 +176,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
       project: inspectProject,
       skills: inspectSkills,
       passes: inspectPasses,
+      tests: inspectTests,
     };
     return {
       inspection: operands[0],

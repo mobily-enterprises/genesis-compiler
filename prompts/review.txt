@@ -19,12 +19,12 @@ every test file) belongs to the Test pass:
 - A change that deletes, skips or loosens a test, or raises a time limit, is a
   finding, reported like a product defect: read it from the change's own diff,
   never by judging the rest of the suite.
-- Know which files are tests from what the project declares: the Test pass's
-  map of the suite, built from the project's test commands and their files, or
-  the test files its Stack declares, never a guess from names. Open a test file
-  only to write or check a finding's or a changed behavior's test. When the
-  project declares neither, judge the whole suite as part of the work as well,
-  as before, and say so in the report.
+- Know which files are tests from what the project declares: the files the
+  Genesis `inspect tests` operation lists from the Stack's `## Test locations`,
+  never a guess from names. Open a test file only to write or check a finding's
+  or a changed behavior's test. When the project declares no test locations,
+  judge the whole suite as part of the work as well, as before, and say so in
+  the report.
 
 Report what makes requests slower than their work, citing a count or timing
 where one exists and the code path otherwise: a list or batch whose

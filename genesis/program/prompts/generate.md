@@ -73,8 +73,8 @@ writes missing tests for changed behavior and treats a change
 that deletes, skips or loosens a test or raises a time limit as a finding, read
 from the change's own diff; the suite itself (its speed, cost, isolation and
 every test file) is the Test pass's, and the review knows the test files from
-the Test pass's map of the suite or the Stack's declared test files, judging the
-whole suite only where neither exists; for each defect it writes the failing
+the Stack's `## Test locations` (listed by `inspect tests`), judging the whole
+suite only where none are declared; for each defect it writes the failing
 test first, then fixes the code. It also asks for what makes requests slower
 than their work, such as query counts that grow with the rows, history-sized
 access checks and paths never tested at realistic counts, for reads narrowed in code instead of the

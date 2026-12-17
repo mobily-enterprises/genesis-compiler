@@ -2281,11 +2281,11 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.match(skill, /In a deep run too, each defect gets its failing test first, then its fix\./u);
   const reviewSkill = flat(skill);
   assert.ok(reviewSkill.includes('Judge the work against what the software should do, and the tests of the behavior it changes against the work; the Test pass judges the suite itself.'));
-  assert.ok(reviewSkill.includes('The deep inventory leaves out the project\'s test files, as the project declares them (the Test pass\'s map of the suite or the test files its Stack declares, never a guess from names): a test file is opened only to write or check a finding\'s or a changed behavior\'s test. When the project declares neither, the inventory keeps them and the report says so.'));
+  assert.ok(reviewSkill.includes('The deep inventory leaves out the project\'s test files, as the project declares them: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names. A test file is opened only to write or check a finding\'s or a changed behavior\'s test. When the project declares no test locations, the inventory keeps them and the report says so.'));
   assert.doesNotMatch(reviewSkill, /every test file: whether it runs in the whole suite/u);
   const master = flat(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
   assert.ok(master.includes('The review judges the code and the tests of what it changes, the Test pass the suite itself, so the two no longer overlap.'));
-  assert.match(skill, /fixing each defect after writing the test that fails without the fix\. Use when/u);
+  assert.match(skill, /fixing each defect after its failing test\. Use when/u);
   assert.doesNotMatch(skill, /edits only tests|writes only tests|writing only tests|left unchanged|or the missing test written or\s+reported/u);
   assert.match(result.prompt, /Run the focused tests relevant to the change; a failure is a finding\. The\s+whole suite waits for the person's OK at the end, as PASS REPORT says\. Report\s+what actually ran and anything not verified/u);
   assert.match(result.prompt, /Write\s+the missing ones as part of this review/u);
@@ -2296,9 +2296,9 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   for (const sentence of [
     'the suite itself (its speed, cost, isolation and every test file) belongs to the Test pass:',
     'A change that deletes, skips or loosens a test, or raises a time limit, is a finding, reported like a product defect: read it from the change\'s own diff, never by judging the rest of the suite.',
-    'Know which files are tests from what the project declares: the Test pass\'s map of the suite, built from the project\'s test commands and their files, or the test files its Stack declares, never a guess from names.',
+    'Know which files are tests from what the project declares: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names.',
     'Open a test file only to write or check a finding\'s or a changed behavior\'s test.',
-    'When the project declares neither, judge the whole suite as part of the work as well, as before, and say so in the report.',
+    'When the project declares no test locations, judge the whole suite as part of the work as well, as before, and say so in the report.',
   ]) assert.ok(prompt.includes(sentence), sentence);
   assert.doesNotMatch(prompt.split('USER REQUEST')[0], /Tests stay fast|where their time goes|never per-test budgets|replays the migration history|share drifting data|cannot run in parallel|time limit raised to absorb/u);
   assert.match(prompt, /Report what makes requests slower than their work/u);

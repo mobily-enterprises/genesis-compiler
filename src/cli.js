@@ -43,6 +43,7 @@ const USAGE = `Usage:
   genesis inspect project
   genesis inspect skills
   genesis inspect passes
+  genesis inspect tests      The declared test files (## Test locations), one per line
   genesis inspect section <name>
   genesis prompt [request...]
   genesis prompt --task <start|adopt|work|deslop|ui-pass|identity-pass|quality-pass|data-pass|security-pass|ux-pass|speed-pass|test-pass|ui-masterclass-pass|master-pass|program|blueprint|describe|review> [request...]
@@ -264,12 +265,12 @@ function parseCommand(argv) {
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'inspect') {
-    const ordinaryInspection = operands.length === 1 && ['environment', 'passes', 'project', 'skills', 'subsystems'].includes(operands[0]);
+    const ordinaryInspection = operands.length === 1 && ['environment', 'passes', 'project', 'skills', 'subsystems', 'tests'].includes(operands[0]);
     const sectionInspection = operands.length >= 2 && operands[0] === 'section';
     if (!ordinaryInspection && !sectionInspection) {
       fail(
         'CLI_INSPECT_TARGET_REQUIRED',
-        'Command inspect requires project, environment, skills, passes, subsystems, or section <name>.',
+        'Command inspect requires project, environment, skills, passes, subsystems, tests, or section <name>.',
       );
     }
   } else if (command === 'hook' && (operands.length !== 1 || !['discover', 'session', 'turn'].includes(operands[0]))) {
@@ -479,6 +480,10 @@ function writeResult(command, result) {
     }
     for (const item of result.diagnostics || []) line(process.stdout, `${item.code}: ${item.message}`);
     line(process.stdout, `index: ${result.status}`);
+    return;
+  }
+  if (command === 'inspect' && result.inspection === 'tests') {
+    for (const file of result.files) line(process.stdout, file);
     return;
   }
   if (command === 'inspect') {

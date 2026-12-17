@@ -11,6 +11,7 @@ software are semantically correct.
 - Main: `src/index/check.js`
 - `src/index/project-format.js`
 - `src/index/git.js`
+- `src/index/test-locations.js`
 - `src/index/collaboration.js`
 - `src/index/engineering.js`
 - `src/index/program.js`
@@ -20,6 +21,14 @@ software are semantically correct.
 - `src/index/agent-skills.js`
 
 ## Public contract
+
+`inspectTests({ projectRoot, rootMode, stackPackages })` and `genesis inspect tests`
+list the project's declared test files: the Git-visible files at or below each
+`## Test locations` entry of `genesis/stack.md` (each a backticked file or folder
+ending in `/`, or `- Nothing.`), as `{ declared, locations, files }`, one file per
+line on the command line. An undeclared section gives `declared: false` and no
+files; a malformed entry is refused with `TEST_LOCATIONS_INVALID`. The review
+leaves exactly these files out of its deep inventory.
 
 `inspectProjectFormat({ projectRoot, rootMode })` exposes the existing format reader through
 the library entry point. By default it discovers the Git repository using the ordinary trust

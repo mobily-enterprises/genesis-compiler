@@ -201,8 +201,8 @@ twice: the relevant ones run and pass, with what ran and what was not verified
 reported; changed behavior has tests, which the review writes; and a change
 that deletes, skips or loosens a test or raises a time limit is a finding, read
 from the change's own diff. It knows the test files from what the project
-declares (the Test pass's map of the suite or the Stack's declared test files),
-never from names, leaves them out of its deep run's inventory, and judges the
+declares (the Stack's test locations, which the Test pass keeps matching the
+suite and Genesis lists for hosts), never from names, leaves them out of its deep run's inventory, and judges the
 whole suite as before, saying so, only where the project declares neither. The
 review fixes what it finds, writing each defect's failing test before the fix.
 It also reports what makes requests slower than their work: query counts that

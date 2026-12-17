@@ -298,6 +298,7 @@ files alone does not refresh its existing context.
 | `genesis inspect environment` | Reports declared resources, public defaults, missing input names, and environment-file paths without returning secret values. |
 | `genesis inspect skills` | Reports selected skill freshness and ownership without changing files. |
 | `genesis inspect passes` | Lists every pass with its title, description, recommendation hint, Stack guidance, last run, the runs it offers, and why the Genesis that serves the project cannot run it, if it cannot (only Genesis's own source can lack one). |
+| `genesis inspect tests` | Prints the project's declared test files, one per line: the Git-visible files (tracked, and untracked but not ignored) at or below each `## Test locations` entry of `genesis/stack.md`, sorted. Prints nothing when no locations are declared. `--json` gives `{ inspection: "tests", declared, locations, files }`; the library call is `inspectTests({ projectRoot, rootMode, stackPackages })`. The review leaves exactly these files out of its deep run's inventory. |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
 | `genesis verify` | Executes only the ordered finite commands in `## Verification`, reports each one's wall time, and records exact evidence. |

@@ -11,6 +11,7 @@ import {
   getContext,
   initialize,
   inspectSkills,
+  inspectTests,
   inspectCollaboration,
   inspectPasses,
   inspectProject,
@@ -118,4 +119,34 @@ test('a project nested inside another project\'s repository is its own project i
   assert.equal(changes.unchanged.has('src/value.js'), false);
   assert.ok(changes.unchanged.has('genesis/blueprint.md'));
   assert.deepEqual(await changedSince(nested, base), ['src/value.js']);
+});
+
+// 17 Dec 2026: Review leaves the project's test files out of its deep run's inventory, and a host proving that
+// inventory must leave out exactly the same files, so it asks Genesis instead of guessing tests from names.
+test('inspect tests lists the files under the declared test locations, and nothing when none are declared', async (t) => {
+  const root = await testProject(t, { files: {
+    'src/value.js': 'export const value = 1;\n',
+    'test/value.test.js': 'test\n',
+    'test/fixtures/data.json': '{}\n',
+    'e2e/flow.spec.js': 'spec\n',
+    'src/value.test.js': 'named like a test, not declared\n',
+  } });
+  assert.deepEqual(await inspectTests({ projectRoot: root }), { declared: false, locations: [], files: [] });
+  const none = await runCliInProcess(['inspect', 'tests', '--project-root', root]);
+  assert.equal(none.code, 0, none.stderr);
+  assert.equal(none.stdout, '');
+
+  const stack = path.join(root, 'genesis/stack.md');
+  await writeFile(stack, `${await readFile(stack, 'utf8')}\n## Test locations\n\n- \`test/\`\n- \`e2e/flow.spec.js\`\n`);
+  const declared = await inspectTests({ projectRoot: root });
+  assert.deepEqual(declared, { declared: true, locations: ['test/', 'e2e/flow.spec.js'], files: ['e2e/flow.spec.js', 'test/fixtures/data.json', 'test/value.test.js'] });
+  const plain = await runCliInProcess(['inspect', 'tests', '--project-root', root]);
+  assert.equal(plain.stdout, 'e2e/flow.spec.js\ntest/fixtures/data.json\ntest/value.test.js\n');
+  const json = JSON.parse((await runCliInProcess(['inspect', 'tests', '--project-root', root, '--json'])).stdout);
+  assert.deepEqual([json.inspection, json.declared, json.files], ['tests', true, declared.files]);
+
+  await writeFile(stack, (await readFile(stack, 'utf8')).replace('- `e2e/flow.spec.js`', '- e2e'));
+  await assert.rejects(inspectTests({ projectRoot: root }), { code: 'TEST_LOCATIONS_INVALID' });
+  await writeFile(stack, (await readFile(stack, 'utf8')).replace(/## Test locations[\s\S]*$/u, '## Test locations\n\n- Nothing.\n'));
+  assert.deepEqual(await inspectTests({ projectRoot: root }), { declared: true, locations: [], files: [] });
 });

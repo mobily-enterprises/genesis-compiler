@@ -110,6 +110,12 @@ Before changing anything, write down for the scope:
   contributing, development and testing docs, agent skill customizations,
   package scripts, the test configurations and the comments in them.
 
+Keep the Stack's `## Test locations` (in `genesis/stack.md`) matching this map:
+one entry per folder or file that holds tests, each `` - `test/` `` or
+`` - `path/to/file.test.js` ``, or `- Nothing.`. It is how the review and the
+host know which files are tests; the Genesis `inspect tests` operation lists
+them.
+
 Run the mechanical checks the Stack guidance names (a check command's test
 rules, a linter's) first and record each finding: each is an item on this
 pass's list, and every one passes at its end.

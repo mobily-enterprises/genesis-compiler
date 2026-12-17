@@ -1,6 +1,6 @@
 ---
 name: genesis-review
-description: Review the work against what the software should do through an explicitly requested review over the whole app, the changes since its last completed run, a named section or the current work, judging the tests of what changes (each changed behavior has one that would fail without it; none deleted, skipped or loosened by the change; the suite itself is the Test pass's), the gaps between intent, code and explanation, and costs that grow with the data, fixing each defect after writing the test that fails without the fix. Use when asked for a review, a review pass, or to check the tests and the work against the Blueprint.
+description: Review the work against what the software should do, through an explicitly requested review of the whole app, the changes since its last run, a section or the current work, judging the tests of what changes (the suite is the Test pass's), gaps between intent, code and explanation, and costs that grow with the data, fixing each defect after its failing test. Use when asked for a review or to check the work against the Blueprint.
 ---
 
 # Genesis review
@@ -99,9 +99,9 @@ are not parts:
   done inside a request.
 
 The deep inventory leaves out the project's test files, as the project declares
-them (the Test pass's map of the suite or the test files its Stack declares,
-never a guess from names): a test file is opened only to write or check a
-finding's or a changed behavior's test. When the project declares neither, the
-inventory keeps them and the report says so.
+them: the files the Genesis `inspect tests` operation lists from the Stack's
+`## Test locations`, never a guess from names. A test file is opened only to
+write or check a finding's or a changed behavior's test. When the project
+declares no test locations, the inventory keeps them and the report says so.
 
 In a deep run too, each defect gets its failing test first, then its fix.

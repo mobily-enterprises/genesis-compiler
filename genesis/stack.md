@@ -10,6 +10,11 @@
 
 - Prepare `Install dependencies` from `package.json` `package-lock.json` with `nodejs`: `npm` `ci`
 
+## Test locations
+
+- `test/`
+- `packages/genesis-stack/test/`
+
 ## Verification
 
 - Verify `tests`: `npm` `test`
