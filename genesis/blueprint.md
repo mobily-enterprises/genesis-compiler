@@ -359,8 +359,17 @@ OK; it keeps a ledger so an interrupted Master pass
 continues, gives one combined report, is recorded with every pass it ran once
 it is declared finished,
 and, once one has completed, also runs over the changes since it, each pass
-checking every changed file, the code around it and the whole app for what
-those changes duplicate or leave dead.
+checking the changed code, the code around it and the whole app for what
+those changes duplicate or leave dead. A run since a commit reads the changed
+ranges Genesis lists, each with its context, rather than every file the
+changes touched, and covers the whole app instead once those changes reach half
+the project's source. After each pass, the Master pass catches the passes
+already finished up on what changed since they last saw the code, at most 3
+rounds, and stops to ask the person when two passes keep undoing each other,
+so every pass ends having seen the final code. Each pass is recorded at the
+commit it saw through, a pass that never settled keeps its old record, and
+every step is logged as events from which Genesis keeps a status a host can
+show live.
 The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. It decides the look once, since a look

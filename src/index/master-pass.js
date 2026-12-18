@@ -65,6 +65,13 @@ export function masterPassSection({ run, passes, left = [], ledger }) {
       `It leaves out ${left.map(({ title }) => `the ${title}`).join(' and ')}, which ${left.length === 1 ? 'runs' : 'run'} only when a request names ${left.length === 1 ? 'it' : 'them'}.`,
       '',
     ] : []),
-    `Keep the Master ledger at \`${ledger}\`.`,
+    'After each pass settles, catch up: each pass already finished in this Master pass, the one just finished',
+    'included, whose seen-through commit is behind HEAD runs again over the changes since that commit, with the',
+    'same request form and that commit. Repeat while a round changes code, at most 3 rounds after each pass; when',
+    'the third round still changes code, two passes are undoing each other: stop and ask the person, naming both',
+    'passes, the files and the lines.',
+    '',
+    `Keep the Master ledger at \`${ledger}\`, and log every step with the Genesis \`passes log ${MASTER_PASS.task}\``,
+    `operation, which keeps the run's status at \`${ledger.replace(/\.md$/u, '.json')}\` for the host.`,
   ].join('\n');
 }

@@ -28,8 +28,9 @@ const USAGE = `Usage:
   genesis stack add <piece...>
   genesis skills sync
   genesis passes done <pass...> [--at <commit>] [--commit]
-  genesis passes done master-pass <pass...> [--at <commit>] [--commit]
+  genesis passes done master-pass <pass...> [--at <commit> | --seen <pass>=<commit>...] [--commit]
   genesis passes done --request <run request> [--at <commit>] [--commit]
+  genesis passes log <run> <event JSON>   Log one step of a pass or Master pass run
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
@@ -44,6 +45,9 @@ const USAGE = `Usage:
   genesis inspect skills
   genesis inspect passes
   genesis inspect tests      The declared test files (## Test locations), one per line
+  genesis inspect run [--run <id>]   A pass or Master pass run's status (default master-pass)
+  genesis inspect changes --since <commit> [--pass <id>]
+                             The ranges a pass's run since that commit reads
   genesis inspect section <name>
   genesis prompt [request...]
   genesis prompt --task <start|adopt|work|deslop|ui-pass|identity-pass|quality-pass|data-pass|security-pass|ux-pass|speed-pass|test-pass|ui-masterclass-pass|master-pass|program|blueprint|describe|review> [request...]
@@ -142,6 +146,10 @@ function parseCommand(argv) {
         'call-web': { type: 'boolean', default: false },
         directory: { type: 'string' },
         'project-root': { type: 'string' },
+        since: { type: 'string' },
+        run: { type: 'string' },
+        seen: { type: 'string', multiple: true, default: [] },
+        pass: { type: 'string' },
         'root-mode': { type: 'string' },
         'stack-package': { type: 'string', multiple: true, default: [] },
         'template-source': { type: 'string', multiple: true, default: [] },
@@ -162,6 +170,10 @@ function parseCommand(argv) {
     directory: parsed.values.directory,
     projectRoot: parsed.values['project-root'],
     rootMode: parsed.values['root-mode'],
+    since: parsed.values.since,
+    run: parsed.values.run,
+    seen: parsed.values.seen,
+    pass: parsed.values.pass,
     stackPackages: parsed.values['stack-package'],
     templateSources: parsed.values['template-source'].map((source) => {
       const separator = source.indexOf('=');
@@ -177,6 +189,20 @@ function parseCommand(argv) {
   if (options.claudePart !== undefined && (command !== 'hook' || operands[0] !== 'session' || !/^[1-4]$/u.test(options.claudePart) || options.json)) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --claude-part requires hook session, a part from 1 to 4, and no --json.');
   }
+  const changesInspection = command === 'inspect' && operands[0] === 'changes';
+  if ((options.since !== undefined || options.pass !== undefined) && !changesInspection) {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Options --since and --pass apply only to inspect changes.');
+  }
+  if (options.seen.length && !(command === 'passes' && operands[0] === 'done')) {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --seen applies only to passes done.');
+  }
+  if (options.seen.some((entry) => !/^[a-z-]+=[0-9a-f]{7,64}$/u.test(entry))) {
+    fail('CLI_ARGUMENT_INVALID', 'Use --seen <pass>=<commit>, such as --seen review=abc1234.');
+  }
+  if (options.run !== undefined && !(command === 'inspect' && operands[0] === 'run')) {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --run applies only to inspect run.');
+  }
+  if (changesInspection && !options.since) fail('CLI_ARGUMENT_INVALID', 'Command inspect changes requires --since <commit>.');
   if (options.rootMode !== undefined) {
     if (!['repository', 'directory'].includes(options.rootMode)) {
       fail('CLI_ARGUMENT_INVALID', 'Use --root-mode repository or --root-mode directory.');
@@ -255,8 +281,9 @@ function parseCommand(argv) {
     }
   } else if (command === 'passes') {
     // The passes to record are named, or recognised from the request of the run that ran them, never both.
-    if (operands[0] !== 'done' || (options.request === undefined ? operands.length < 2 : operands.length !== 1)) {
-      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass...>, done master-pass <pass...>, or done --request <run request>.');
+    const log = operands[0] === 'log' && operands.length === 3;
+    if (!log && (operands[0] !== 'done' || (options.request === undefined ? operands.length < 2 : operands.length !== 1))) {
+      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass...>, done master-pass <pass...>, done --request <run request>, or log <run> <event JSON>.');
     }
   } else if (command === 'codex') {
     if (operands.length !== 1 || operands[0] !== 'install') {
@@ -265,12 +292,12 @@ function parseCommand(argv) {
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'inspect') {
-    const ordinaryInspection = operands.length === 1 && ['environment', 'passes', 'project', 'skills', 'subsystems', 'tests'].includes(operands[0]);
+    const ordinaryInspection = operands.length === 1 && ['changes', 'environment', 'passes', 'project', 'run', 'skills', 'subsystems', 'tests'].includes(operands[0]);
     const sectionInspection = operands.length >= 2 && operands[0] === 'section';
     if (!ordinaryInspection && !sectionInspection) {
       fail(
         'CLI_INSPECT_TARGET_REQUIRED',
-        'Command inspect requires project, environment, skills, passes, subsystems, tests, or section <name>.',
+        'Command inspect requires project, environment, skills, passes, run, subsystems, tests, changes, or section <name>.',
       );
     }
   } else if (command === 'hook' && (operands.length !== 1 || !['discover', 'session', 'turn'].includes(operands[0]))) {
@@ -403,6 +430,20 @@ function writeResult(command, result) {
     }
     return;
   }
+  if (command === 'passes' && result.event) {
+    line(process.stdout, `${result.status.run}: ${result.event.kind} logged (${result.status.state})`);
+    return;
+  }
+  if (command === 'inspect' && result.inspection === 'run') {
+    if (result.state === 'none') { line(process.stdout, `${result.run}: no run logged`); return; }
+    line(process.stdout, `${result.run}: ${result.state}${result.step ? `, ${result.step.pass} (${result.step.kind})` : ''}`);
+    for (const pass of result.passes) {
+      const seen = pass.seenThrough ? `, seen through ${pass.seenThrough.short}` : '';
+      const behind = pass.behindBy ? `, behind ${pass.behindBy.commits} commits` : '';
+      line(process.stdout, `  ${pass.id}: ${pass.state}${seen}${behind}`);
+    }
+    return;
+  }
   if (command === 'passes') {
     if (result.status === 'not-a-pass') {
       line(process.stdout, 'Not a pass run: nothing recorded.');
@@ -411,7 +452,8 @@ function writeResult(command, result) {
     const at = result.commit ? ` at ${result.commit}` : '';
     const committed = result.committed ? `, committed as ${result.committed}` : '';
     const counts = result.commit ? '' : '; it counts from the commit that carries it';
-    line(process.stdout, `${result.recorded.join(', ')}: recorded ${result.lastRun}${at} in ${result.changedFiles.join(', ')}${committed}${counts}`);
+    if (result.recorded.length) line(process.stdout, `${result.recorded.join(', ')}: recorded ${result.lastRun}${at} in ${result.changedFiles.join(', ')}${committed}${counts}`);
+    if (result.notRecorded?.length) line(process.stdout, `${result.notRecorded.join(', ')}: not recorded, with no seen-through commit; they keep their entries`);
     return;
   }
   if (command === 'inspect' && result.inspection === 'skills') {
@@ -480,6 +522,11 @@ function writeResult(command, result) {
     }
     for (const item of result.diagnostics || []) line(process.stdout, `${item.code}: ${item.message}`);
     line(process.stdout, `index: ${result.status}`);
+    return;
+  }
+  if (command === 'inspect' && result.inspection === 'changes') {
+    for (const file of result.files) for (const { start, end } of file.ranges) line(process.stdout, `${file.path}:${start}-${end}`);
+    line(process.stdout, `share: ${(result.share * 100).toFixed(1)}% of ${result.sourceLines.toLocaleString('en-US')} source lines (whole app at ${result.threshold * 100}%${result.fallback ? ': this run covers the whole app' : ''})`);
     return;
   }
   if (command === 'inspect' && result.inspection === 'tests') {

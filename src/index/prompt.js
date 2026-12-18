@@ -366,7 +366,8 @@ function passRunScope(title, run, connected = []) {
   if (run.id !== 'base') {
     return `This request is a ${run.id === 'deep-base' ? 'deep ' : ''}${title} run over the changes since commit `
       + `${run.commit}, ${from}, judged against the whole app and worked through item by item as DEEP RUN says. `
-      + `Start from those changes: \`git diff ${run.commit}\` and the files it touches. ${OWN_SOURCE}`;
+      + `Start from those changes: the ranges the Genesis \`inspect changes --since ${run.commit}\` operation lists, `
+      + `each read with its context, or the whole app where it reports the fallback. ${OWN_SOURCE}`;
   }
   return `This request is a ${title} run over the changes since commit ${run.commit}, ${from}, judged against the `
     + `whole app. Start from those changes: \`git diff ${run.commit}\` and the files it touches. `

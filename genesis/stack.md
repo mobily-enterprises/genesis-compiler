@@ -22,3 +22,7 @@
 ## Connected development
 
 - Default package type: `npm`
+
+## Test files
+
+- Files of `tests`: `node` `--test`

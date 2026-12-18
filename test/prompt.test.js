@@ -1347,7 +1347,7 @@ test('only the runs Genesis writes for a pass are the pass: each states its scop
     commitsSince: 4,
   });
   const sincePrompt = await promptFor(since.request);
-  assert.match(sincePrompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app and worked through item by item as DEEP RUN says\\. Start from those changes: \`git diff ${commit}\``, 'u'));
+  assert.match(sincePrompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app and worked through item by item as DEEP RUN says\\. Start from those changes: the ranges the Genesis \`inspect changes --since ${commit}\` operation lists, each read with its context, or the whole app where it reports the fallback\\.`, 'u'));
   assert.ok(sincePrompt.includes(`\n  Deep run: ${since.request}\n`), 'its checklist starts with its request word for word');
   assert.doesNotMatch(sincePrompt, /not its limit|wherever that leads/u);
   assert.doesNotMatch(sincePrompt, PASS_RECORD);
@@ -1405,7 +1405,7 @@ test('a record that landed with later work marks the commit carrying it, and --a
     assert.deepEqual({ commit: since.commit, commitsSince: since.commitsSince }, { commit: await shortOf(saved), commitsSince: 8 }, id);
   }
   const sincePrompt = (await generatePrompt({ projectRoot: root, task: 'review', request: (await listed('review')).runs[1].request })).prompt;
-  assert.match(sincePrompt, new RegExp(`Start from those changes: \`git diff ${await shortOf(saved)}\``, 'u'));
+  assert.match(sincePrompt, new RegExp(`Start from those changes: the ranges the Genesis \`inspect changes --since ${await shortOf(saved)}\` operation lists`, 'u'));
 });
 
 // Records Genesis wrote before 1.10.50, as each pass's own last step: a bare time.
@@ -1744,7 +1744,7 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
       task: id,
       request: byId[id].runs.find(({ id: run }) => run === 'whole').request,
     })));
-    assert.match(prompt, /Keep the Master ledger at `[^`]+\/\.git\/genesis\/passes\/master-pass\.md`\./u);
+    assert.match(prompt, /Keep the Master ledger at `[^`]+\/\.git\/genesis\/passes\/master-pass\.md`, and log every step with the Genesis `passes log master-pass`/u);
     assert.match(prompt, /PASS REPORT\n\nA pass report is how the person learns what was checked/u);
     // Each pass inside it ends as its own report says: questions stop the Master pass, unless told to pick.
     for (const requirement of PASS_REPORT) assert.match(prompt, requirement, String(request));
@@ -1868,10 +1868,40 @@ test('a deep run since the last Master pass checks every change, its neighbours 
   const since = (await masterOf(root)).runs[1];
   for (const { task, request } of masterList(await masterPrompt(root, since.request))) {
     const prompt = (await generatePrompt({ projectRoot: root, task, request })).prompt;
-    assert.match(prompt, /When PASS RUN starts the run from the changes since a commit, the inventory\s+is instead every file changed or added since that commit that still exists\.\s+The run's lens items then add every file those changes call, are called by\s+or replace, each read in full, and, for each change, a cross-check against\s+the whole app for what elsewhere already does what it adds and for older\s+code it should have reused or now leaves dead\./u, task);
+    // 18 Dec 2026: a run since a commit reads the changed ranges Genesis lists, each with its context, not every file
+    // the changes touched, and covers the whole app only when they reach half the source.
+    const flatPrompt = prompt.replace(/\s+/gu, ' ');
+    for (const sentence of [
+      'When PASS RUN starts the run from the changes since a commit, the inventory is instead the changed ranges the Genesis `inspect changes --since <commit>` operation lists (with `--pass review` for the review): each changed file\'s changed lines with their context, named `path:start-end`. Each range is read in full, with the function, component or block around it.',
+      'When `inspect changes` reports `fallback` (the changes reach half the project\'s source lines or more), the run covers the whole app instead, and the report says so with the share.',
+      'In a run since a commit, a part names ranges instead, each `` `path:start-end` `` as `inspect changes` lists it, and a range is read in full when reads covering every line of it are seen.',
+      'The report says plainly which ranges were read in full, for example "41 of 41 changed ranges read with their context", and which were only searched against the whole app.',
+    ]) assert.ok(flatPrompt.includes(sentence), `${task} lacks: ${sentence}`);
     assert.ok(prompt.includes(`\n  Deep run: ${request}\n`), `${task}: the checklist starts with its request word for word`);
     assert.match(prompt, /a change can duplicate, contradict or\s+bypass code it never touches, so it needs evidence like any other item\./u, task);
-    assert.match(prompt, /The report\s+says plainly which files were read in full and which were only searched\s+against the whole app\./u, task);
+  }
+});
+
+// 18 Dec 2026: passes run one after another left earlier passes' results stale as later passes changed the code, so
+// the only safe step was to run everything again. After each pass, finished passes catch up on what changed since they
+// saw it, at most 3 rounds, and a tug-of-war stops and asks; every step is logged for the host to show.
+test('the Master pass catches finished passes up after each pass, stops a tug-of-war after 3 rounds, and logs each step', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const flatText = (text) => text.replace(/\s+/gu, ' ');
+  const prompt = flatText(await masterPrompt(root, (await masterOf(root)).runs[0].request));
+  for (const sentence of [
+    'After each pass settles, catch up: each pass already finished in this Master pass, the one just finished included, whose seen-through commit is behind HEAD runs again over the changes since that commit, with the same request form and that commit.',
+    'Repeat while a round changes code, at most 3 rounds after each pass; when the third round still changes code, two passes are undoing each other: stop and ask the person, naming both passes, the files and the lines.',
+    'log every step with the Genesis `passes log master-pass` operation',
+  ]) assert.ok(prompt.includes(sentence), sentence);
+  assert.match(prompt, /keeps the run's status at `[^`]+\/genesis\/passes\/master-pass\.json` for the host/u);
+  assert.match(prompt, /The Master pass adds only the order, the catch-up rounds, the\scheckpoint between/u);
+  const skill = flatText(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
+  assert.ok(skill.includes('5. Catch up. Every pass already finished in this Master pass, this one included, whose seen-through commit is behind HEAD runs again over the changes since that commit'));
+  assert.ok(skill.includes('Repeat while a round changes code, at most 3 rounds after each pass. When the third round still changes code, two passes are undoing each other: log `bounce`, stop and ask the person, naming both passes, the files and the lines'));
+  assert.ok(skill.includes('When the Master pass is recorded, each pass counts from its own seen-through commit, and a pass that never settled keeps its old entry.'));
+  for (const kind of ['start', 'pass-start', 'pass-end', 'item-done', 'finding', 'fix', 'settled', 'catch-up-start', 'catch-up-end', 'bounce', 'question', 'answer', 'skipped', 'whole-suite', 'end']) {
+    assert.ok(skill.includes(`\`${kind}\``), kind);
   }
 });
 

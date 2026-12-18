@@ -1,5 +1,6 @@
 import process from 'node:process';
 
+import { GenesisError } from './index/errors.js';
 import {
   addStack,
   adoptProject,
@@ -16,6 +17,9 @@ import {
   inspectSubsystems,
   inspectPasses,
   inspectTests,
+  inspectChanges,
+  inspectPassRun,
+  logPassRunEvent,
   recordPassDone,
   inspectProject,
   inspectSkills,
@@ -75,6 +79,13 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   }
   if (command === 'migrate') return migrate({ environment: process.env, projectRoot, rootMode, stackPackages });
   if (command === 'skills') return syncSkills({ projectRoot, rootMode, stackPackages });
+  if (command === 'passes' && operands[0] === 'log') {
+    let event;
+    try { event = JSON.parse(operands[2]); } catch {
+      throw new GenesisError('PASS_RUN_EVENT_INVALID', 'The event is one JSON object, such as \'{"kind":"settled","pass":"review","seenThrough":"abc1234"}\'.');
+    }
+    return logPassRunEvent({ projectRoot, rootMode, run: operands[1], event });
+  }
   if (command === 'passes') {
     // `done master-pass <pass...>` records a Master pass that ran those passes; `done <pass...>`, each pass.
     const master = operands[1] === 'master-pass';
@@ -83,6 +94,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
       rootMode,
       ...(options.request === undefined ? { master, passes: operands.slice(master ? 2 : 1) } : { request: options.request }),
       at: options.at ?? null,
+      seen: options.seen?.length ? Object.fromEntries(options.seen.map((entry) => entry.split('='))) : null,
       commitRecord: options.commit,
     });
   }
@@ -177,6 +189,8 @@ async function execute({ command, operands, options }, { signal, hostContext = n
       skills: inspectSkills,
       passes: inspectPasses,
       tests: inspectTests,
+      run: (inspection) => inspectPassRun({ ...inspection, run: options.run }),
+      changes: (inspection) => inspectChanges({ ...inspection, since: options.since, pass: options.pass ?? null }),
     };
     return {
       inspection: operands[0],

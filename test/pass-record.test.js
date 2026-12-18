@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { generatePrompt, inspectPasses, recordPassDone } from '../src/index.js';
+import { generatePrompt, inspectPasses, logPassRunEvent, recordPassDone } from '../src/index.js';
 import { passRecordPath } from '../src/index/pass-record.js';
 import { MASTER_PASS, PASSES } from '../src/index/passes.js';
 import { runCliInProcess, testProject } from './helpers.js';
@@ -201,6 +201,48 @@ test('passes done records several passes, or the Master pass and each pass it na
     assert.equal(refused.code, 1, passes.join(' '));
     assert.match(refused.stderr, /^PASS_RECORD_PASSES_INVALID: /mu, passes.join(' '));
   }
+});
+
+// 18 Dec 2026: a Master pass recorded every pass at one shared mark, so the review was recorded as having seen
+// changes later passes made after it. Each pass now counts from the commit it saw through; a Master pass that stopped
+// partway records only the passes that settled, and leaves the others' entries as they were.
+test('a Master pass records each pass at its own seen-through commit, and only the passes that settled', async (t) => {
+  const { root, first, head } = await committedProject(t);
+  const old = { review: { lastRun: '2026-12-12T02:55:20Z' }, 'security-pass': { lastRun: '2026-12-01T08:00:00Z', commit: first } };
+  await writeFile(path.join(root, 'genesis/passes.json'), JSON.stringify({ 'security-pass': old['security-pass'] }));
+  await writeFile(path.join(root, 'genesis/passes-added.json'), JSON.stringify({ review: old.review }));
+  const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+  await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: first, passes: ['review', 'security-pass', 'deslop'] });
+  await log({ kind: 'settled', pass: 'review', seenThrough: head });
+  await log({ kind: 'settled', pass: 'security-pass', seenThrough: first });
+
+  // Deslop never settled: it and the Master pass keep the entries they had, and each settled pass has its own commit.
+  const partial = await done(root, ['master-pass', 'review', 'security-pass', 'deslop']);
+  assert.deepEqual([partial.recorded, partial.notRecorded], [['review', 'security-pass'], ['deslop']]);
+  assert.deepEqual((await readJson(root, 'genesis/passes-added.json')).review, { lastRun: partial.lastRun, commit: head });
+  assert.deepEqual((await readJson(root, 'genesis/passes.json'))['security-pass'], { lastRun: partial.lastRun, commit: first });
+  assert.equal((await readJson(root, 'genesis/passes.json')).deslop, undefined);
+  assert.equal((await readJson(root, 'genesis/passes-added.json'))['master-pass'], undefined);
+
+  // Once every pass settled, the Master pass is recorded too, at the last pass's commit.
+  await log({ kind: 'settled', pass: 'deslop', seenThrough: head });
+  const whole = await done(root, ['master-pass', 'review', 'security-pass', 'deslop']);
+  assert.deepEqual(whole.recorded, ['master-pass', 'review', 'security-pass', 'deslop']);
+  assert.deepEqual((await readJson(root, 'genesis/passes-added.json'))['master-pass'], { lastRun: whole.lastRun, commit: head, passes: ['review', 'security-pass', 'deslop'] });
+  assert.deepEqual((await readJson(root, 'genesis/passes.json'))['security-pass'], { lastRun: whole.lastRun, commit: first });
+
+  // --seen names each pass's commit itself, and is refused beside --at or for a pass it does not record.
+  const named = await done(root, ['ux-pass', 'quality-pass', '--seen', `ux-pass=${first}`]);
+  assert.deepEqual([named.recorded, named.notRecorded], [['ux-pass'], ['quality-pass']]);
+  assert.deepEqual((await readJson(root, 'genesis/passes.json'))['ux-pass'], { lastRun: named.lastRun, commit: first });
+  for (const args of [['ux-pass', '--seen', `ux-pass=${first}`, '--at', first], ['ux-pass', '--seen', `data-pass=${first}`], ['ux-pass', '--seen', 'ux-pass']]) {
+    const refused = await runCliInProcess(['passes', 'done', ...args, '--project-root', root]);
+    assert.equal(refused.code, 1, args.join(' '));
+  }
+  // A record written before this change, a bare time (mercbot's review), is read and used as before.
+  await writeFile(path.join(root, 'genesis/passes-added.json'), JSON.stringify({ review: old.review }));
+  await commitAll(root, 'Old record');
+  assert.equal((await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'review').lastRun, old.review.lastRun);
 });
 
 test('passes done --request records the passes a run request ran, recognised as its prompt recognises them', async (t) => {

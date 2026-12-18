@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+
+import { inspectPassRun, logPassRunEvent, PASS_RUN_SCHEMA } from '../src/index.js';
+import { runCliInProcess, testProject } from './helpers.js';
+
+const exec = promisify(execFile);
+const git = async (root, args) => (await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root })).stdout.trim();
+const commit = async (root, file, text, message) => {
+  await writeFile(path.join(root, file), text);
+  await git(root, ['add', '-A']);
+  await git(root, ['commit', '-q', '-m', message]);
+  return git(root, ['rev-parse', 'HEAD']);
+};
+
+const RUN_STATES = ['running', 'waiting-for-person', 'stopped', 'finished'];
+const PASS_STATES = ['to-do', 'running', 'catching-up', 'settled', 'questions', 'skipped'];
+const isCommit = (value) => value === null || (/^[0-9a-f]{40,64}$/u.test(value.id) && value.id.startsWith(value.short));
+const isTime = (value) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u.test(value);
+
+// The documented schema, checked the way a host reading the status file would rely on it.
+function assertStatus(status) {
+  assert.equal(status.schema, PASS_RUN_SCHEMA);
+  assert.ok(RUN_STATES.includes(status.state), status.state);
+  assert.ok(isTime(status.startedAt) && isTime(status.updatedAt));
+  assert.ok(isCommit(status.startCommit) && isCommit(status.headCommit));
+  assert.ok(status.step === null || (typeof status.step.pass === 'string' && ['full', 'since', 'catch-up'].includes(status.step.kind)));
+  for (const key of ['passes', 'catchUps', 'bounces', 'changes']) assert.ok(Array.isArray(status[key]), key);
+  for (const pass of status.passes) {
+    assert.ok(PASS_STATES.includes(pass.state), pass.state);
+    assert.ok(isCommit(pass.recordedCommit) && isCommit(pass.seenThrough));
+    assert.ok(pass.behindBy === null || (Number.isInteger(pass.behindBy.commits) && Number.isInteger(pass.behindBy.lines)));
+    for (const run of pass.runs) assert.ok(['full', 'since', 'catch-up'].includes(run.kind) && isCommit(run.from) && isCommit(run.to));
+  }
+  for (const change of status.changes) assert.ok(isCommit(change.commit) && Array.isArray(change.files));
+}
+
+// 18 Dec 2026: a host needs to show a Master pass live (what each pass changed, where it stands, which pass catches up
+// on what) without parsing the Markdown ledger. Every step is one event line; the status is folded from the events.
+test('a pass run logs one event line per step and keeps a status a host reads, in its documented schema', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n', 'src/b.js': 'b\n' } });
+  await git(root, ['add', '-A']);
+  await git(root, ['commit', '-q', '-m', 'Start']);
+  const start = await git(root, ['rev-parse', 'HEAD']);
+  const events = async () => (await readFile(path.join(root, '.git/genesis/passes/master-pass.events.jsonl'), 'utf8')).split('\n').filter(Boolean);
+  const log = async (event) => {
+    const before = event.kind === 'start' ? 0 : (await events()).length;
+    const { status } = await logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+    assert.equal((await events()).length, before + 1, event.kind);
+    const written = await inspectPassRun({ projectRoot: root });
+    assertStatus(written);
+    return written;
+  };
+
+  await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'security-pass', 'deslop'], recorded: { review: start } });
+  await log({ kind: 'pass-start', pass: 'review', runKind: 'full', from: start });
+  await log({ kind: 'item-done', pass: 'review', item: 'Part 1: src' });
+  const reviewFix = await commit(root, 'src/a.js', 'a reviewed\n', 'Review fix');
+  await log({ kind: 'fix', pass: 'review', commit: reviewFix, subject: 'Review fix', files: [{ path: 'src/a.js', added: 1, removed: 1 }] });
+  await log({ kind: 'pass-end', pass: 'review', runKind: 'full', to: reviewFix, itemsTotal: 1, itemsDone: 1, tests: { ran: 3, passed: 3, failed: 0 } });
+  await log({ kind: 'settled', pass: 'review', seenThrough: reviewFix });
+  await log({ kind: 'pass-start', pass: 'security-pass', runKind: 'full', from: start });
+  await log({ kind: 'settled', pass: 'security-pass', seenThrough: reviewFix });
+
+  // Deslop changes code the review cares about: the review catches up on exactly that diff, from its seen-through commit.
+  await log({ kind: 'pass-start', pass: 'deslop', runKind: 'full', from: start });
+  const deslopFix = await commit(root, 'src/a.js', 'a tidied\n', 'Deslop tidy');
+  await log({ kind: 'fix', pass: 'deslop', commit: deslopFix, subject: 'Deslop tidy', files: [{ path: 'src/a.js', added: 1, removed: 1 }] });
+  let status = await log({ kind: 'settled', pass: 'deslop', seenThrough: deslopFix });
+  assert.deepEqual(status.passes.find(({ id }) => id === 'review').behindBy, { commits: 1, lines: 2 });
+  await log({ kind: 'catch-up-start', after: 'deslop', round: 1, passes: ['review', 'security-pass'] });
+  status = await log({ kind: 'pass-start', pass: 'review', runKind: 'catch-up', from: reviewFix, round: 1 });
+  assert.deepEqual(status.step, { pass: 'review', kind: 'catch-up', round: 1 });
+  assert.equal(status.passes.find(({ id }) => id === 'review').runs.at(-1).from.id, reviewFix);
+  await log({ kind: 'pass-end', pass: 'review', runKind: 'catch-up', to: deslopFix, itemsTotal: 1, itemsDone: 1 });
+  await log({ kind: 'settled', pass: 'review', seenThrough: deslopFix });
+  await log({ kind: 'settled', pass: 'security-pass', seenThrough: deslopFix });
+  status = await log({ kind: 'catch-up-end', after: 'deslop', round: 1, changed: false });
+  assert.deepEqual(status.catchUps.map(({ after, round, passes, changed }) => ({ after, round, passes, changed })),
+    [{ after: 'deslop', round: 1, passes: ['review', 'security-pass'], changed: false }]);
+  assert.ok(status.passes.every(({ state, seenThrough, behindBy }) => state === 'settled' && seenThrough.id === deslopFix && behindBy.commits === 0));
+  assert.deepEqual(status.changes.map(({ pass, subject }) => [pass, subject]), [['review', 'Review fix'], ['deslop', 'Deslop tidy']]);
+  assert.equal(status.passes[0].recordedCommit.id, start);
+
+  // A bounce waits for the person, naming both passes and the lines; a stop ends the run.
+  status = await log({ kind: 'bounce', passes: ['security-pass', 'deslop'], files: [{ path: 'src/a.js', lines: [1] }], question: 'Keep the check Deslop removes?' });
+  assert.equal(status.state, 'waiting-for-person');
+  assert.deepEqual(status.bounces[0].passes, ['security-pass', 'deslop']);
+  status = await log({ kind: 'end', state: 'stopped' });
+  assert.equal(status.state, 'stopped');
+
+  // An invalid event changes neither file.
+  const statusText = await readFile(path.join(root, '.git/genesis/passes/master-pass.json'), 'utf8');
+  const lines = (await events()).length;
+  for (const event of [{ kind: 'settled', pass: 'review' }, { kind: 'nonsense' }, { kind: 'settled', pass: 'review', seenThrough: start, extra: 1 },
+    { kind: 'settled', pass: 'review', seenThrough: 'deadbeefdeadbeef' }, { kind: 'settled', pass: 'ux-pass', seenThrough: start }]) {
+    await assert.rejects(logPassRunEvent({ projectRoot: root, run: 'master-pass', event }), { code: 'PASS_RUN_EVENT_INVALID' }, JSON.stringify(event));
+  }
+  assert.equal((await events()).length, lines);
+  assert.equal(await readFile(path.join(root, '.git/genesis/passes/master-pass.json'), 'utf8'), statusText);
+  // Neither file is ever committed: they live in Git's own directory.
+  assert.equal(await git(root, ['status', '--porcelain']), '');
+
+  // A host reads the same status through the command line.
+  const cli = await runCliInProcess(['inspect', 'run', '--project-root', root, '--json']);
+  assert.equal(cli.code, 0, cli.stderr);
+  const read = JSON.parse(cli.stdout);
+  assert.equal(read.inspection, 'run');
+  assert.equal(read.state, 'stopped');
+  const logged = await runCliInProcess(['passes', 'log', 'review', JSON.stringify({ kind: 'start', request: 'Review the whole app deeply.', startCommit: start, passes: ['review'] }), '--project-root', root]);
+  assert.equal(logged.code, 0, logged.stderr);
+  assert.equal((await inspectPassRun({ projectRoot: root, run: 'review' })).passes[0].id, 'review');
+  assert.deepEqual(await inspectPassRun({ projectRoot: root, run: 'data-pass' }), { schema: PASS_RUN_SCHEMA, run: 'data-pass', state: 'none' });
+});

@@ -75,6 +75,18 @@ listed pass with its status (to do, running, questions, done or skipped),
 where its checklist is (as its `DEEP RUN` says), its commits and its checklist
 count, and, at the end, the whole-suite question, the person's answer and the
 run's result. Update it as each pass starts and finishes.
+
+Beside the ledger, log every step with the Genesis `passes log master-pass
+'<event JSON>'` operation: `start` (the request, the commit the run starts
+from, the passes in order and each one's recorded commit), `pass-start` and
+`pass-end` for each run (full, since or catch-up), `item-done`, `finding`,
+each `fix` commit with its files, `settled` with the commit the pass has seen
+through, `catch-up-start` and `catch-up-end`, `bounce`, `question` and
+`answer`, `skipped`, `whole-suite` and `end`. Genesis keeps the run's status
+from those events, in the same folder as the ledger, for the host to show;
+`docs/passes.md` describes every event and the status. When the Master pass
+is recorded, each pass counts from its own seen-through commit, and a pass
+that never settled keeps its old entry.
 A pass is done in the ledger once its work is committed
 and its run of lint and its tests passes; no pass needs a whole run of its own.
 
@@ -108,6 +120,16 @@ For each listed pass, in order:
    in one run, as the engineering approach's "Your own test loop" says after
    each pass (after a Data pass, the database tests too). Record its commits
    and checklist count in the ledger and mark it done.
+5. Catch up. Every pass already finished in this Master pass, this one
+   included, whose seen-through commit is behind HEAD runs again over the
+   changes since that commit: its prompt with the request of its own run
+   since a commit, naming that commit, and its checklist of the changed ranges
+   `inspect changes` lists. Log `catch-up-start`, each pass's run, and
+   `catch-up-end` with whether the round changed code. Repeat while a round
+   changes code, at most 3 rounds after each pass. When the third round still
+   changes code, two passes are undoing each other: log `bounce`, stop and ask
+   the person, naming both passes, the files and the lines, and go on only
+   once they answer. Then the next pass starts.
 
 Each pass ends as its `PASS REPORT` says: finished, or with questions for the
 person. A pass with questions, including a blocker such as failing checks it

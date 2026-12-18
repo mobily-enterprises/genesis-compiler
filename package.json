@@ -63,7 +63,7 @@
   },
   "genesisContracts": {
     "passRuns": "genesis.pass-runs.v1",
-    "deepRuns": "genesis.deep-runs.v1"
+    "deepRuns": "genesis.deep-runs.v2"
   },
   "jskitRelease": {
     "versionFiles": [

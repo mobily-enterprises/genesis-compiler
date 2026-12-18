@@ -554,7 +554,7 @@ alone decides what it runs, from what it ships:
 
 - it runs passes when its `package.json` declares this pass-run contract and
   this deep-run contract, `"genesisContracts": { "passRuns":
-  "genesis.pass-runs.v1", "deepRuns": "genesis.deep-runs.v1" }`: every run of
+  "genesis.pass-runs.v1", "deepRuns": "genesis.deep-runs.v2" }`: every run of
   a pass reads every file of its scope, as the deep-run contract promises;
 - it has a pass when its `skills/` folder holds the pass's workflow skill
   `genesis-<id>`.
@@ -570,6 +570,79 @@ source that lacks one pass lists only that pass as unavailable, for example
 `This Genesis source (genesis-compiler <version>) has no Data pass.` Its prompt
 still renders a bare or narrowed task the source has, and a task whose skill
 the source lacks fails with `PASS_UNAVAILABLE` and the same reason.
+
+## Runs since a commit read the changes, not whole files
+
+A pass's run since a commit (its own last completed run, a Master pass's, or a
+base a host names) reads what changed, not every file the changes touched.
+`genesis inspect changes --since <commit> [--pass <id>] [--json]` (library
+`inspectChanges({ projectRoot, rootMode, since, pass, stackPackages })`) lists
+it: each changed file of the project's own source with its ranges, the changed
+lines widened by 10 lines on each side and merged, named `path:start-end`;
+removed files; the lines changed; their share of the project's source lines;
+and `fallback`, true when that share reaches 50%, where the run covers the
+whole app instead. `--pass review` leaves out the declared test files. The
+plain output is one `path:start-end` line per range, then a `share:` line;
+`--json` gives `{ inspection: "changes", since, sinceShort, head, files: [{
+path, ranges: [{ start, end }], changedLines }], deleted, changedLines,
+sourceLines, share, threshold, fallback }`. A run's parts name those ranges on
+their `Files:` lines, each read in full with the code around it, and its
+report counts ranges ("41 of 41 changed ranges read with their context"). A
+host checking a run's coverage takes its inventory from the same listing.
+
+## Catching up, and the run log
+
+A Master pass catches up after each pass: every pass already finished in it,
+the one just finished included, whose seen-through commit is behind HEAD runs
+again over the changes since that commit, at most 3 rounds after each pass.
+When the third round still changes code, two passes are undoing each other,
+and the Master pass stops and asks the person, naming both passes, the files
+and the lines. Once every pass and its catch-ups settle, every pass has seen
+the final code; the whole suite still runs once, at the end, with the
+person's OK.
+
+Every step is logged with `genesis passes log <run> '<event JSON>'` (library
+`logPassRunEvent({ projectRoot, rootMode, run, event })`), where `<run>` is
+`master-pass` or a pass id. Genesis checks the event, adds its time (`at`,
+UTC) and number (`seq`), appends it as one line to
+`.git/genesis/passes/<run>.events.jsonl` and writes the run's status, folded
+from every event, to `.git/genesis/passes/<run>.json`; a `start` event begins
+both afresh. Neither file is committed. A host reads the status with
+`genesis inspect run [--run <id>] --json` (library `inspectPassRun()`), which
+gives `{ schema, run, state: "none" }` where no run was logged.
+
+Events, each `{ kind, ...fields, message? }`, commits by any id Git resolves
+(stored as `{ id, short }`):
+
+- `start` { request, startCommit, passes: [ids in order], recorded?: { id: commit | null } }
+- `pass-start` { pass, runKind: full | since | catch-up, from?, round? }
+- `item-done` { pass, item }, `finding` { pass, item, summary }
+- `fix` { pass, commit, subject, files: [{ path, added, removed }] }
+- `pass-end` { pass, runKind, to, itemsTotal, itemsDone, tests?: { ran, passed, failed } }
+- `settled` { pass, seenThrough }
+- `catch-up-start` { after, round, passes }, `catch-up-end` { after, round, changed }
+- `bounce` { passes: [a, b], files: [{ path, lines: [n] }], question }
+- `question` { pass, text }, `answer` { pass, text }, `skipped` { pass, reason }
+- `whole-suite` { asked, answer?, result? }, `end` { state: finished | stopped }
+
+The status, schema `genesis.pass-run.v1`: `{ schema, run, request, startedAt,
+updatedAt, startCommit, headCommit, state: running | waiting-for-person |
+stopped | finished, step: { pass, kind, round } | null, passes, catchUps,
+bounces, changes, wholeSuite }`. Each pass: `{ id, title, state: to-do |
+running | catching-up | settled | questions | skipped, recordedCommit,
+seenThrough, behindBy: { commits, lines } | null, runs, questions }`; each run:
+`{ kind, from, to, round, startedAt, endedAt, itemsTotal, itemsDone, findings,
+fixes, commits, files, tests }`; `catchUps`: `[{ after, round, passes,
+changed, startedAt, endedAt }]`; `bounces`: `[{ passes, files, question, at }]`;
+`changes`: `[{ commit, subject, pass, run, files }]`. Commits are `{ id, short
+}`; times are UTC ISO.
+
+Recording a Master pass (`genesis passes done master-pass <passes...>`) takes
+each settled pass's seen-through commit from this status, so each pass counts
+from what it saw; a pass that never settled keeps its old entry, and the
+Master entry is recorded only once every pass settled. `--seen <pass>=<commit>`
+names them by hand, instead of `--at`. Records written before this change read
+as they always did.
 
 ## The pass record
 

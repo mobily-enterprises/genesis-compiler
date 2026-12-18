@@ -21,16 +21,24 @@ The inventory
   that PASS RUN states, each named by its path from the project's root: never
   Genesis's own files, lockfiles, links or binary files.
 - When PASS RUN starts the run from the changes since a commit, the inventory
-  is instead every file changed or added since that commit that still exists.
-  The run's lens items then add every file those changes call, are called by
-  or replace, each read in full, and, for each change, a cross-check against
-  the whole app for what elsewhere already does what it adds and for older
-  code it should have reused or now leaves dead. That cross-check is how the
+  is instead the changed ranges the Genesis `inspect changes --since <commit>`
+  operation lists (with `--pass review` for the review): each changed file's
+  changed lines with their context, named `path:start-end`. Each range is read
+  in full, with the function, component or block around it. The run widens
+  only where a change needs it: a new route reaches its action and permission
+  check, a changed query its callers and index, a changed component its parent.
+  When `inspect changes` reports `fallback` (the changes reach half the
+  project's source lines or more), the run covers the whole app instead, and
+  the report says so with the share. The run's lens items then add the code
+  those changes call, are called by or replace, and, for each change, a
+  cross-check against the whole app for what elsewhere already does what it
+  adds and for older code it should have reused or now leaves dead. That cross-check is how the
   run is judged against the whole app: a change can duplicate, contradict or
   bypass code it never touches, so it needs evidence like any other item. Its
   searches of the rest of the app never count as reading a file. The report
-  says plainly which files were read in full and which were only searched
-  against the whole app.
+  says plainly which ranges were read in full, for example "41 of 41 changed
+  ranges read with their context", and which were only searched against the
+  whole app.
 
 Parts
 
@@ -40,6 +48,9 @@ Parts
   - [ ] Part 3: client screens
     Files: `src/pages/`, `src/App.vue`
 
+- In a run since a commit, a part names ranges instead, each
+  `` `path:start-end` `` as `inspect changes` lists it, and a range is read in
+  full when reads covering every line of it are seen.
 - A path ending in `/` covers every inventory file below it. A file belongs to
   the part that names it most specifically, so a big file can split out of its
   folder's part into a part of its own.

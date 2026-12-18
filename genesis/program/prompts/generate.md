@@ -28,6 +28,8 @@ technology guidance for an agent the person already uses.
 - `src/index/pass-record.js`
 - `src/index/pass-support.js`
 - `src/index/master-pass.js`
+- `src/index/changes.js`
+- `src/index/pass-run-log.js`
 - `src/index/source-size.js`
 - `prompts/pass-report.txt`
 - `prompts/pass-deep.txt`
@@ -61,6 +63,19 @@ technology guidance for an agent the person already uses.
 - `skills/genesis-review/SKILL.md`
 
 ## Public contract
+
+`inspectChanges({ projectRoot, rootMode, since, pass, stackPackages })` and
+`genesis inspect changes --since <commit>` list the ranges a pass's run since that
+commit reads (each changed source file's changed lines with 10 lines of context,
+merged), the share of the source they cover and `fallback` at 50%, where the run
+covers the whole app; `--pass review` leaves out the declared test files. A
+since-run's prompt points at it, and its parts name those ranges.
+`logPassRunEvent({ projectRoot, rootMode, run, event })` and `genesis passes log`
+append one checked event to a run's events file in Git's own directory and
+write the status folded from every event (`genesis.pass-run.v1`), which
+`inspectPassRun()` and `genesis inspect run` read. The Master pass catches
+finished passes up after each pass, at most 3 rounds, and stops on a bounce;
+recording it takes each settled pass's seen-through commit from that status.
 
 `generatePrompt()` returns a directly usable prompt for `start`, `work`,
 `program`, `blueprint`, `describe`, `review`, or a pass: `deslop`, `ui-pass`,
