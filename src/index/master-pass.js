@@ -40,7 +40,7 @@ export function masterSelection(request, runs, offered) {
   if (chosen.size === 0) {
     throw new GenesisError('PASS_REQUEST_INVALID', `The ${MASTER_PASS.title} request names no pass in its brackets; leave them out to run every pass but those that run only when named.`);
   }
-  return { run, passes: offered.filter((pass) => chosen.has(pass)), left: [] };
+  return { run, passes: offered.filter((pass) => chosen.has(pass)), left: [], named: [...chosen] };
 }
 
 /**
@@ -49,7 +49,9 @@ export function masterSelection(request, runs, offered) {
  * lives. The Master pass adds only this sequence: each pass's own run says how that pass works, from that pass's own
  * prompt, and is never copied here.
  */
-export function masterPassSection({ run, passes, left = [], ledger }) {
+export function masterPassSection({ run, passes, left = [], named = [], ledger }) {
+  const folder = ledger.replace(/\.md$/u, '');
+  const reordered = named.length && named.some((pass, index) => pass !== passes[index]);
   const scope = run.commit
     ? `over the changes since commit ${run.commit}, the commit of its last completed run, judged against the whole app`
     : 'over the whole app';
@@ -61,6 +63,12 @@ export function masterPassSection({ run, passes, left = [], ledger }) {
     '',
     ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${deepRequest(pass, run.commit)}"\``),
     '',
+    ...(reordered ? [
+      `The request named them in another order (${named.map(({ title }) => title).join(', ')}); they run in the order`,
+      'above, which keeps each pass starting from work the earlier lenses already checked. Tell the person so, with',
+      'that order, before the first pass starts.',
+      '',
+    ] : []),
     ...(left.length ? [
       `It leaves out ${left.map(({ title }) => `the ${title}`).join(' and ')}, which ${left.length === 1 ? 'runs' : 'run'} only when a request names ${left.length === 1 ? 'it' : 'them'}.`,
       '',
@@ -71,7 +79,10 @@ export function masterPassSection({ run, passes, left = [], ledger }) {
     'the third round still changes code, two passes are undoing each other: stop and ask the person, naming both',
     'passes, the files and the lines.',
     '',
-    `Keep the Master ledger at \`${ledger}\`, and log every step with the Genesis \`passes log ${MASTER_PASS.task}\``,
-    `operation, which keeps the run's status at \`${ledger.replace(/\.md$/u, '.json')}\` for the host.`,
+    `Keep the Master ledger at \`${ledger}\`: it is the person's overview of the run. Tell them where it is before the`,
+    'first pass starts, and keep it current at every step. Log every step with the Genesis',
+    `\`passes log ${MASTER_PASS.task}\` operation, which keeps the run's status beside it, at \`${folder}.json\`.`,
+    `Everything the Master pass and its helper agents write and read again stays in \`${folder}\`, and each pass's`,
+    'files in that pass\'s own folder: never `/tmp`, `$TMPDIR` or another folder.',
   ].join('\n');
 }

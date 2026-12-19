@@ -51,6 +51,8 @@ access it fixes, and Deslop last, so it cleans up after what the others
 changed. The review judges the code and the tests of what it changes, the Test
 pass the suite itself, so the two no longer overlap. If you see a reason in
 this project for another order, say so in the report rather than changing it.
+When the request named the passes in another order, the `MASTER PASS` section
+says so: tell the person the order they will run in before the first starts.
 
 Each pass runs as that pass's own run, from its own prompt. Its `DEEP RUN`
 section says how the checklist, evidence, parts, agents, commits and report
@@ -76,6 +78,21 @@ where its checklist is (as its `DEEP RUN` says), its commits and its checklist
 count, and, at the end, the whole-suite question, the person's answer and the
 run's result. Update it as each pass starts and finishes.
 
+The ledger is also the person's overview of the run, whatever tool or host
+runs it. Tell them its path before the first pass starts, and keep it current
+at every step, written to be read in a terminal or an editor: at its top, what
+is running now and what needs the person; then each pass's state, the current
+pass's progress (items done of its checklist), every decision made, and the
+open questions.
+
+Everything the Master pass writes and reads again lives in the ledger's folder
+(`git rev-parse --git-path genesis/passes/master-pass`), and each pass's files
+in that pass's own folder: helper agents' briefs and output, the locks between
+agents, scripts, drafts, logs and copies of files. Every helper agent's brief
+names its folder. Never `/tmp`, `$TMPDIR` or any other folder: a restart can
+wipe them and other work shares them. Only a throwaway file nothing reads
+again may go in `$TMPDIR`.
+
 Beside the ledger, log every step with the Genesis `passes log master-pass
 '<event JSON>'` operation: `start` (the request, the commit the run starts
 from, the passes in order and each one's recorded commit), `pass-start` and
@@ -83,7 +100,8 @@ from, the passes in order and each one's recorded commit), `pass-start` and
 each `fix` commit with its files, `settled` with the commit the pass has seen
 through, `catch-up-start` and `catch-up-end`, `bounce`, `question` and
 `answer`, `skipped`, `whole-suite` and `end`. Genesis keeps the run's status
-from those events, in the same folder as the ledger, for the host to show;
+from those events, in the same folder as the ledger, which a host may show;
+the Master pass never relies on a host or builds a page of its own;
 `docs/passes.md` describes every event and the status. When the Master pass
 is recorded, each pass counts from its own seen-through commit, and a pass
 that never settled keeps its old entry.

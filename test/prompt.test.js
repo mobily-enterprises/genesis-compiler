@@ -1744,7 +1744,7 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
       task: id,
       request: byId[id].runs.find(({ id: run }) => run === 'whole').request,
     })));
-    assert.match(prompt, /Keep the Master ledger at `[^`]+\/\.git\/genesis\/passes\/master-pass\.md`, and log every step with the Genesis `passes log master-pass`/u);
+    assert.match(prompt, /Keep the Master ledger at `[^`]+\/\.git\/genesis\/passes\/master-pass\.md`: it is the person's overview of the run\./u);
     assert.match(prompt, /PASS REPORT\n\nA pass report is how the person learns what was checked/u);
     // Each pass inside it ends as its own report says: questions stop the Master pass, unless told to pick.
     for (const requirement of PASS_REPORT) assert.match(prompt, requirement, String(request));
@@ -1892,9 +1892,9 @@ test('the Master pass catches finished passes up after each pass, stops a tug-of
   for (const sentence of [
     'After each pass settles, catch up: each pass already finished in this Master pass, the one just finished included, whose seen-through commit is behind HEAD runs again over the changes since that commit, with the same request form and that commit.',
     'Repeat while a round changes code, at most 3 rounds after each pass; when the third round still changes code, two passes are undoing each other: stop and ask the person, naming both passes, the files and the lines.',
-    'log every step with the Genesis `passes log master-pass` operation',
+    'Log every step with the Genesis `passes log master-pass` operation',
   ]) assert.ok(prompt.includes(sentence), sentence);
-  assert.match(prompt, /keeps the run's status at `[^`]+\/genesis\/passes\/master-pass\.json` for the host/u);
+  assert.match(prompt, /keeps the run's status beside it, at `[^`]+\/genesis\/passes\/master-pass\.json`\./u);
   assert.match(prompt, /The Master pass adds only the order, the catch-up rounds, the\scheckpoint between/u);
   const skill = flatText(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
   assert.ok(skill.includes('5. Catch up. Every pass already finished in this Master pass, this one included, whose seen-through commit is behind HEAD runs again over the changes since that commit'));
@@ -1903,6 +1903,36 @@ test('the Master pass catches finished passes up after each pass, stops a tug-of
   for (const kind of ['start', 'pass-start', 'pass-end', 'item-done', 'finding', 'fix', 'settled', 'catch-up-start', 'catch-up-end', 'bounce', 'question', 'answer', 'skipped', 'whole-suite', 'end']) {
     assert.ok(skill.includes(`\`${kind}\``), kind);
   }
+});
+
+// 19 Dec 2026: a Master pass on Claude Code kept its helpers' briefs and findings, the locks between agents, its own
+// scripts, drafts and edited copies of source in a shared /tmp for hours, on a RAM disk any restart wipes; the person
+// had to ask for an overview of the run, and the passes ran in Genesis's order, not the one they typed, without a word.
+// With no host and whatever coding tool runs it, every run's own files stay in its pass folder, the Master ledger is
+// the person's overview, and a changed order is told before the first pass.
+test('a Master pass and every pass keep their files in their own folder, the ledger is the overview, and a changed order is told', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const flatText = (text) => text.replace(/\s+/gu, ' ');
+  for (const { pass, prompt: text } of await deepRuns(t)) {
+    const prompt = flatText(text);
+    assert.match(prompt, new RegExp(`always stay in the folder \`([^\`]+/genesis/passes/${pass.id})\`\\. So does everything the run or its helper agents write and read again \\(briefs, findings, notes, logs, locks between agents, scripts, drafts, copies of files\\), and every helper agent's brief names that folder: never \`/tmp\`, \`\\$TMPDIR\` or another folder, which a restart wipes or other work shares\\. Only a throwaway file nothing reads again may go in \`\\$TMPDIR\`\\.`, 'u'), pass.id);
+  }
+  const master = flatText(await masterPrompt(root, (await masterOf(root)).runs[0].request));
+  assert.match(master, /Keep the Master ledger at `([^`]+)\.md`: it is the person's overview of the run\. Tell them where it is before the first pass starts, and keep it current at every step\./u);
+  assert.match(master, /Everything the Master pass and its helper agents write and read again stays in `[^`]+\/genesis\/passes\/master-pass`, and each pass's files in that pass's own folder: never `\/tmp`, `\$TMPDIR` or another folder\./u);
+  assert.doesNotMatch(master, /in another order/u);
+  const named = flatText(await masterPrompt(root, 'Master pass (security, review, deslop) the whole app.'));
+  assert.ok(named.includes('The request named them in another order (Security pass, Review, Deslop); they run in the order above, which keeps each pass starting from work the earlier lenses already checked. Tell the person so, with that order, before the first pass starts.'), named);
+  assert.doesNotMatch(flatText(await masterPrompt(root, 'Master pass (review, security, deslop) the whole app.')), /in another order/u);
+  const skill = flatText(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
+  for (const sentence of [
+    'The ledger is also the person\'s overview of the run, whatever tool or host runs it. Tell them its path before the first pass starts, and keep it current at every step, written to be read in a terminal or an editor: at its top, what is running now and what needs the person; then each pass\'s state, the current pass\'s progress (items done of its checklist), every decision made, and the open questions.',
+    'Everything the Master pass writes and reads again lives in the ledger\'s folder (`git rev-parse --git-path genesis/passes/master-pass`), and each pass\'s files in that pass\'s own folder: helper agents\' briefs and output, the locks between agents, scripts, drafts, logs and copies of files. Every helper agent\'s brief names its folder. Never `/tmp`, `$TMPDIR` or any other folder',
+    'the Master pass never relies on a host or builds a page of its own',
+    'When the request named the passes in another order, the `MASTER PASS` section says so: tell the person the order they will run in before the first starts.',
+  ]) assert.ok(skill.includes(sentence), sentence);
+  // Nothing rests on one coding tool: no tool's own agents, task output, skills folder or to-do list.
+  assert.doesNotMatch(`${skill} ${master}`, /\.claude\/|subagent_type|TodoWrite|tool-results|\bTask tool\b/u);
 });
 
 test('the Master pass commits each pass before the next starts and gives each pass\'s parts to several agents where the host can', async (t) => {

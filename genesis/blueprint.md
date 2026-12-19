@@ -369,7 +369,11 @@ rounds, and stops to ask the person when two passes keep undoing each other,
 so every pass ends having seen the final code. Each pass is recorded at the
 commit it saw through, a pass that never settled keeps its old record, and
 every step is logged as events from which Genesis keeps a status a host can
-show live.
+show live. Without any host, and whatever coding tool runs it, the Master
+ledger is the person's overview, kept current at every step, the run tells the
+person when it runs the passes in another order than they named, and every
+pass keeps everything it and its helper agents write and read again in its own
+folder in Git's own directory, never in a shared temporary folder.
 The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. It decides the look once, since a look

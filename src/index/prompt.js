@@ -392,7 +392,10 @@ async function deepRunGuidance(root, task, request) {
   const [folder, guidance] = await Promise.all([passPath(root, task), readInstalledAsset('pass-deep')]);
   return 'When the host keeps a plan of its own that the person sees, this run\'s checklist is that plan, with no '
     + `second copy; otherwise it is the file \`${folder}.md\`. Its working files, such as the measurements and output `
-    + `it keeps, always stay in the folder \`${folder}\`.\n\n${guidance.trim().replace('{request}', () => request)}`;
+    + `it keeps, always stay in the folder \`${folder}\`. So does everything the run or its helper agents write and read `
+    + 'again (briefs, findings, notes, logs, locks between agents, scripts, drafts, copies of files), and every helper '
+    + 'agent\'s brief names that folder: never `/tmp`, `$TMPDIR` or another folder, which a restart wipes or other work '
+    + `shares. Only a throwaway file nothing reads again may go in \`$TMPDIR\`.\n\n${guidance.trim().replace('{request}', () => request)}`;
 }
 
 // A pass task's selected Stack prose under its own heading, the pass run its request asks for with its DEEP RUN
@@ -452,10 +455,10 @@ async function masterPromptGuidance({ root, request, support }) {
     throw new GenesisError('PASS_REQUEST_INVALID', `A ${MASTER_PASS.title} request is ${runs.map(({ request: text }) => `"${text}"`).join(' or ')}, `
       + `naming the passes to run, if not all, in brackets after "${MASTER_PASS.title}", such as "${MASTER_PASS.title} (security, data, deslop) the whole app."`);
   }
-  const { run, passes, left } = selected;
+  const { run, passes, left, named } = selected;
   return {
     commit: run.commit ?? null,
-    master: masterPassSection({ run, passes, left, ledger: `${await passPath(root, MASTER_PASS.task)}.md` }),
+    master: masterPassSection({ run, passes, left, named, ledger: `${await passPath(root, MASTER_PASS.task)}.md` }),
     warnings: recordWarnings(inspected),
   };
 }

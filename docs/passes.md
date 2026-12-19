@@ -601,6 +601,15 @@ and the lines. Once every pass and its catch-ups settle, every pass has seen
 the final code; the whole suite still runs once, at the end, with the
 person's OK.
 
+Whatever tool or host runs it, the Master ledger
+(`.git/genesis/passes/master-pass.md`) is the person's overview: the run names
+its path before the first pass and keeps it current at every step (what runs
+now, what needs the person, each pass's state and progress, decisions, open
+questions). Everything a run or its helper agents write and read again stays
+in its pass folder (`.git/genesis/passes/<run>/`), never `/tmp`, `$TMPDIR` or
+another folder; every helper agent's brief names that folder. When a request
+names passes in another order, the run tells the person the order it uses.
+
 Every step is logged with `genesis passes log <run> '<event JSON>'` (library
 `logPassRunEvent({ projectRoot, rootMode, run, event })`), where `<run>` is
 `master-pass` or a pass id. Genesis checks the event, adds its time (`at`,
