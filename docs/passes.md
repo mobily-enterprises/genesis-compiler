@@ -646,6 +646,13 @@ changed, startedAt, endedAt }]`; `bounces`: `[{ passes, files, question, at }]`;
 `changes`: `[{ commit, subject, pass, run, files }]`. Commits are `{ id, short
 }`; times are UTC ISO.
 
+`inspect run` also gives each pass its `checklist`, read from the pass's
+checklist file (`.git/genesis/passes/<pass>.md`), which stays the source:
+`{ items: [{ text, mark: to-do | built | done, done }], done, total }`, one
+item per `- [ ]`, `- [~]` or `- [x]` line, or `null` where the pass keeps no
+such file (as when its checklist is the host's own plan). A single pass's run
+(`--run <pass>`) carries its own `checklist` at the top level, logged or not.
+
 Recording a Master pass (`genesis passes done master-pass <passes...>`) takes
 each settled pass's seen-through commit from this status, so each pass counts
 from what it saw; a pass that never settled keeps its old entry, and the

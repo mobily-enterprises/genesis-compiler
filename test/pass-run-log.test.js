@@ -114,5 +114,38 @@ test('a pass run logs one event line per step and keeps a status a host reads, i
   const logged = await runCliInProcess(['passes', 'log', 'review', JSON.stringify({ kind: 'start', request: 'Review the whole app deeply.', startCommit: start, passes: ['review'] }), '--project-root', root]);
   assert.equal(logged.code, 0, logged.stderr);
   assert.equal((await inspectPassRun({ projectRoot: root, run: 'review' })).passes[0].id, 'review');
-  assert.deepEqual(await inspectPassRun({ projectRoot: root, run: 'data-pass' }), { schema: PASS_RUN_SCHEMA, run: 'data-pass', state: 'none' });
+  assert.deepEqual(await inspectPassRun({ projectRoot: root, run: 'data-pass' }), { schema: PASS_RUN_SCHEMA, run: 'data-pass', state: 'none', checklist: null });
+});
+
+// 20 Dec 2026: a host showing a Master pass had to read each pass's checklist file itself to show its progress. The
+// run's status now carries each pass's checklist, read from that file, which stays the source.
+test('inspect run gives each pass\'s checklist items and counts, read from its checklist file', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+  await git(root, ['add', '-A']);
+  await git(root, ['commit', '-q', '-m', 'Start']);
+  const start = await git(root, ['rev-parse', 'HEAD']);
+  const folder = path.join(root, '.git/genesis/passes');
+  await logPassRunEvent({ projectRoot: root, run: 'master-pass', event: { kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'deslop'] } });
+  await writeFile(path.join(folder, 'review.md'), [
+    'Deep run: Review the whole app deeply.', '', 'Starts at abc1234.', '',
+    '- [x] Part 1: config, scripts and docs', '  Files: `docs/`',
+    '- [~] Part 2a: server: processing lots', '  Files: `src/`',
+    '- [ ] The cross-subsystem item', '',
+  ].join('\n'));
+  const status = await inspectPassRun({ projectRoot: root });
+  assert.deepEqual(status.passes.find(({ id }) => id === 'review').checklist, {
+    items: [
+      { text: 'Part 1: config, scripts and docs', mark: 'done', done: true },
+      { text: 'Part 2a: server: processing lots', mark: 'built', done: false },
+      { text: 'The cross-subsystem item', mark: 'to-do', done: false },
+    ],
+    done: 1,
+    total: 3,
+  });
+  // A pass with no checklist file, such as one whose checklist is the host's own plan, has none.
+  assert.equal(status.passes.find(({ id }) => id === 'deslop').checklist, null);
+  // A single pass's run gives its checklist too, logged or not.
+  assert.equal((await inspectPassRun({ projectRoot: root, run: 'review' })).checklist.total, 3);
+  const cli = JSON.parse((await runCliInProcess(['inspect', 'run', '--project-root', root, '--json'])).stdout);
+  assert.equal(cli.passes[0].checklist.done, 1);
 });

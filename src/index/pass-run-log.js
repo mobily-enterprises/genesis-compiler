@@ -289,15 +289,38 @@ export async function logPassRunEvent({ projectRoot, rootMode = 'repository', ru
   return { event: stored, status };
 }
 
-/** A run's status as a host reads it, or a status whose state is none where the run has never been logged. */
+const CHECKLIST_ITEM = /^\s*- \[([ ~xX])\] (.+)$/u;
+const MARKS = { ' ': 'to-do', '~': 'built', x: 'done', X: 'done' };
+
+// A pass's checklist, read from its checklist file in the run's folder: each item's text and mark, and how many of all
+// are done; null where the pass has no such file, as when its checklist is the host's own plan.
+async function passChecklist(folder, pass) {
+  let text;
+  try { text = await readFile(path.join(folder, `${pass}.md`), 'utf8'); } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+  const items = text.split('\n').map((line) => CHECKLIST_ITEM.exec(line)).filter(Boolean)
+    .map(([, mark, item]) => ({ text: item.trim(), mark: MARKS[mark], done: MARKS[mark] === 'done' }));
+  return { items, done: items.filter(({ done }) => done).length, total: items.length };
+}
+
+/**
+ * A run's status as a host reads it, or a status whose state is none where the run has never been logged, with each
+ * pass's checklist (a single pass's run, its own) read from the checklist files, which stay the source.
+ */
 export async function inspectProjectPassRun({ projectRoot, rootMode = 'repository', run = MASTER_PASS.task } = {}) {
   checkedRun(run);
   const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Pass run' });
   const files = await runFiles(root, run);
+  let status;
   try {
-    return JSON.parse(await readFile(files.status, 'utf8'));
+    status = JSON.parse(await readFile(files.status, 'utf8'));
   } catch (error) {
-    if (error?.code === 'ENOENT') return { schema: PASS_RUN_SCHEMA, run, state: 'none' };
-    throw error;
+    if (error?.code !== 'ENOENT') throw error;
+    status = { schema: PASS_RUN_SCHEMA, run, state: 'none' };
   }
+  await Promise.all((status.passes ?? []).map(async (pass) => { pass.checklist = await passChecklist(files.folder, pass.id); }));
+  if (run !== MASTER_PASS.task) status.checklist = await passChecklist(files.folder, run);
+  return status;
 }
