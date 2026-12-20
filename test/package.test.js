@@ -21,8 +21,10 @@ test('public surface is prompt generation plus deterministic project operations'
     'SOURCE_EXPLANATION_PROMPT_VERSION',
     'addStack',
     'adoptProject',
+    'applyBreak',
     'applyTemplate',
     'boundedHostContext',
+    'breakStatus',
     'check',
     'connectArchitectureObservations',
     'generatePrompt',
@@ -62,6 +64,8 @@ test('public surface is prompt generation plus deterministic project operations'
     'projectTurnContext',
     'readCallWeb',
     'recordPassDone',
+    'revertBreak',
+    'runWithBreak',
     'setCollaboration',
     'setEngineeringProfile',
     'setProcessStarter',
@@ -95,6 +99,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   assert.equal(manifest.files.includes('plugins/opencode'), true);
   assert.equal(manifest.files.includes('profiles'), true);
   assert.equal(manifest.files.includes('skills'), true);
+  assert.equal(manifest.files.includes('CHANGELOG.md'), true);
   assert.equal(manifest.files.includes('stacks/pieces'), false);
   assert.equal(manifest.files.includes('docs/preview-identity-command.md'), false);
   assert.deepEqual(manifest.files.filter((entry) => entry.startsWith('prompts/')).sort(), [
@@ -122,4 +127,27 @@ test('package manifest publishes prompts, skills, and the shared structural inde
     'prompts/ux-pass.txt',
     'prompts/work.txt',
   ]);
+});
+
+// 20 Dec 2026: the Master pass skill sent agents to docs/passes.md, which the published package did not ship. Every doc
+// a shipped skill, prompt or doc names is shipped with it.
+test('every doc a shipped skill, prompt or doc points to is in the package', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const { files } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const shipped = (file) => files.some((entry) => file === entry || file.startsWith(`${entry.replace(/\/$/u, '')}/`));
+  const sources = [
+    ...(await readdir(new URL('../prompts/', import.meta.url))).map((name) => `prompts/${name}`),
+    ...(await readdir(new URL('../skills/', import.meta.url), { recursive: true })).filter((name) => name.endsWith('.md')).map((name) => `skills/${name}`),
+    ...files.filter((entry) => entry.startsWith('docs/')),
+  ];
+  const missing = [];
+  for (const source of sources) {
+    const text = await readFile(new URL(`../${source}`, import.meta.url), 'utf8');
+    for (const [doc] of text.matchAll(/docs\/[a-z0-9-]+\.md/gu)) if (!shipped(doc)) missing.push(`${doc} (named in ${source})`);
+    // A shipped doc's relative links name docs beside it.
+    if (source.startsWith('docs/')) {
+      for (const [, name] of text.matchAll(/\]\(([a-z0-9-]+\.md)(?:#[^)]*)?\)/gu)) if (!shipped(`docs/${name}`)) missing.push(`docs/${name} (linked from ${source})`);
+    }
+  }
+  assert.deepEqual([...new Set(missing)], []);
 });

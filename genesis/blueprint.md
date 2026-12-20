@@ -373,7 +373,14 @@ show live. Without any host, and whatever coding tool runs it, the Master
 ledger is the person's overview, kept current at every step, the run tells the
 person when it runs the passes in another order than they named, and every
 pass keeps everything it and its helper agents write and read again in its own
-folder in Git's own directory, never in a shared temporary folder.
+folder in Git's own directory, never in a shared temporary folder. A pass
+breaks the product on purpose only through Genesis's break operation, which
+swaps one exact text, records it, and reverts it even when the command fails or
+is stopped; a resumed Master pass first reverts leftover breaks and accounts for
+uncommitted work. The run status shows each running pass's done and total items,
+an open catch-up round pass by pass, one plain line on where the run stands, and
+"behind" measured against the code now; every helper writes its report to a file
+in the pass folder.
 The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. It decides the look once, since a look

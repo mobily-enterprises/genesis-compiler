@@ -18,6 +18,10 @@ import {
   inspectPasses,
   inspectTests,
   inspectChanges,
+  applyBreak,
+  revertBreak,
+  breakStatus,
+  runWithBreak,
   inspectPassRun,
   logPassRunEvent,
   recordPassDone,
@@ -79,6 +83,17 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   }
   if (command === 'migrate') return migrate({ environment: process.env, projectRoot, rootMode, stackPackages });
   if (command === 'skills') return syncSkills({ projectRoot, rootMode, stackPackages });
+  if (command === 'break') {
+    const parsedBreak = (text) => {
+      try { return JSON.parse(text); } catch {
+        throw new GenesisError('BREAK_INVALID', 'The break is one JSON object: {"id":"…","file":"…","find":"…","replace":"…"}.');
+      }
+    };
+    if (operands[0] === 'status') return breakStatus({ projectRoot, rootMode });
+    if (operands[0] === 'revert') return { action: 'reverted', entry: await revertBreak({ projectRoot, rootMode, id: operands[1] }) };
+    if (operands[0] === 'apply') return { action: 'applied', entry: await applyBreak({ projectRoot, rootMode, pass: operands[1], ...parsedBreak(operands[2]) }) };
+    return { commandStatus: await runWithBreak({ projectRoot, rootMode, pass: operands[1], ...parsedBreak(operands[2]), command: operands.slice(3) }) };
+  }
   if (command === 'passes' && operands[0] === 'log') {
     let event;
     try { event = JSON.parse(operands[2]); } catch {

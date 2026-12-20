@@ -1,0 +1,29 @@
+# Changelog
+
+## Unreleased
+
+- The package ships `docs/passes.md` and the docs it links to, and a test fails
+  whenever a skill, prompt or doc names a doc the package doesn't ship.
+- `docs/passes.md` explains in plain words when a pass reads the whole app and
+  when only the changes since its last run, and when to use each.
+- A running pass can report how many checklist items it has as soon as its
+  checklist exists (`itemsTotal` on `pass-start`, or the new `items-total`
+  event), so a status page shows "3 of 12" instead of "3 of ?".
+- The run status shows an open catch-up round with each pass's state (waiting,
+  running, done), every run going on at once, and one plain line saying where
+  the run stands, so parallel catch-ups no longer read as the wrong pass.
+- The status says which passes have finished their own run and which have seen
+  the code as it is now, and measures "behind" against the current code each
+  time it is read.
+- `genesis break` makes deliberate breaks safely: one exact swap, one pass at a
+  time, a register of every applied break, and a revert that never restores a
+  whole file and still happens when the command fails or is stopped.
+- Every pass makes deliberate breaks through `genesis break`, and checks for
+  leftover breaks before any commit, at the start of a run and when resuming.
+- A resumed Master pass first reverts leftover breaks, sorts out uncommitted
+  changes, rebuilds its overview and logs items ticked but not logged.
+- Each catch-up reads the changes from the moment it starts, so commits made
+  earlier in the same round are included.
+- A rerun's checklist has a stated file when the host keeps no plan, and every
+  helper writes its final report to a file in the pass folder, so no coordinator
+  waits for a message its tool never delivers.

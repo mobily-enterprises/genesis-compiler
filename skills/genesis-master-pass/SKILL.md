@@ -93,7 +93,8 @@ names its folder. Never `/tmp`, `$TMPDIR` or any other folder: a restart can
 wipe them and other work shares them. Only a throwaway file nothing reads
 again may go in `$TMPDIR`.
 
-Beside the ledger, log every step with the Genesis `passes log master-pass
+Log a pass's item total (`itemsTotal` on `pass-start`, or `items-total`) as
+soon as its checklist exists. Beside the ledger, log every step with the Genesis `passes log master-pass
 '<event JSON>'` operation: `start` (the request, the commit the run starts
 from, the passes in order and each one's recorded commit), `pass-start` and
 `pass-end` for each run (full, since or catch-up), `item-done`, `finding`,
@@ -102,7 +103,8 @@ through, `catch-up-start` and `catch-up-end`, `bounce`, `question` and
 `answer`, `skipped`, `whole-suite` and `end`. Genesis keeps the run's status
 from those events, in the same folder as the ledger, which a host may show;
 the Master pass never relies on a host or builds a page of its own;
-`docs/passes.md` describes every event and the status. When the Master pass
+`docs/passes.md` describes every event and the status, and its section "Whole
+app or only the changes" explains the two kinds of run in plain words. When the Master pass
 is recorded, each pass counts from its own seen-through commit, and a pass
 that never settled keeps its old entry.
 A pass is done in the ledger once its work is committed
@@ -113,6 +115,18 @@ from it: passes marked done stay done, a pass marked running or questions
 continues its own checklist from its first unticked item, and once every pass
 is done or skipped it continues at the whole-suite question. Any other ledger
 is replaced.
+
+## Resume
+
+When the ledger shows an interrupted Master pass, check the tree before
+anything runs:
+
+1. Run the Genesis `break status` operation and revert every break still applied.
+2. List the uncommitted changes (`git status --short`) and attribute each to its
+   pass from the pass folders' notes: commit or revert what clearly belongs to
+   a pass, and ask the person about the rest.
+3. Rebuild the ledger's overview: what runs now and what needs the person.
+4. Log `item-done` for every checklist item ticked but never logged.
 
 ## Run each pass
 
@@ -142,7 +156,10 @@ For each listed pass, in order:
    included, whose seen-through commit is behind HEAD runs again over the
    changes since that commit: its prompt with the request of its own run
    since a commit, naming that commit, and its checklist of the changed ranges
-   `inspect changes` lists. Log `catch-up-start`, each pass's run, and
+   `inspect changes` lists. Each catch-up computes its ranges when it starts,
+   from HEAD at that moment (`inspect changes --since <its seen-through
+   commit>`), so commits made by earlier catch-ups in the same round belong to
+   the later catch-ups of that round. Log `catch-up-start`, each pass's run, and
    `catch-up-end` with whether the round changed code. Repeat while a round
    changes code, at most 3 rounds after each pass. When the third round still
    changes code, two passes are undoing each other: log `bounce`, stop and ask

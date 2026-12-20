@@ -1905,6 +1905,51 @@ test('the Master pass catches finished passes up after each pass, stops a tug-of
   }
 });
 
+// 20 Dec 2026: deliberate breaks in a Master pass went wrong three times (a whole-file revert over newer edits, a
+// revert aborted on a duplicate match, a break left applied after a stop). Every pass's report rules name the safe
+// protocol around Genesis's break operation, and the four passes that break the product point at it.
+test('every pass makes deliberate breaks through the break operation, and the Master pass resumes and catches up safely', async (t) => {
+  const flatText = (text) => text.replace(/\s+/gu, ' ');
+  const runs = await deepRuns(t);
+  for (const { pass, prompt: text } of runs) {
+    const prompt = flatText(text);
+    for (const sentence of [
+      'Make every deliberate break with the Genesis `break run` operation: one command that applies the break, runs the test and reverts the break whatever happens, or `break apply` and `break revert` with the revert in a `trap` or `finally`.',
+      'A break swaps exact text that occurs once; never restore a whole file, since other work may have changed it.',
+      'Before any commit, at the start of a run and when resuming, run `break status` and revert every break still applied.',
+    ]) assert.ok(prompt.includes(sentence), `${pass.id} lacks: ${sentence}`);
+  }
+  const { root } = runs[0];
+  const read = async (name) => flatText(await readFile(path.join(root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8'));
+  for (const name of ['test-pass', 'security-pass', 'data-pass', 'review']) {
+    assert.ok((await read(name)).includes('Break the product on purpose only through the Genesis `break` operation, as `PASS REPORT` says.'), name);
+  }
+  const master = await read('master-pass');
+  for (const sentence of [
+    '## Resume',
+    '1. Run the Genesis `break status` operation and revert every break still applied.',
+    '2. List the uncommitted changes (`git status --short`) and attribute each to its pass from the pass folders\' notes: commit or revert what clearly belongs to a pass, and ask the person about the rest.',
+    '3. Rebuild the ledger\'s overview: what runs now and what needs the person.',
+    '4. Log `item-done` for every checklist item ticked but never logged.',
+    'Each catch-up computes its ranges when it starts, from HEAD at that moment (`inspect changes --since <its seen-through commit>`), so commits made by earlier catch-ups in the same round belong to the later catch-ups of that round.',
+    'Log a pass\'s item total (`itemsTotal` on `pass-start`, or `items-total`) as soon as its checklist exists.',
+  ]) assert.ok(master.includes(sentence), sentence);
+});
+
+// 20 Dec 2026: a host refused its own plan for a run since a commit, so the agent had no stated place for that
+// checklist; and a coding tool delivered a helper's completion to the top session, so its coordinator waited for a
+// report it never got. Every pass's run names both: the checklist file, and each helper's report file.
+test('every pass\'s run names the checklist file a rerun keeps without a host plan, and each helper\'s report file', async (t) => {
+  const flatText = (text) => text.replace(/\s+/gu, ' ');
+  for (const { pass, prompt: text } of await deepRuns(t)) {
+    const prompt = flatText(text);
+    for (const sentence of [
+      'A run since a commit for which the host keeps no plan, or one the host refuses, keeps its checklist in that file too, with the same `Deep run:` first line and `Files:` ranges; its ticks need the same evidence as a plan\'s.',
+      'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, and the coordinator reads those files, never waiting for a message a tool may not deliver.',
+    ]) assert.ok(prompt.includes(sentence), `${pass.id} lacks: ${sentence}`);
+  }
+});
+
 // 19 Dec 2026: a Master pass on Claude Code kept its helpers' briefs and findings, the locks between agents, its own
 // scripts, drafts and edited copies of source in a shared /tmp for hours, on a RAM disk any restart wipes; the person
 // had to ask for an overview of the run, and the passes ran in Genesis's order, not the one they typed, without a word.

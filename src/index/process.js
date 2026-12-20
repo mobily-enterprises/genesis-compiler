@@ -58,9 +58,9 @@ let startProcess = startOwnProcess;
 
 /**
  * Sets the function every command Genesis runs is started with, for this whole process: Git, a Stack's Verification
- * commands, the code indexing worker, parser installs, Codex and a host context resolver. A host whose process is large
- * passes a starter that starts commands from a small process of its own, since starting one from a large process stalls
- * it while its memory map is copied. `null` restores Genesis's own starter, Node's spawn in this process. Returns the
+ * commands, the code indexing worker, parser installs, Codex, a host context resolver and a deliberate break's command.
+ * A host whose process is large passes a starter that starts commands from a small process of its own, since starting
+ * one from a large process stalls it while its memory map is copied. `null` restores Genesis's own starter, Node's spawn in this process. Returns the
  * starter it replaces (null for Genesis's own), so a caller can restore it.
  *
  * Genesis calls `starter(command, args, { cwd, env, stdio, input })`:
@@ -226,6 +226,30 @@ function cleanGitEnvironment(overrides = {}) {
     if (!key.startsWith('GIT_')) environment[key] = value;
   }
   return { ...environment, ...overrides };
+}
+
+/**
+ * Runs a command through the process starter, passing its output on to this process's as it comes, and resolves to its
+ * exit status (1 when a signal ended it). An interrupt or termination of this process is passed on to what the command
+ * started, so the caller's own cleanup still runs once the command ends.
+ */
+export function runPassingOutput(command, args, { cwd, env = process.env } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = startProcess(command, [...args], { cwd: path.resolve(cwd ?? process.cwd()), env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const forward = (signal) => signalCommand(child, signal);
+    process.on('SIGINT', forward);
+    process.on('SIGTERM', forward);
+    let spawnError = null;
+    child.on('stdout', (chunk) => process.stdout.write(chunk));
+    child.on('stderr', (chunk) => process.stderr.write(chunk));
+    child.on('error', (error) => { spawnError ??= error; });
+    child.once('close', (status, signal) => {
+      process.off('SIGINT', forward);
+      process.off('SIGTERM', forward);
+      if (spawnError) reject(spawnError);
+      else resolve(status ?? (signal ? 1 : 0));
+    });
+  });
 }
 
 export async function runProcess(command, args, {

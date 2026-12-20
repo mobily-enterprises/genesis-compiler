@@ -31,6 +31,9 @@ const USAGE = `Usage:
   genesis passes done master-pass <pass...> [--at <commit> | --seen <pass>=<commit>...] [--commit]
   genesis passes done --request <run request> [--at <commit>] [--commit]
   genesis passes log <run> <event JSON>   Log one step of a pass or Master pass run
+  genesis break run <pass> '<JSON {id,file,find,replace}>' -- <command...>
+                             Break the product on purpose, run the command, revert
+  genesis break apply <pass> '<JSON>' | revert <id> | status
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
@@ -123,7 +126,7 @@ diff, then run genesis verify for the Stack's concrete checks.
 `;
 }
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'passes', 'prompt', 'skills', 'stack', 'templates', 'verify']);
+const COMMANDS = new Set(['adopt', 'break', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'passes', 'prompt', 'skills', 'stack', 'templates', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -279,6 +282,11 @@ function parseCommand(argv) {
     if (operands.length !== 1 || operands[0] !== 'sync') {
       fail('CLI_SKILLS_ACTION_REQUIRED', 'Command skills requires exactly: sync.');
     }
+  } else if (command === 'break') {
+    const shapes = { apply: (n) => n === 3, revert: (n) => n === 2, status: (n) => n === 1, run: (n) => n >= 4 };
+    if (!shapes[operands[0]]?.(operands.length)) {
+      fail('CLI_BREAK_ACTION_REQUIRED', 'Command break requires: apply <pass> <JSON {id,file,find,replace}>, revert <id>, status, or run <pass> <JSON> -- <command...>.');
+    }
   } else if (command === 'passes') {
     // The passes to record are named, or recognised from the request of the run that ran them, never both.
     const log = operands[0] === 'log' && operands.length === 3;
@@ -428,6 +436,13 @@ function writeResult(command, result) {
       const named = master.onlyWhenNamed.length ? `; only when named: ${master.onlyWhenNamed.join(', ')}` : '';
       line(process.stdout, `  runs, in order: ${master.passes.join(', ')}${named}; last run: ${master.lastRun ?? 'never'}`);
     }
+    return;
+  }
+  if (command === 'break') {
+    if (result.applied) {
+      if (!result.applied.length) line(process.stdout, 'No break applied.');
+      for (const entry of result.applied) line(process.stdout, `${entry.id}: ${entry.pass}, ${entry.file}, applied ${entry.appliedAt}`);
+    } else if (result.entry) line(process.stdout, `${result.entry.id}: ${result.action} in ${result.entry.file}`);
     return;
   }
   if (command === 'passes' && result.event) {
@@ -715,6 +730,8 @@ export async function runCli(argv = process.argv.slice(2)) {
     }
     // 3: `passes done --request` was given a request that is not a pass run, and recorded nothing.
     if (result?.status === 'not-a-pass') return 3;
+    // `break run` exits with its command's status, after the break was reverted.
+    if (Number.isInteger(result?.commandStatus)) return result.commandStatus;
     return ['blocked', 'failed', 'invalid'].includes(result?.status) ? 2 : 0;
   } catch (error) {
     const diagnostic = asDiagnostic(error);

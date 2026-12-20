@@ -149,3 +149,62 @@ test('inspect run gives each pass\'s checklist items and counts, read from its c
   const cli = JSON.parse((await runCliInProcess(['inspect', 'run', '--project-root', root, '--json'])).stdout);
   assert.equal(cli.passes[0].checklist.done, 1);
 });
+
+// 20 Dec 2026: a running pass's item total arrived only with its end, so a page showed "0 of ?" for every run in
+// progress. pass-start may carry it, and items-total sets or changes it mid-run.
+test('a running pass reports its item total as soon as its checklist exists', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+  await git(root, ['add', '-A']);
+  await git(root, ['commit', '-q', '-m', 'Start']);
+  const start = await git(root, ['rev-parse', 'HEAD']);
+  const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+  await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'deslop'] });
+  let { status } = await log({ kind: 'pass-start', pass: 'review', runKind: 'full', from: start, itemsTotal: 5 });
+  assert.deepEqual([status.passes[0].runs[0].itemsDone, status.passes[0].runs[0].itemsTotal], [0, 5]);
+  await log({ kind: 'items-total', pass: 'review', itemsTotal: 7 });
+  ({ status } = await log({ kind: 'item-done', pass: 'review', item: 'Part 1' }));
+  assert.deepEqual([status.passes[0].runs[0].itemsDone, status.passes[0].runs[0].itemsTotal, status.passes[0].runs[0].endedAt], [1, 7, null]);
+  await assert.rejects(log({ kind: 'items-total', pass: 'deslop', itemsTotal: 3 }), { code: 'PASS_RUN_EVENT_INVALID' });
+});
+
+// 20 Dec 2026: with two catch-ups running at once the status kept one `step`, so a page read the run as being on the
+// wrong pass; and "settled" undercounted passes whose own run was done, while `behindBy` went stale between events.
+test('a catch-up round shows each pass\'s state, several runs at once, a plain current line and honest counts', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+  await git(root, ['add', '-A']);
+  await git(root, ['commit', '-q', '-m', 'Start']);
+  const start = await git(root, ['rev-parse', 'HEAD']);
+  const log = async (event) => (await logPassRunEvent({ projectRoot: root, run: 'master-pass', event })).status;
+  await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'test-pass', 'data-pass'] });
+  for (const pass of ['review', 'test-pass', 'data-pass']) {
+    await log({ kind: 'pass-start', pass, runKind: 'full', from: start, itemsTotal: 2 });
+    await log({ kind: 'pass-end', pass, runKind: 'full', to: start, itemsTotal: 2, itemsDone: 2 });
+    await log({ kind: 'settled', pass, seenThrough: start });
+  }
+  const later = await commit(root, 'src/a.js', 'a changed\n', 'Data change');
+  await log({ kind: 'catch-up-start', after: 'data-pass', round: 1, passes: ['review', 'test-pass', 'data-pass'] });
+  await log({ kind: 'pass-start', pass: 'review', runKind: 'catch-up', from: start, round: 1, itemsTotal: 4 });
+  let status = await log({ kind: 'pass-start', pass: 'test-pass', runKind: 'catch-up', from: start, round: 1 });
+  await log({ kind: 'item-done', pass: 'review', item: 'src/a.js:1-1' });
+  status = await inspectPassRun({ projectRoot: root });
+  assert.deepEqual(status.running.map(({ pass, kind }) => [pass, kind]), [['review', 'catch-up'], ['test-pass', 'catch-up']]);
+  assert.deepEqual(status.catchUps[0].entries.map(({ pass, state, itemsDone, itemsTotal }) => [pass, state, itemsDone, itemsTotal]),
+    [['review', 'running', 1, 4], ['test-pass', 'running', 0, null], ['data-pass', 'waiting', 0, null]]);
+  assert.equal(status.current, 'catch-up round 1 after Data pass: 0 of 3 catch-ups done');
+  assert.deepEqual(status.step, { pass: 'test-pass', kind: 'catch-up', round: 1 });
+  await log({ kind: 'settled', pass: 'review', seenThrough: later });
+  status = await inspectPassRun({ projectRoot: root });
+  assert.equal(status.current, 'catch-up round 1 after Data pass: 1 of 3 catch-ups done');
+  // Every pass's own run is done, one is settled at HEAD; behindBy is measured against HEAD whenever it is read.
+  assert.deepEqual(status.counts, { passes: 3, fullRunDone: 3, settledAtHead: 1 });
+  assert.equal(status.passes.find(({ id }) => id === 'data-pass').behindBy.commits, 1);
+  await commit(root, 'src/a.js', 'a changed again\n', 'Another change');
+  status = await inspectPassRun({ projectRoot: root });
+  assert.equal(status.passes.find(({ id }) => id === 'data-pass').behindBy.commits, 2);
+  assert.equal(status.counts.settledAtHead, 0);
+  // Between catch-up rounds, a full run reads as its place among the passes.
+  await log({ kind: 'catch-up-end', after: 'data-pass', round: 1, changed: true });
+  for (const pass of ['test-pass', 'data-pass']) await log({ kind: 'settled', pass, seenThrough: later });
+  status = await log({ kind: 'pass-start', pass: 'data-pass', runKind: 'since', from: later, itemsTotal: 5 });
+  assert.equal(status.current, 'pass 3 of 3: Data pass, 0 of 5 items');
+});

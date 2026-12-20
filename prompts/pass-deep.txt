@@ -11,6 +11,9 @@ The checklist and its first line
   Deep run: {request}
 
   Below it, record the commit the run starts from.
+- A run since a commit for which the host keeps no plan, or one the host
+  refuses, keeps its checklist in that file too, with the same `Deep run:`
+  first line and `Files:` ranges; its ticks need the same evidence as a plan's.
 - A checklist already there for the same request that is not finished is
   continued from its first unticked item rather than started again; any other
   is replaced.
@@ -81,6 +84,9 @@ Every file read in full
   report lists each file of its part it read in full. A part whose report
   shows any file not read in full goes back to its agent, or to a new one,
   until every file is read in full.
+- Every helper writes its final report to `<pass folder>/<helper id>-report.md`,
+  in the pass's folder, and the coordinator reads those files, never waiting
+  for a message a tool may not deliver.
 - A part is ticked, with any mark, only when every one of its files was read
   in full. The host may compute this from the agents' own tool calls and
   refuse the tick, naming the files not read in full. Only the person accepts

@@ -302,6 +302,7 @@ files alone does not refresh its existing context.
 | `genesis inspect changes --since <commit>` | Lists the ranges a pass's run since that commit reads: each changed source file's changed lines with 10 lines of context, their share of the source, and whether the run covers the whole app instead (at 50%). `--pass review` leaves out the declared test files; `--json` gives the whole result. See docs/passes.md. |
 | `genesis inspect run [--run <id>]` | Shows a pass or Master pass run's status as `genesis passes log` keeps it (schema `genesis.pass-run.v1`); `--json` for hosts. |
 | `genesis passes log <run> '<event JSON>'` | Logs one step of a pass or Master pass run, in Git's own directory; the status is folded from the events. See docs/passes.md for every event. |
+| `genesis break run <pass> '<JSON>' -- <command>` | Breaks the product on purpose to prove a test: swaps one exact text, runs the command, reverts whatever happens and exits with its status. `break apply`, `break revert <id>` and `break status` do it in steps and list what is still applied. |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
 | `genesis verify` | Executes only the ordered finite commands in `## Verification`, reports each one's wall time, and records exact evidence. |
@@ -820,7 +821,11 @@ end, only with the person's OK; during a pass the agent runs focused checks
 only. Every project
 gets every pass the running Genesis has, whatever `genesis-compiler` it
 declares. See
-[docs/passes.md](docs/passes.md).
+[docs/passes.md](docs/passes.md), and its section
+[Whole app or only the changes](docs/passes.md#whole-app-or-only-the-changes)
+for when a pass reads the whole app and when only what changed. Deliberate
+breaks that prove a test go through `genesis break` (see
+[Deliberate breaks](docs/passes.md#deliberate-breaks)).
 
 Every run of a pass, such as `Security pass the whole app deeply.`, first writes a
 checklist of every file of the project's own source plus what the pass's lens

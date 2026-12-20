@@ -158,6 +158,9 @@ approach's "Your own test loop" says: fix in groups, run the narrow files that
 cover each group once, then lint, the tests covering the pass's changes and the
 database tests in one run, and leave the full run to the pass's end.
 
+Break the product on purpose only through the Genesis `break` operation, as
+`PASS REPORT` says.
+
 ## Deep run
 
 When the prompt has a `DEEP RUN` section, follow it: it says how the checklist

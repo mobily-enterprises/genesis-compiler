@@ -34,6 +34,14 @@ ends; a break is never committed or left in the tree. See such tests fail in
 one run where they can: several breaks at once, or one revert of a fix for all
 its new tests, as the engineering approach's "Your own test loop" says.
 
+Make every deliberate break with the Genesis `break run` operation: one command
+that applies the break, runs the test and reverts the break whatever happens,
+or `break apply` and `break revert` with the revert in a `trap` or `finally`.
+A break swaps exact text that occurs once; never restore a whole file, since
+other work may have changed it. One pass holds breaks at a time, and Genesis
+records each one. Before any commit, at the start of a run and when resuming,
+run `break status` and revert every break still applied.
+
 Nothing else is an ending: not "partial", "for later", "not run here", "worth
 knowing" or a follow-up left unchanged. A pass that runs out of room says what
 it has not covered yet and carries on in its next turn, from its checklist when

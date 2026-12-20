@@ -13,7 +13,8 @@ a small process of its own, so Genesis never stalls it while a command starts.
 
 `setProcessStarter(starter)` sets, for the whole process, the function every
 command Genesis runs is started with: Git, a Stack's Verification commands, the
-code indexing worker, parser installs, Codex and a host context resolver.
+code indexing worker, parser installs, Codex, a host context resolver and a
+deliberate break's command (`genesis break run`).
 `null` restores Genesis's own starter, Node's `spawn` in the calling process,
 each command leading its own process group outside Windows. Anything else that
 is not a function is a `TypeError`. It returns the starter it replaces, or null

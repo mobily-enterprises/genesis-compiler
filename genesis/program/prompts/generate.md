@@ -30,6 +30,7 @@ technology guidance for an agent the person already uses.
 - `src/index/master-pass.js`
 - `src/index/changes.js`
 - `src/index/pass-run-log.js`
+- `src/index/breaks.js`
 - `src/index/source-size.js`
 - `prompts/pass-report.txt`
 - `prompts/pass-deep.txt`
@@ -70,6 +71,9 @@ commit reads (each changed source file's changed lines with 10 lines of context,
 merged), the share of the source they cover and `fallback` at 50%, where the run
 covers the whole app; `--pass review` leaves out the declared test files. A
 since-run's prompt points at it, and its parts name those ranges.
+`applyBreak`, `revertBreak`, `breakStatus` and `runWithBreak` (`genesis break apply|revert|status|run`)
+make a deliberate break by swapping one exact text, recorded in `.git/genesis/passes/breaks.json` with one pass
+holding breaks at a time, and revert it by that swap alone; `run` reverts whatever its command does.
 `logPassRunEvent({ projectRoot, rootMode, run, event })` and `genesis passes log`
 append one checked event to a run's events file in Git's own directory and
 write the status folded from every event (`genesis.pass-run.v1`), which

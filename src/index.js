@@ -286,6 +286,7 @@ export async function syncSkills(options) {
 export { inspectSubsystems } from './index/subsystems.js';
 export { inspectProjectTests as inspectTests } from './index/test-locations.js';
 export { inspectProjectChanges as inspectChanges } from './index/changes.js';
+export { applyBreak, breakStatus, revertBreak, runWithBreak } from './index/breaks.js';
 export { inspectProjectPassRun as inspectPassRun, logPassRunEvent, PASS_RUN_SCHEMA } from './index/pass-run-log.js';
 export { inspectOpenCodePlugin, installOpenCodePlugin as syncOpenCodePlugin } from './index/opencode-plugin.js';
 

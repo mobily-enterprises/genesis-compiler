@@ -45,6 +45,29 @@ a first working version exists, and again only for a rebrand or a big new area,
 named as its scope; the UI pass is the one that runs again and again. See
 [the UI masterclass pass](ui-masterclass-pass.md).
 
+## Whole app or only the changes
+
+A pass can look at the app in two ways.
+
+- **The whole app.** It reads every file of the app's own source, in full. This
+  is the only way a pass sees code nobody has touched for a while, so run it
+  the first time, now and then, and after a big rewrite. Ask for it with the
+  pass's request, such as `Review the whole app.`, or `Master pass the whole
+  app.` for every pass.
+- **Only the changes since its last run.** It reads every piece of code that
+  changed since the pass last finished, each in full with the code around it,
+  and checks those changes against the rest of the app. This is the cheap,
+  routine run. Each pass counts from its own recorded point: where it last
+  finished, not where some other pass did. The run is offered (in `genesis
+  inspect passes`, and as a request such as `Review deeply: the changes since
+  commit abc1234, judged against the whole app.`) only once that pass, or a
+  Master pass that ran it, has been recorded as finished.
+
+When the changes since the last run cover half the app's source lines or more
+(`threshold` 0.5 in `genesis inspect changes`), the run reads the whole app
+instead, because by then that costs about the same and misses nothing. Use the
+changes run for routine work and the whole-app run periodically.
+
 ## Runs
 
 A pass takes a series of files and checks all of them: every run of a pass
@@ -624,7 +647,8 @@ Events, each `{ kind, ...fields, message? }`, commits by any id Git resolves
 (stored as `{ id, short }`):
 
 - `start` { request, startCommit, passes: [ids in order], recorded?: { id: commit | null } }
-- `pass-start` { pass, runKind: full | since | catch-up, from?, round? }
+- `pass-start` { pass, runKind: full | since | catch-up, from?, round?, itemsTotal? }
+- `items-total` { pass, itemsTotal }, once the pass has started
 - `item-done` { pass, item }, `finding` { pass, item, summary }
 - `fix` { pass, commit, subject, files: [{ path, added, removed }] }
 - `pass-end` { pass, runKind, to, itemsTotal, itemsDone, tests?: { ran, passed, failed } }
@@ -636,15 +660,72 @@ Events, each `{ kind, ...fields, message? }`, commits by any id Git resolves
 
 The status, schema `genesis.pass-run.v1`: `{ schema, run, request, startedAt,
 updatedAt, startCommit, headCommit, state: running | waiting-for-person |
-stopped | finished, step: { pass, kind, round } | null, passes, catchUps,
-bounces, changes, wholeSuite }`. Each pass: `{ id, title, state: to-do |
+stopped | finished, step: { pass, kind, round } | null, running, current,
+counts, passes, catchUps, bounces, changes, wholeSuite }`. Each pass: `{ id, title, state: to-do |
 running | catching-up | settled | questions | skipped, recordedCommit,
-seenThrough, behindBy: { commits, lines } | null, runs, questions }`; each run:
+seenThrough, behindBy: { commits, lines } | null, fullRunDone, runs, questions }`; each run:
 `{ kind, from, to, round, startedAt, endedAt, itemsTotal, itemsDone, findings,
 fixes, commits, files, tests }`; `catchUps`: `[{ after, round, passes,
-changed, startedAt, endedAt }]`; `bounces`: `[{ passes, files, question, at }]`;
+changed, startedAt, endedAt, entries }]`; `bounces`: `[{ passes, files, question, at }]`;
 `changes`: `[{ commit, subject, pass, run, files }]`. Commits are `{ id, short
 }`; times are UTC ISO.
+
+Reading the status also derives, at that moment, what a page needs at a
+glance: `running`, every run going on now (several catch-ups can run at once),
+each `{ pass, kind, round }`; `step`, the latest of them, kept for older
+readers; and `current`, one plain line: `catch-up round R after <pass>: P of Q
+catch-ups done` while a catch-up round is open, `pass N of M: <pass>, X of Y
+items` while a pass runs, or `waiting for the person`, `between passes`,
+`finished` or `stopped`. Each catch-up round in `catchUps` lists `entries`, one
+per pass it covers: `{ pass, state: waiting | running | done, itemsDone,
+itemsTotal, commits }`. A pass's item total can arrive with `pass-start`
+(`itemsTotal`) or any time after with `items-total` { pass, itemsTotal }, so a
+running pass shows done of total. Each pass says whether its own full run is
+done (`fullRunDone`), and `counts` gives `{ passes, fullRunDone, settledAtHead }`:
+"settled" means a pass has seen the code through some commit; settled at HEAD
+means it has seen the code as it is now. `behindBy` is measured against HEAD
+each time the status is read, never kept from when it was written.
+
+A Master pass of three passes with one catch-up round logs, in order:
+
+```text
+{"kind":"start","request":"Master pass (review, data, deslop) the whole app.","startCommit":"a1b2c3d","passes":["review","data-pass","deslop"]}
+{"kind":"pass-start","pass":"review","runKind":"full","from":"a1b2c3d","itemsTotal":12}
+{"kind":"item-done","pass":"review","item":"Part 1: server"}   … one per item
+{"kind":"pass-end","pass":"review","runKind":"full","to":"b2c3d4e","itemsTotal":12,"itemsDone":12}
+{"kind":"settled","pass":"review","seenThrough":"b2c3d4e"}
+… the data pass the same way, settled at c3d4e5f, so only the review is behind
+{"kind":"catch-up-start","after":"data-pass","round":1,"passes":["review"]}
+{"kind":"pass-start","pass":"review","runKind":"catch-up","from":"b2c3d4e","round":1,"itemsTotal":3}
+{"kind":"pass-end","pass":"review","runKind":"catch-up","to":"c3d4e5f","itemsTotal":3,"itemsDone":3}
+{"kind":"settled","pass":"review","seenThrough":"c3d4e5f"}
+{"kind":"catch-up-end","after":"data-pass","round":1,"changed":false}
+… then Deslop, its own catch-up round, and {"kind":"end","state":"finished"}
+```
+
+While the review's catch-up runs, `inspect run` reads, in part:
+`{ "current": "catch-up round 1 after Data pass: 0 of 1 catch-ups done",
+"running": [{ "pass": "review", "kind": "catch-up", "round": 1 }],
+"counts": { "passes": 3, "fullRunDone": 2, "settledAtHead": 1 } }`.
+
+## Deliberate breaks
+
+A test that guards a protection which already held is proved by breaking the
+product on purpose, seeing the test fail, and putting it back. Genesis does the
+break safely:
+
+- `genesis break run <pass> '{"id":"…","file":"…","find":"…","replace":"…"}' -- <test command>`
+  applies the break, runs the command and reverts the break whatever happens,
+  and exits with the command's status.
+- `genesis break apply <pass> '<JSON>'` and `genesis break revert <id>` do the
+  same in two steps; keep the revert in a `trap` or `finally`.
+- `genesis break status` lists every break still applied, from the register in
+  `.git/genesis/passes/breaks.json`.
+
+A break swaps exact text that occurs once (refused otherwise, before anything is
+written), and its revert swaps that text back, never restoring a whole file. One
+pass holds breaks at a time. Every pass runs `break status` before any commit,
+at the start of a run and when resuming, and reverts what is still applied.
 
 `inspect run` also gives each pass its `checklist`, read from the pass's
 checklist file (`.git/genesis/passes/<pass>.md`), which stays the source:
