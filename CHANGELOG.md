@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.58
 
 - The package ships `docs/passes.md` and the docs it links to, and a test fails
   whenever a skill, prompt or doc names a doc the package doesn't ship.
