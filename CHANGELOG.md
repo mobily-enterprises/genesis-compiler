@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.61
 
 - A run since a commit works its changed ranges out again right before reading
   each part, instead of rewriting its checklist after its own commits, so a
