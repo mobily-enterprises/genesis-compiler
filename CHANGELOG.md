@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.64
 
 - `inspect run` gives each checklist its `Deep run:` request (`checklist.request`),
   so a host can tell a catch-up's checklist from the previous round's, whose
