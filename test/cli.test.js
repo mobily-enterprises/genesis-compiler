@@ -170,7 +170,7 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   assert.equal(listed.master.id, 'master-pass');
   assert.match(text, /^master-pass: Master pass — Runs every pass, one after another/mu);
   assert.doesNotMatch(text, /deep/iu);
-  assert.match(text, /^ {2}runs, in order: review, test-pass, security-pass, data-pass, quality-pass, speed-pass, ux-pass, ui-pass, deslop; only when named: identity-pass, ui-masterclass-pass; last run: never$/mu);
+  assert.match(text, /^ {2}runs, in order: review, test-pass, security-pass, data-pass, speed-pass, quality-pass, ux-pass, ui-pass, deslop; only when named: identity-pass, ui-masterclass-pass; last run: never$/mu);
 
   const recorded = JSON.parse((await succeeds(['passes', 'done', 'quality-pass', '--project-root', root, '--json'])).stdout);
   assert.deepEqual(recorded.recorded, ['quality-pass']);

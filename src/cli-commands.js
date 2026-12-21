@@ -22,6 +22,9 @@ import {
   revertBreak,
   breakStatus,
   runWithBreak,
+  screenshotPath,
+  listScreenshots,
+  pruneScreenshots,
   inspectPassRun,
   logPassRunEvent,
   recordPassDone,
@@ -93,6 +96,14 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     if (operands[0] === 'revert') return { action: 'reverted', entry: await revertBreak({ projectRoot, rootMode, id: operands[1] }) };
     if (operands[0] === 'apply') return { action: 'applied', entry: await applyBreak({ projectRoot, rootMode, pass: operands[1], ...parsedBreak(operands[2]) }) };
     return { commandStatus: await runWithBreak({ projectRoot, rootMode, pass: operands[1], ...parsedBreak(operands[2]), command: operands.slice(3) }) };
+  }
+  if (command === 'shots') {
+    if (operands[0] === 'path') {
+      const { screen, state, width, theme, role } = options;
+      return screenshotPath({ projectRoot, rootMode, screen, state, width, theme, role });
+    }
+    if (operands[0] === 'list') return listScreenshots({ projectRoot, rootMode });
+    return pruneScreenshots({ projectRoot, rootMode, all: options.all });
   }
   if (command === 'passes' && operands[0] === 'log') {
     let event;

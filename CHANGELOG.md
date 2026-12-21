@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- The speed pass runs before the quality pass in a Master pass, so the passes
+  that take screenshots sit together.
+- Passes that take screenshots (quality, user experience, visual identity, UI
+  masterclass, UI) say so in `inspect passes` (`screenshots`), and their
+  prompts carry one shared `SCREENSHOTS` section: retake only what a fix
+  touched, keep the latest "after" screenshot, delete "before" ones after the
+  report, and reuse only screenshots that are still valid.
+- `genesis shots path|list|prune` names, lists and prunes kept screenshots; a
+  screenshot is valid only for HEAD with nothing uncommitted.
+- A Master pass runs neighbouring screenshot passes back to back as one group,
+  with one catch-up round after it, so each pass's "after" screenshots are
+  valid for the next.
+
 ## 1.10.64
 
 - `inspect run` gives each checklist its `Deep run:` request (`checklist.request`),

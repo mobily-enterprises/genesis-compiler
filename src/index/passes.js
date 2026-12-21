@@ -16,6 +16,8 @@
  * never a schedule; it has no run over a base, which a host runs after a plan; and a Master pass that names no passes
  * leaves it out. The identity pass is one: it decides the app's look once, and run again by every whole-app Master pass
  * it would rethink the seed colour, logo and artwork; a look that keeps shifting is worse than one that is merely good.
+ * `screenshots` marks a pass that proves its work with screenshots of the running app: its prompt carries the shared
+ * screenshot rules, and a Master pass runs neighbouring ones back to back.
  */
 export const PASSES = Object.freeze([
   {
@@ -30,6 +32,7 @@ export const PASSES = Object.freeze([
   },
   {
     task: 'ui-pass',
+    screenshots: true,
     title: 'UI pass',
     description: 'Makes screens follow the design rules of the project\'s technology exactly, without changing what they do.',
     recommend: { when: 'after-change', hint: 'after a change to the screens' },
@@ -40,6 +43,7 @@ export const PASSES = Object.freeze([
   },
   {
     task: 'identity-pass',
+    screenshots: true,
     title: 'Visual identity',
     description: 'Gives the app a look of its own: one seed colour, artwork drawn for its content, a logo, empty states, a loading screen and a sign-in page.',
     recommend: {
@@ -54,6 +58,7 @@ export const PASSES = Object.freeze([
   },
   {
     task: 'quality-pass',
+    screenshots: true,
     title: 'Quality pass',
     description: 'Makes the app hold up in use: loading, empty and error states, edge cases, refusals the person understands and accessibility, checked by using it.',
     recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work' },
@@ -84,6 +89,7 @@ export const PASSES = Object.freeze([
   },
   {
     task: 'ux-pass',
+    screenshots: true,
     title: 'User experience pass',
     description: 'Makes the main things people do short and clear: fewer steps and decisions, easy to find, plain words, good defaults and mistakes easy to undo, each task walked before and after.',
     recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work, and before new people start using the app' },
@@ -125,6 +131,7 @@ export const PASSES = Object.freeze([
   },
   {
     task: 'ui-masterclass-pass',
+    screenshots: true,
     title: 'UI masterclass pass',
     description: 'Rebuilds the whole app\'s UI and UX to the design system\'s own standard, screen by screen, shared and generated screens first, until two fresh experts find nothing on each: rare, long and costly, so it runs only when you ask for it by name.',
     recommend: { when: 'on-request', hint: 'only when a person asks for it by name: it is rare, long and costly' },
@@ -142,7 +149,9 @@ export const PASSES = Object.freeze([
  * the person's OK. It runs every pass the project offers, or the ones a request names, always in `order`, whatever
  * order they were named in: the review first, so every later pass starts from tested work, then the Test pass, so every
  * later pass's own checks and the final whole run use a correct, fast suite, then security, so later passes build on the
- * access it fixes, and Deslop last, so it cleans up after what the others changed. Every pass has a place in `order`; a
+ * access it fixes, the speed pass before the quality pass, so the quality pass checks the states speed's changes create
+ * and the passes that take screenshots sit together, and Deslop last, so it cleans up after what the others changed.
+ * Every pass has a place in `order`; a
  * pass added later takes one there. A pass that runs only when named keeps its place, and a Master pass runs it there
  * only when its request names it: the identity pass after the user experience pass, and the UI masterclass pass just
  * before the UI pass, which then checks what it built.
@@ -153,7 +162,7 @@ export const MASTER_PASS = Object.freeze({
   description: 'Runs every pass, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.',
   request: 'Master pass the whole app.',
   order: Object.freeze([
-    'review', 'test-pass', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass',
+    'review', 'test-pass', 'security-pass', 'data-pass', 'speed-pass', 'quality-pass', 'ux-pass', 'identity-pass',
     'ui-masterclass-pass', 'ui-pass', 'deslop',
   ]),
 });

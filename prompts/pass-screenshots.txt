@@ -1,0 +1,20 @@
+This pass proves its work with screenshots of the running app. The ones it
+keeps go in one shared folder, so a later screenshot pass can use them, and
+Genesis decides which are still true.
+
+- A kept screenshot shows a commit: take it only with nothing uncommitted, at
+  the path the Genesis `shots path` operation gives for what it shows (screen,
+  state, width, theme and signed-in role). Pictures of work not yet committed
+  stay in this pass's own folder and are deleted once nothing needs them.
+- At the start, run the Genesis `shots prune` operation, then `shots list`:
+  use every valid screenshot that shows what you need instead of taking it
+  again, and never use one it does not list as valid.
+- After a fix, retake only the screens that fix touched. Keep only the latest
+  "after" screenshot of each screen, and delete "before" screenshots once the
+  report is written.
+- At the end, keep your "after" screenshots only when your run says another
+  screenshot pass follows you in its group, as a Master pass does; otherwise
+  run `shots prune --all`.
+- Screenshots your skill keeps in your own folder for its own method, such as
+  expert review rounds, stay there as it says; these rules cover the ones
+  another pass could reuse.

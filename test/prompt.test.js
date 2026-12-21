@@ -893,7 +893,9 @@ test('passes list each pass with its metadata and whether the selected Stack gui
   assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass', 'ui-masterclass-pass']);
   assert.equal(listed.unavailable, null);
   for (const pass of listed.passes) {
-    assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'lastRun', 'unavailable', 'runs', 'sinceBase']);
+    assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'screenshots', 'lastRun', 'unavailable', 'runs', 'sinceBase']);
+    // 21 Dec 2026: the passes that take screenshots say so, for the shared screenshot rules and a Master pass's group.
+    assert.equal(pass.screenshots, ['quality-pass', 'ux-pass', 'identity-pass', 'ui-masterclass-pass', 'ui-pass'].includes(pass.id), pass.id);
     assert.equal(pass.skill, `genesis-${pass.id}`);
     // jskit guides every pass but the review, which needs no technology of its own.
     assert.equal(pass.stackGuidance, pass.id !== 'review');
@@ -1606,7 +1608,8 @@ test('a run over changes gives in full only the subsystems and Program modules t
 });
 
 // The Master pass runs every pass deeply, in one fixed order whatever order a request names them in.
-const MASTER_ORDER = ['review', 'test-pass', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-masterclass-pass', 'ui-pass', 'deslop'];
+// 21 Dec 2026: the speed pass runs before the quality pass, so the passes that take screenshots sit together.
+const MASTER_ORDER = ['review', 'test-pass', 'security-pass', 'data-pass', 'speed-pass', 'quality-pass', 'ux-pass', 'identity-pass', 'ui-masterclass-pass', 'ui-pass', 'deslop'];
 // The passes a Master pass that names none runs: every pass but those that run only when named.
 const MASTER_UNNAMED = MASTER_ORDER.filter((id) => !ONLY_WHEN_NAMED.includes(id));
 const masterOf = async (root) => (await inspectPasses({ projectRoot: root })).master;
@@ -1967,6 +1970,46 @@ test('every pass makes deliberate breaks through the break operation, and the Ma
     'The catch-ups of a round run one after another, never at the same time: each starts only once the one before it has committed, and computes its ranges when it starts, from HEAD at that moment (`inspect changes --since <its seen-through commit>`), so commits made by earlier catch-ups in the same round belong to the later catch-ups of that round and nothing moves under a catch-up while it reads.',
     'Log a pass\'s item total (`itemsTotal` on `pass-start`, or `items-total`) as soon as its checklist exists.',
   ]) assert.ok(master.includes(sentence), sentence);
+});
+
+// 21 Dec 2026: a catch-up round between two screenshot passes committed code, so the second could reuse none of the
+// first's screenshots. Neighbouring screenshot passes run back to back as one group, with one catch-up round after it.
+test('a Master pass runs neighbouring screenshot passes as one group, with one catch-up round after it', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const flatText = (text) => text.replace(/\s+/gu, ' ');
+  const every = flatText(await masterPrompt(root, 'Master pass the whole app.'));
+  for (const sentence of [
+    'The passes that take screenshots run as one group: the Quality pass, the User experience pass and the UI pass run back to back, with no catch-up round between them, and the catch-up after each pass waits until the last of them, the UI pass, has settled; that round catches every pass up on the whole group\'s changes, by the same rules.',
+    'The Quality pass and the User experience pass keep their "after" screenshots for the next pass in the group; the UI pass deletes its own at its end.',
+  ]) assert.ok(every.includes(sentence), sentence);
+  // A named pass that takes screenshots joins the group in its place; a lone one makes no group.
+  const named = flatText(await masterPrompt(root, 'Master pass (ui, ux, identity) the whole app.'));
+  assert.ok(named.includes('the User experience pass, the Visual identity and the UI pass run back to back'), named);
+  assert.doesNotMatch(await masterPrompt(root, 'Master pass (quality, data) the whole app.'), /run as one group/u);
+  const skill = flatText(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
+  assert.ok(skill.includes('Passes that take screenshots and sit next to each other in the order run as one group: back to back, with no catch-up round between them, and one catch-up round after the last of them, by the same rules.'), 'skill');
+});
+
+// 21 Dec 2026: quality, user experience and UI passes each took the same screenshots again, and kept every one. The
+// passes that take screenshots share one set of rules, written once; the others carry none.
+test('every pass that takes screenshots carries the shared screenshot rules, and no other pass does', async (t) => {
+  const flatText = (text) => text.replace(/\s+/gu, ' ');
+  for (const { pass, prompt: text } of await deepRuns(t)) {
+    const prompt = flatText(text);
+    const sentences = [
+      'A kept screenshot shows a commit: take it only with nothing uncommitted, at the path the Genesis `shots path` operation gives for what it shows (screen, state, width, theme and signed-in role).',
+      'At the start, run the Genesis `shots prune` operation, then `shots list`: use every valid screenshot that shows what you need instead of taking it again, and never use one it does not list as valid.',
+      'After a fix, retake only the screens that fix touched. Keep only the latest "after" screenshot of each screen, and delete "before" screenshots once the report is written.',
+      'At the end, keep your "after" screenshots only when your run says another screenshot pass follows you in its group, as a Master pass does; otherwise run `shots prune --all`.',
+      // Review, 21 Dec 2026: the UI masterclass pass keeps every round's screenshots in its own folder for its experts,
+      // which the shared rules would otherwise have it prune.
+      'Screenshots your skill keeps in your own folder for its own method, such as expert review rounds, stay there as it says; these rules cover the ones another pass could reuse.',
+    ];
+    if (pass.screenshots) {
+      assert.match(text, /\nSCREENSHOTS\n\nThis pass proves its work with screenshots/u, pass.id);
+      for (const sentence of sentences) assert.ok(prompt.includes(sentence), `${pass.id} lacks: ${sentence}`);
+    } else assert.doesNotMatch(text, /\nSCREENSHOTS\n|shots prune/u, pass.id);
+  }
 });
 
 // 20 Dec 2026: a host refused its own plan for a run since a commit, so the agent had no stated place for that

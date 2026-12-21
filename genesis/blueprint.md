@@ -387,6 +387,10 @@ in the pass folder. A pass's run over the changes since any commit in the histor
 every changed range, so a catch-up since a pass's seen-through commit is a full run, but only a run
 since the pass's own recorded commit records it; requests name the run plainly, without "deeply", and
 those written before still work. The ledger shows the running pass's steps in one shape a host can show.
+Passes that prove their work with screenshots (quality, user experience and UI, and the identity and
+UI masterclass passes when named) run back to back in a Master pass, after the speed pass, with one
+catch-up round after the group; they keep their screenshots in one shared place, reuse one only when it
+shows exactly the code as it is now, retake only what a fix touched, and delete what no later pass needs.
 The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. It decides the look once, since a look

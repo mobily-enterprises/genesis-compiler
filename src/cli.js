@@ -34,6 +34,9 @@ const USAGE = `Usage:
   genesis break run <pass> '<JSON {id,file,find,replace}>' -- <command...>
                              Break the product on purpose, run the command, revert
   genesis break apply <pass> '<JSON>' | revert <id> | status
+  genesis shots path --screen <s> [--state <s>] --width <n> --theme <light|dark> [--role <r>]
+                             Where a screenshot of the committed state goes
+  genesis shots list [--json] | prune [--all]
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
@@ -66,7 +69,10 @@ Options:
   --template-source <namespace=repository[#branch]> Add a template catalogue (repeatable)
   --task <task>          Select the prompt task (default: work)
   --directory <path>     Parser cache directory (parsers commands only)
-  --all                  Select every parser (parsers install/verify only)
+  --all                  Select every parser (parsers install/verify only), or
+                         remove every screenshot (shots prune only)
+  --screen, --state, --width, --theme, --role <value>
+                         A screenshot's parts (shots path only; state default, role guest)
   --at <commit>          The commit a pass counts from (passes done only; default: the commit carrying its record)
   --commit               Commit the record files alone (passes done only)
   --request <text>       Record the passes a run request ran (passes done only; exit 3 when it is not a pass run)
@@ -126,7 +132,7 @@ diff, then run genesis verify for the Stack's concrete checks.
 `;
 }
 
-const COMMANDS = new Set(['adopt', 'break', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'passes', 'prompt', 'skills', 'stack', 'templates', 'verify']);
+const COMMANDS = new Set(['adopt', 'break', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'passes', 'prompt', 'shots', 'skills', 'stack', 'templates', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -158,6 +164,11 @@ function parseCommand(argv) {
         'template-source': { type: 'string', multiple: true, default: [] },
         request: { type: 'string' },
         task: { type: 'string' },
+        screen: { type: 'string' },
+        state: { type: 'string' },
+        width: { type: 'string' },
+        theme: { type: 'string' },
+        role: { type: 'string' },
       },
     });
   } catch (error) {
@@ -187,6 +198,11 @@ function parseCommand(argv) {
     }),
     request: parsed.values.request,
     task: parsed.values.task,
+    screen: parsed.values.screen,
+    state: parsed.values.state,
+    width: parsed.values.width,
+    theme: parsed.values.theme,
+    role: parsed.values.role,
   };
   const operands = parsed.positionals;
   if (options.claudePart !== undefined && (command !== 'hook' || operands[0] !== 'session' || !/^[1-4]$/u.test(options.claudePart) || options.json)) {
@@ -214,8 +230,13 @@ function parseCommand(argv) {
     // A directory project root is taken as given, so it is made absolute from the current directory.
     options.projectRoot = path.resolve(options.projectRoot || process.cwd());
   }
-  if (command !== 'parsers' && (options.all || options.directory !== undefined)) {
-    fail('CLI_OPTION_NOT_APPLICABLE', 'Options --all and --directory apply only to parsers commands.');
+  const shotsPrune = command === 'shots' && operands[0] === 'prune';
+  if (command !== 'parsers' && ((options.all && !shotsPrune) || options.directory !== undefined)) {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Options --all and --directory apply only to parsers commands; --all also to shots prune.');
+  }
+  const shotParts = ['screen', 'state', 'width', 'theme', 'role'].filter((part) => options[part] !== undefined);
+  if (shotParts.length && !(command === 'shots' && operands[0] === 'path')) {
+    fail('CLI_OPTION_NOT_APPLICABLE', `Options ${shotParts.map((part) => `--${part}`).join(', ')} apply only to shots path.`);
   }
   if (options.templateSources.length && command !== 'templates') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --template-source is not applicable to ${command}.`);
@@ -286,6 +307,10 @@ function parseCommand(argv) {
     const shapes = { apply: (n) => n === 3, revert: (n) => n === 2, status: (n) => n === 1, run: (n) => n >= 4 };
     if (!shapes[operands[0]]?.(operands.length)) {
       fail('CLI_BREAK_ACTION_REQUIRED', 'Command break requires: apply <pass> <JSON {id,file,find,replace}>, revert <id>, status, or run <pass> <JSON> -- <command...>.');
+    }
+  } else if (command === 'shots') {
+    if (operands.length !== 1 || !['path', 'list', 'prune'].includes(operands[0])) {
+      fail('CLI_SHOTS_ACTION_REQUIRED', 'Command shots requires exactly: path --screen <s> --width <n> --theme <light|dark>, list, or prune [--all].');
     }
   } else if (command === 'passes') {
     // The passes to record are named, or recognised from the request of the run that ran them, never both.
@@ -443,6 +468,18 @@ function writeResult(command, result) {
       if (!result.applied.length) line(process.stdout, 'No break applied.');
       for (const entry of result.applied) line(process.stdout, `${entry.id}: ${entry.pass}, ${entry.file}, applied ${entry.appliedAt}`);
     } else if (result.entry) line(process.stdout, `${result.entry.id}: ${result.action} in ${result.entry.file}`);
+    return;
+  }
+  if (command === 'shots') {
+    if (result.path) line(process.stdout, result.path);
+    else if (result.removed) {
+      if (!result.removed.length) line(process.stdout, 'Nothing removed.');
+      for (const name of result.removed) line(process.stdout, name);
+    } else {
+      if (!result.valid.length) line(process.stdout, 'No valid screenshot.');
+      for (const { name } of result.valid) line(process.stdout, name);
+      line(process.stdout, `${result.stale.length} stale (genesis shots prune removes them)`);
+    }
     return;
   }
   if (command === 'passes' && result.event) {

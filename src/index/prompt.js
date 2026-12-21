@@ -214,6 +214,7 @@ function renderPrompt({
     ...(passGuidance?.text ? ['', passGuidance.heading, '', passGuidance.text] : []),
     ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run, passGuidance.connected)] : []),
     ...(passGuidance?.deep ? ['', 'DEEP RUN', '', passGuidance.deep] : []),
+    ...(passGuidance?.screenshots ? ['', 'SCREENSHOTS', '', passGuidance.screenshots.trim()] : []),
     ...(passGuidance?.master ? ['', 'MASTER PASS', '', passGuidance.master] : []),
     ...(passGuidance?.report ? ['', 'PASS REPORT', '', passGuidance.report.trim()] : []),
     '',
@@ -408,10 +409,11 @@ async function deepRunGuidance(root, task, request) {
 }
 
 // A pass task's selected Stack prose under its own heading, the pass run its request asks for with its DEEP RUN
-// guidance, and what every report of the pass states (whatever its scope, so no report overstates its coverage).
+// guidance, the shared screenshot rules for a pass that takes screenshots, and what every report of the pass states
+// (whatever its scope, so no report overstates its coverage).
 // Null for other tasks. A pass's run ends with its report: the person, or the host on their behalf, records the pass
 // once they declare it finished, so no prompt asks the agent to record it.
-function passPromptGuidance({ pass, stack, run, report, deep, connected }) {
+function passPromptGuidance({ pass, stack, run, report, deep, screenshots, connected }) {
   if (!pass) return null;
   return {
     title: pass.title,
@@ -420,6 +422,7 @@ function passPromptGuidance({ pass, stack, run, report, deep, connected }) {
     run,
     connected,
     deep,
+    screenshots,
     report,
   };
 }
@@ -810,6 +813,7 @@ export async function inspectProjectPasses({ projectRoot, rootMode = 'repository
         request: pass.request,
         skill: `genesis-${pass.task}`,
         stackGuidance: Boolean(stack[pass.field]),
+        screenshots: Boolean(pass.screenshots),
         lastRun,
         unavailable,
         runs: unavailable ? [] : passRuns(pass, commits.get(pass.task), whole),
@@ -909,12 +913,13 @@ export async function generateProjectPrompt({
         warnings: inspection.diagnostics, verificationCommands: [] };
     }
   }
-  const [instructions, collaboration, engineering, passReport, deepGuidance] = await Promise.all([
+  const [instructions, collaboration, engineering, passReport, deepGuidance, screenshotGuidance] = await Promise.all([
     readInstalledAsset(task),
     collaborationForPrompt(root),
     readEngineering(root),
     pass || master ? readInstalledAsset('pass-report') : '',
     run && run.id !== 'base' ? deepRunGuidance(root, task, run.request) : '',
+    pass?.screenshots ? readInstalledAsset('pass-screenshots') : '',
   ]);
   const sessionPrompt = stableSessionPromptParts({
     collaboration,
@@ -1061,6 +1066,7 @@ export async function generateProjectPrompt({
       run,
       report: passReport,
       deep: deepGuidance,
+      screenshots: screenshotGuidance,
       connected: connectedSourceNames(root, connectedRoots),
     }),
   });

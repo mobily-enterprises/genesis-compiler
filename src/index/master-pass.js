@@ -49,6 +49,37 @@ export function masterSelection(request, runs, offered) {
  * lives. The Master pass adds only this sequence: each pass's own run says how that pass works, from that pass's own
  * prompt, and is never copied here.
  */
+// The passes that take screenshots and sit next to each other in the order: each group of two or more runs back to
+// back, so each pass's "after" screenshots show the very commit the next one starts from.
+function screenshotGroups(passes) {
+  const groups = [];
+  let current = [];
+  for (const pass of [...passes, null]) {
+    if (pass?.screenshots) { current.push(pass); continue; }
+    if (current.length > 1) groups.push(current);
+    current = [];
+  }
+  return groups;
+}
+
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+
+// What a Master pass says of a group: back to back, one catch-up round after it, and who keeps its screenshots.
+function groupSentences(group) {
+  const titles = group.map(({ title }) => `the ${title}`);
+  const last = titles.at(-1);
+  const keep = titles.slice(0, -1);
+  const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+  return [
+    `The passes that take screenshots run as one group: ${listed(titles)} run back to back, with no catch-up round`,
+    `between them, and the catch-up after each pass waits until the last of them, ${last}, has settled; that round`,
+    'catches every pass up on the whole group\'s changes, by the same rules.',
+    `${upper(listed(keep))} ${keep.length === 1 ? 'keeps its' : 'keep their'} "after" screenshots for the next pass in the`,
+    `group; ${last} deletes its own at its end.`,
+    '',
+  ];
+}
+
 export function masterPassSection({ run, passes, left = [], named = [], ledger }) {
   const folder = ledger.replace(/\.md$/u, '');
   const reordered = named.length && named.some((pass, index) => pass !== passes[index]);
@@ -81,6 +112,7 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger }
     'starts only once the one before it has committed, and lists its ranges with `inspect changes --since <its',
     'seen-through commit>` when it starts, so nothing moves under a catch-up while it reads.',
     '',
+    ...screenshotGroups(passes).flatMap(groupSentences),
     `Keep the Master ledger at \`${ledger}\`: it is the person's overview of the run. Tell them where it is before the`,
     'first pass starts, and keep it current at every step. Log every step with the Genesis',
     `\`passes log ${MASTER_PASS.task}\` operation, which keeps the run's status beside it, at \`${folder}.json\`.`,

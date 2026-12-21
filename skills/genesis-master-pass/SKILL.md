@@ -47,7 +47,9 @@ the exact request of its own run. Run them in that order, whatever order
 they were named in: the review first, so every later pass starts from tested
 work, then the Test pass, so every later pass's own checks and the final whole
 run use a correct, fast suite, then security, so later passes build on the
-access it fixes, and Deslop last, so it cleans up after what the others
+access it fixes, the speed pass before the quality pass, so the quality pass
+checks the states speed's changes create and the passes that take screenshots
+sit together, and Deslop last, so it cleans up after what the others
 changed. The review judges the code and the tests of what it changes, the Test
 pass the suite itself, so the two no longer overlap. If you see a reason in
 this project for another order, say so in the report rather than changing it.
@@ -190,6 +192,13 @@ For each listed pass, in order:
    changes code, two passes are undoing each other: log `bounce`, stop and ask
    the person, naming both passes, the files and the lines, and go on only
    once they answer. Then the next pass starts.
+
+Passes that take screenshots and sit next to each other in the order run as
+one group: back to back, with no catch-up round between them, and one catch-up
+round after the last of them, by the same rules. Each pass of the group but
+the last keeps its "after" screenshots, so the next one starts from pictures of
+the very commit it starts on; the last deletes its own. The `MASTER PASS`
+section names each group.
 
 Each pass ends as its `PASS REPORT` says: finished, or with questions for the
 person. A pass with questions, including a blocker such as failing checks it

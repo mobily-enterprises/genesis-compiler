@@ -309,7 +309,7 @@ end, only with the person's OK. It is explicit, like every pass.
   "and". A name no offered pass has is refused with `PASS_UNKNOWN`, naming the
   passes it can run; any other request is refused with `PASS_REQUEST_INVALID`.
 - **In one order**, whatever order they were named in: review, test, security,
-  data, quality, speed, user experience, visual identity (when named), UI
+  data, speed, quality, user experience, visual identity (when named), UI
   masterclass (when named), UI, Deslop. The
   review comes first so every later pass starts from tested work, the Test pass
   next so every later pass's own checks and the final whole run use a correct,
@@ -521,6 +521,10 @@ files.
   Genesis has the pass.
 - `stackGuidance` is true when a selected Stack component, or a project
   customization, adds its own guidance to the pass.
+- `screenshots` is true for a pass that proves its work with screenshots
+  (quality, user experience, visual identity, UI masterclass and UI): its
+  prompt carries the shared [screenshot rules](#screenshots), and a Master
+  pass runs neighbouring ones as one group.
 - `lastRun` is the UTC time the pass was last declared finished, from the
   project's pass record, or `null` when it never has been. A host compares it with
   `recommend.when` to show which passes have not run for too long; it never
@@ -635,7 +639,11 @@ with: right before reading each part it lists the ranges again (same `--since`
 commit), which works them out in the code as it is now, and reads them there.
 The checklist stays as written; its numbers only name each range. When the third round still changes code, two passes are undoing each other,
 and the Master pass stops and asks the person, naming both passes, the files
-and the lines. Once every pass and its catch-ups settle, every pass has seen
+and the lines. Passes that take screenshots and sit next to each other in the
+order (quality, user experience and UI, with visual identity or UI masterclass
+when named) run as one group: back to back, with no catch-up round between
+them, and one catch-up round after the last of them. So each pass's "after"
+screenshots show the very commit the next one starts from. Once every pass and its catch-ups settle, every pass has seen
 the final code; the whole suite still runs once, at the end, with the
 person's OK.
 
@@ -742,6 +750,31 @@ While the review's catch-up runs, `inspect run` reads, in part:
 `{ "current": "catch-up round 1 after Data pass: 0 of 1 catch-ups done",
 "running": [{ "pass": "review", "kind": "catch-up", "round": 1 }],
 "counts": { "passes": 3, "fullRunDone": 2, "settledAtHead": 1 } }`.
+
+## Screenshots
+
+A pass that proves its work with screenshots keeps them in one shared folder,
+`.git/genesis/passes/screens/`, named after what they show:
+`<commit>__<screen>__<state>__<width>__<theme>__<role>.png`, for example
+`a1b2c3d__orders-list__empty__390__dark__admin.png`.
+
+- `genesis shots path --screen <s> [--state <s>] --width <n> --theme <light|dark> [--role <r>]`
+  gives the path for a screenshot of HEAD (state `default` and role `guest`
+  when left out). It refuses while anything is uncommitted: a kept screenshot
+  shows a commit, and pictures of work in progress stay in the pass's own
+  folder.
+- `genesis shots list [--json]` gives the valid screenshots, those taken at
+  HEAD with nothing uncommitted, and the stale ones, of any other commit.
+- `genesis shots prune [--all]` deletes the stale ones (every one with
+  `--all`); screenshots of HEAD stay while the tree has uncommitted changes.
+
+A screenshot is reused only when it is valid: there is no guess about what a
+change could not have touched. Each pass retakes only the screens a fix
+touched, keeps the latest "after" screenshot of each screen, and deletes its
+"before" ones once its report is written. At its end it keeps its "after"
+screenshots only when another pass of its Master pass group follows; otherwise
+it prunes them all. Library: `screenshotPath`, `listScreenshots`,
+`pruneScreenshots`.
 
 ## Deliberate breaks
 

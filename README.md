@@ -302,6 +302,7 @@ files alone does not refresh its existing context.
 | `genesis inspect changes --since <commit>` | Lists the ranges a pass's run since that commit reads: each changed source file's changed lines with 10 lines of context, their share of the source, and whether the run covers the whole app instead (at 50%). `--pass review` leaves out the declared test files; `--json` gives the whole result. See docs/passes.md. |
 | `genesis inspect run [--run <id>]` | Shows a pass or Master pass run's status as `genesis passes log` keeps it (schema `genesis.pass-run.v1`); `--json` for hosts. |
 | `genesis passes log <run> '<event JSON>'` | Logs one step of a pass or Master pass run, in Git's own directory; the status is folded from the events. See docs/passes.md for every event. |
+| `genesis shots path\|list\|prune` | Names, lists and prunes the screenshots passes keep in Git's own directory: a screenshot is valid only for HEAD with nothing uncommitted, so a later pass reuses it only when it is still true. See docs/passes.md. |
 | `genesis break run <pass> '<JSON>' -- <command>` | Breaks the product on purpose to prove a test: swaps one exact text, runs the command, reverts whatever happens and exits with its status. `break apply`, `break revert <id>` and `break status` do it in steps and list what is still applied. |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
@@ -845,7 +846,7 @@ many test runs the pass made, their total time and its longest single run.
 
 A Master pass runs every pass, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in
-one order: review, test, security, data, quality, speed, user experience,
+one order: review, test, security, data, speed, quality, user experience,
 visual identity, UI masterclass, UI and Deslop. Without names it leaves out the
 visual identity and UI masterclass passes, which run only when named. Each pass is its own run from its own prompt, and is committed
 with lint and the tests covering its changes passing, in one run, before the

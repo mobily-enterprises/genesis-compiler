@@ -31,9 +31,11 @@ technology guidance for an agent the person already uses.
 - `src/index/changes.js`
 - `src/index/pass-run-log.js`
 - `src/index/breaks.js`
+- `src/index/screenshots.js`
 - `src/index/source-size.js`
 - `prompts/pass-report.txt`
 - `prompts/pass-deep.txt`
+- `prompts/pass-screenshots.txt`
 - `prompts/deslop.txt`
 - `skills/genesis-deslop/SKILL.md`
 - `skills/genesis-deslop/agents/openai.yaml`
@@ -74,6 +76,10 @@ since-run's prompt points at it, and its parts name those ranges.
 `applyBreak`, `revertBreak`, `breakStatus` and `runWithBreak` (`genesis break apply|revert|status|run`)
 make a deliberate break by swapping one exact text, recorded in `.git/genesis/passes/breaks.json` with one pass
 holding breaks at a time, and revert it by that swap alone; `run` reverts whatever its command does.
+`screenshotPath`, `listScreenshots` and `pruneScreenshots` (`genesis shots path|list|prune`) name, list and prune the
+screenshots passes keep in Git's own directory, valid only for HEAD with nothing uncommitted. A pass marked
+`screenshots` gets the shared `SCREENSHOTS` section (`prompts/pass-screenshots.txt`), and a Master pass runs
+neighbouring ones as one group with one catch-up round after it.
 `logPassRunEvent({ projectRoot, rootMode, run, event })` and `genesis passes log`
 append one checked event to a run's events file in Git's own directory and
 write the status folded from every event (`genesis.pass-run.v1`), which
@@ -240,7 +246,7 @@ as its path and subsystem, with a `scope` line giving the counts. A whole-app
 run carries the complete Program.
 The Master pass (`MASTER_PASS` in `src/index/passes.js`, task `master-pass`)
 runs passes one after another, in one fixed order (review, test,
-security, data, quality, speed, user experience, identity, UI masterclass, UI,
+security, data, speed, quality, user experience, identity, UI masterclass, UI,
 Deslop). The listing gives it as `master`: the passes the Genesis that serves
 the project offers it, in that order, as `passes`, but those that run only when
 named, which it lists apart as `onlyWhenNamed`; its last run and the passes it ran, and its runs, the whole app and, once a Master
