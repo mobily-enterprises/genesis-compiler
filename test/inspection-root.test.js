@@ -118,7 +118,8 @@ test('a project nested inside another project\'s repository is its own project i
   assert.ok(changes.changed.includes('src/value.js'), changes.changed.join(', '));
   assert.equal(changes.unchanged.has('src/value.js'), false);
   assert.ok(changes.unchanged.has('genesis/blueprint.md'));
-  assert.deepEqual(await changedSince(nested, base), ['src/value.js']);
+  // A new file not yet committed is a change too: here the .gitignore that skills sync just wrote.
+  assert.deepEqual(await changedSince(nested, base), ['src/value.js', '.gitignore']);
 });
 
 // 17 Dec 2026: Review leaves the project's test files out of its deep run's inventory, and a host proving that
