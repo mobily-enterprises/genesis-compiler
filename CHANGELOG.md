@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.59
 
 - The catch-ups of a round run one after another, each starting once the one
   before it has committed and listing its changed ranges then, so no catch-up
