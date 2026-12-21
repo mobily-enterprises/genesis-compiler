@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Files a run's own commits add to the listing are its own work, not new parts,
+  and whether a run covers the whole app is decided once, when its checklist
+  is written.
 - `inspect changes` lists a new file that is not yet committed, whole, so a run
   over the changes reads it; before, `git diff` left such files out.
 
