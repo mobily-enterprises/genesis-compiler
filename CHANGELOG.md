@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.60
 
 - A run since a commit lists its changed ranges again after its own commits
   move lines, and rewrites the parts it has not read yet to the new ranges, so
