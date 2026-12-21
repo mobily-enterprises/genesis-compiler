@@ -158,8 +158,17 @@ export function sourceSize(sources, files = [...sources.keys()]) {
   return { files: sized.length, lines: sized.reduce((total, file) => total + sources.get(file), 0) };
 }
 
-/** The files the changes since `commit` touch, as `git diff <commit>` shows them, named from `root` (a nested project's own). */
+/** The new files not yet committed, named from `root`, as Git shows them outside its ignored files. */
+export async function untrackedFiles(root) {
+  const { stdout } = await runGit(root, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.']);
+  return stdout.toString('utf8').split('\0').filter(Boolean);
+}
+
+/**
+ * The files the changes since `commit` touch, as `git diff <commit>` shows them, with the new files not yet committed,
+ * named from `root` (a nested project's own).
+ */
 export async function changedSince(root, commit) {
   const { stdout } = await runGit(root, ['diff', '--name-only', '--relative', '-z', commit, '--']);
-  return stdout.toString('utf8').split('\0').filter(Boolean);
+  return [...new Set([...stdout.toString('utf8').split('\0').filter(Boolean), ...await untrackedFiles(root)])];
 }

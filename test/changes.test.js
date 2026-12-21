@@ -74,8 +74,77 @@ test('inspect changes lists each changed range with its context, and falls back 
   await commitAll(root);
   assert.equal((await inspectChanges({ projectRoot: root, since: sinceSmall })).fallback, true);
 
+  // 21 Dec 2026: a new file not yet committed was missing from the listing, since `git diff <commit>` leaves out
+  // untracked files, so a run over the changes never read it. It is listed whole, like a committed new file.
+  await writeFile(path.join(root, 'src/fresh.js'), lines(4, 'fresh'));
+  assert.deepEqual((await inspectChanges({ projectRoot: root, since: sinceSmall })).files.find(({ path: file }) => file === 'src/fresh.js'),
+    { path: 'src/fresh.js', ranges: [{ start: 1, end: 4 }], changedLines: 4 });
+
   await assert.rejects(inspectChanges({ projectRoot: root, since: 'deadbeef' }), { code: 'CHANGES_COMMIT_INVALID' });
   const missing = await runCliInProcess(['inspect', 'changes', '--project-root', root]);
   assert.equal(missing.code, 1);
   assert.match(missing.stderr, /requires --since <commit>/u);
+});
+
+// 21 Dec 2026: the person asked whether a pass's ranges stay right when it runs a week after another pass and moves
+// lines with its own fixes. This plays such a run with Git and checks every listing against the files on disk: each
+// changed line (marked CHANGE or FIX) is inside a listed range, and each listed range holds a changed line.
+test('ranges listed again at each step of a run are where the changed lines are in the files then', async (t) => {
+  const root = await testProject(t, { files: {
+    'src/a.js': lines(300, 'a'),
+    'src/b.js': lines(100, 'b'),
+    'src/gone.js': 'gone\n',
+  } });
+  const base = await commitAll(root);
+  const file = (name) => path.join(root, 'src', name);
+  const edit = async (name, change) => {
+    const text = (await readFile(file(name), 'utf8')).split('\n');
+    change(text);
+    await writeFile(file(name), text.join('\n'));
+  };
+  // Every changed line, found in the files as they are now, against every range Genesis lists now.
+  const check = async (step) => {
+    const listing = await inspectChanges({ projectRoot: root, since: base });
+    const marked = new Map();
+    for (const name of ['a.js', 'b.js', 'c.js']) {
+      const text = await readFile(file(name), 'utf8').catch(() => null);
+      if (text === null) continue;
+      const at = text.split('\n').flatMap((line, index) => (/CHANGE|FIX/u.test(line) ? [index + 1] : []));
+      if (at.length) marked.set(`src/${name}`, at);
+    }
+    const listed = new Map(listing.files.map(({ path: name, ranges }) => [name, ranges]));
+    assert.deepEqual([...listed.keys()].sort(), [...marked.keys()].sort(), `${step}: the files listed are the files changed`);
+    for (const [name, at] of marked) {
+      const ranges = listed.get(name);
+      for (const line of at) assert.ok(ranges.some(({ start, end }) => start <= line && line <= end), `${step}: ${name}:${line} is in a listed range`);
+      for (const { start, end } of ranges) assert.ok(at.some((line) => start <= line && line <= end), `${step}: ${name}:${start}-${end} holds a changed line`);
+    }
+    assert.deepEqual(listing.deleted, ['src/gone.js'], step);
+    return listing;
+  };
+
+  // A week of other work: an edit, five lines added above it, an edit in another file, a removed file.
+  await edit('a.js', (text) => { text[99] = 'CHANGE edited 100'; });
+  await edit('a.js', (text) => { text.splice(19, 0, ...Array.from({ length: 5 }, (_, n) => `CHANGE added ${n + 1}`)); });
+  await edit('b.js', (text) => { text[49] = 'CHANGE edited b50'; });
+  await git(root, ['rm', '-q', 'src/gone.js']);
+  await commitAll(root);
+  const first = await check('the pass starts');
+  assert.deepEqual(first.files.find(({ path: name }) => name === 'src/a.js').ranges, [{ start: 10, end: 34 }, { start: 95, end: 115 }]);
+
+  // The pass's own fix adds three lines near the top: the edit at 105 moves to 108, and the listing follows it.
+  await edit('a.js', (text) => { text.splice(9, 0, 'FIX one', 'FIX two', 'FIX three'); });
+  await commitAll(root);
+  const second = await check('after the pass commits a fix');
+  assert.ok(second.files.find(({ path: name }) => name === 'src/a.js').ranges.some(({ start, end }) => start <= 108 && 108 <= end));
+
+  // An edit not yet committed, and a new file not yet committed, are changes too.
+  await edit('a.js', (text) => { text[280] = 'CHANGE not committed'; });
+  await writeFile(file('c.js'), 'CHANGE new one\nCHANGE new two\n');
+  await check('with work not yet committed');
+
+  // A fix that puts b.js back as it was leaves nothing there to read.
+  await edit('b.js', (text) => { text[49] = 'b 50'; });
+  const last = await check('after a fix undoes a change');
+  assert.equal(last.files.some(({ path: name }) => name === 'src/b.js'), false);
 });

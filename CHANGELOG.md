@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `inspect changes` lists a new file that is not yet committed, whole, so a run
+  over the changes reads it; before, `git diff` left such files out.
+
 ## 1.10.61
 
 - A run since a commit works its changed ranges out again right before reading
