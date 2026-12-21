@@ -19,7 +19,7 @@ import { inspectionRoot } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
 import { stackResourceInputs } from './stack-preflight.js';
-import { stableJson } from './utils.js';
+import { spokenList, stableJson } from './utils.js';
 import { classifyProjectKind } from './project-files.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { inspectProject } from './project-inspection.js';
@@ -355,8 +355,7 @@ const OWN_SOURCE = 'Generated output, build artifacts, vendored or copied third-
 function builtFrom(connected = []) {
   if (!connected.length) return '';
   const named = connected.map((name) => `\`${name}\``);
-  const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
-  return `, and the source of the ${named.length > 1 ? 'repositories' : 'repository'} it is built from, ${list}, `
+  return `, and the source of the ${named.length > 1 ? 'repositories' : 'repository'} it is built from, ${spokenList(named)}, `
     + 'every file of it the app takes';
 }
 
@@ -395,12 +394,10 @@ async function passPath(root, name) {
   return path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', `genesis/passes/${name}`]));
 }
 
-const spoken = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : String(items[0]));
-
 // The shared screenshot rules, with the one width and theme set every screenshot pass shoots.
 async function sharedScreenshotRules() {
   return (await readInstalledAsset('pass-screenshots'))
-    .replace('{widths}', spoken(SHOT_WIDTHS)).replace('{themes}', spoken(SHOT_THEMES));
+    .replace('{widths}', spokenList(SHOT_WIDTHS)).replace('{themes}', spokenList(SHOT_THEMES));
 }
 
 // How a pass's run reads every file of its scope, for every pass alike: where its checklist and working files live,

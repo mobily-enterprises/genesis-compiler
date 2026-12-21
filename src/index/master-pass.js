@@ -1,5 +1,6 @@
 import { GenesisError } from './errors.js';
 import { MASTER_PASS, runRequest } from './passes.js';
+import { spokenList } from './utils.js';
 
 // A name as a request may give it: in any case, a hyphen and a space alike, with or without a last "pass".
 const nameKey = (name) => name.toLowerCase().replace(/[-\s]+/gu, ' ').trim().replace(/ pass$/u, '');
@@ -62,13 +63,11 @@ function screenshotGroups(passes) {
   return groups;
 }
 
-const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
-
 // What a Master pass says of a group: back to back, with one catch-up round after it.
 function groupSentences(group) {
   const titles = group.map(({ title }) => `the ${title}`);
   return [
-    `The passes that take screenshots run as one group: ${listed(titles)} run back to back, with no catch-up round`,
+    `The passes that take screenshots run as one group: ${spokenList(titles)} run back to back, with no catch-up round`,
     `between them, and the catch-up after each pass waits until the last of them, ${titles.at(-1)}, has settled; that round`,
     'catches every pass up on the whole group\'s changes, by the same rules.',
     '',
@@ -105,7 +104,8 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger }
     'the third round still changes code, two passes are undoing each other: stop and ask the person, naming both',
     'passes, the files and the lines. The catch-ups of a round run one after another, never at the same time: each',
     'starts only once the one before it has committed, and lists its ranges with `inspect changes --since <its',
-    'seen-through commit>` when it starts, so nothing moves under a catch-up while it reads.',
+    'seen-through commit>` when it starts, so nothing moves under a catch-up while it reads. A catch-up\'s request is',
+    `its pass's run since its seen-through commit, for example \`${runRequest(passes[0], '<its seen-through commit>')}\`.`,
     '',
     ...screenshotGroups(passes).flatMap(groupSentences),
     ...(passes.some(({ screenshots }) => screenshots) ? [

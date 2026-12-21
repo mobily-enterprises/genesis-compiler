@@ -9,26 +9,29 @@ costs, so you open only those that changed. Run these Genesis operations with
 `--pass <this pass's id>` where they take it, and the project's camera command
 (it takes `{url}` `{width}` `{theme}` `{output}`):
 
-1. At the start, `shots prune --stale`, which deletes only screenshots of
-   other commits, worthless to everyone.
-2. Keep the app's one screen list current with `shots screens add <name>
+1. Keep the app's one screen list current with `shots screens add <name>
    <path> [--state <s>] [--role <r>]`, one entry for every screen and state
    your lens covers; every screenshot pass shares it.
-3. `shots take --pass <id> -- <camera command>` takes every screen of the
+2. `shots take --pass <id> -- <camera command>` takes every screen of the
    list at every width and theme at the current commit, with nothing
    uncommitted. Then `shots changed --pass <id>`: open every screenshot it
    lists and record each with `shots viewed <name>`; the ones it does not
-   list are identical to the same screenshot at the previous commit, and
-   Genesis records them as checked unchanged with both fingerprints. At the
-   start, also open every other screenshot your lens needs, recording each
-   the same way: an earlier pass looked at it with another lens.
+   list are identical to the same screenshot at the previous commit, or were
+   already opened at this commit, and Genesis records them as checked with
+   both fingerprints. At the start, also open every other screenshot your
+   lens needs, recording each the same way: an earlier pass looked at it with
+   another lens.
+3. After comparing (step 2) at the start, `shots prune --stale`, which
+   deletes only screenshots of other commits, now compared and worthless to
+   everyone.
 4. While you fix, pictures of work not yet committed stay in this pass's own
    folder and are deleted once nothing needs them; never put them in the
    shared folder.
-5. At handover, after your last commit, run step 3 again, then `shots
+5. At handover, after your last commit, run step 2 again, then `shots
    handover --pass <id>`. It refuses while a changed screenshot has no
    recorded view or, in a Master pass, while the ledger's Steps section does
-   not show this pass with its reading and fixing done; you hand over only
+   not show this pass with its reading and fixing done (in a catch-up round,
+   the pass the round follows, its catch-ups under way); you hand over only
    once it passes.
 6. Clean-up: in a Master pass no run deletes screenshots of the current
    commit, catch-up runs included, since the next run may reuse them; the

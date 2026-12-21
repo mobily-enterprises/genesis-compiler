@@ -520,7 +520,7 @@ function writeResult(command, result) {
       line(process.stdout, `Ready to hand over at ${result.commit}: ${result.changed} changed, ${result.unchanged} unchanged, ${result.viewed} viewed`);
     } else if (Array.isArray(result.changed)) {
       for (const { path: file } of result.changed) line(process.stdout, file);
-      line(process.stdout, `${result.changed.length} changed, ${result.unchanged.length} unchanged`);
+      line(process.stdout, `${result.changed.length} changed, ${result.unchanged.length} unchanged${result.seen.length ? `, ${result.seen.length} already viewed` : ''}`);
     } else if (result.viewed) {
       line(process.stdout, `${result.viewed.length} viewed at ${result.at}`);
     } else if (result.removed) {

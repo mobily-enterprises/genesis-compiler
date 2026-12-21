@@ -200,8 +200,10 @@ person has to do.
   test, a scripted playthrough), lock the changed path in at the cheapest level
   that proves it, and watch the test fail once against the old path. Run the
   focused tests of the affected areas and the checks the Stack guidance names.
-- Take screenshots, terminal transcripts or recordings of each changed step,
-  at the shared screenshot widths and themes the SCREENSHOTS section names on the web, and look at every one. Keep them out
+- Take screenshots, terminal transcripts or recordings of each changed step:
+  on the web, screenshots at the shared screenshot widths and themes the
+  SCREENSHOTS section names, each in the app's screen list, and open every one
+  `shots changed` lists; look at every transcript and recording. Keep them out
   of the repository's tracked files, delete temporary test files, and close
   every browser and process you start.
 

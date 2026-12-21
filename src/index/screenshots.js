@@ -4,7 +4,8 @@ import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
-import { PASSES } from './passes.js';
+import { MASTER_PASS, PASSES } from './passes.js';
+import { inspectProjectPassRun } from './pass-run-log.js';
 import { runGitText, runProcess } from './process.js';
 import { writeFileAtomic } from './utils.js';
 
@@ -24,7 +25,6 @@ export const SHOT_WIDTHS = Object.freeze([390, 768, 1280]);
 export const SHOT_THEMES = Object.freeze(['light', 'dark']);
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-const THEMES = SHOT_THEMES;
 const NAME = /^([0-9a-f]+)__([a-z0-9]+(?:-[a-z0-9]+)*)__([a-z0-9]+(?:-[a-z0-9]+)*)__([1-9][0-9]*)__(light|dark)__([a-z0-9]+(?:-[a-z0-9]+)*)\.png$/u;
 
 // The folder, the short HEAD and whether the tree is clean, read at once. A repository with no commit yet has no HEAD
@@ -45,7 +45,7 @@ function screenshotParts({ screen, state = 'default', width, theme, role = 'gues
   }
   const pixels = typeof width === 'string' && /^[1-9][0-9]*$/u.test(width) ? Number(width) : width;
   if (!Number.isSafeInteger(pixels) || pixels < 1) fail('SHOTS_INVALID', `A screenshot's width is a positive integer: ${JSON.stringify(width)}.`);
-  if (!THEMES.includes(theme)) fail('SHOTS_INVALID', `A screenshot's theme is light or dark: ${JSON.stringify(theme)}.`);
+  if (!SHOT_THEMES.includes(theme)) fail('SHOTS_INVALID', `A screenshot's theme is light or dark: ${JSON.stringify(theme)}.`);
   return [screen, state, pixels, theme, role];
 }
 
@@ -251,8 +251,9 @@ const shotKey = ({ screen, state, width, theme, role }) => [screen, state, width
 /**
  * Compares each picture `pass` took at HEAD with the same shot at the most recent earlier commit the index has, taken
  * by any pass. One identical to it is recorded as unchanged, with the earlier picture's name and their shared
- * fingerprint; one with no earlier picture, or a different one, changed and is for the pass to open.
- * @returns {Promise<{ commit: string, changed: Array<{ name: string, path: string }>, unchanged: string[] }>}
+ * fingerprint; one with no earlier picture, or a different one, changed and is for the pass to open. One already viewed
+ * at this commit (kept by an identical retake) is seen, and not listed to open again.
+ * @returns {Promise<{ commit: string, changed: Array<{ name: string, path: string }>, unchanged: string[], seen: string[] }>}
  */
 export async function changedScreenshots({ projectRoot, rootMode = 'repository', pass } = {}) {
   passId(pass);
@@ -262,7 +263,8 @@ export async function changedScreenshots({ projectRoot, rootMode = 'repository',
   const ofHead = Object.keys(shots).filter((name) => shots[name].pass === pass && shots[name].commit === commit);
   const changed = [];
   const unchanged = [];
-  if (!ofHead.length) return { commit, changed, unchanged };
+  const seen = [];
+  if (!ofHead.length) return { commit, changed, unchanged, seen };
   // HEAD's ancestors, newest first: an index commit's place among them, or none for a commit HEAD does not descend from.
   const history = (await runGitText(root, ['rev-list', '--topo-order', 'HEAD'])).split('\n');
   const places = new Map();
@@ -282,6 +284,8 @@ export async function changedScreenshots({ projectRoot, rootMode = 'repository',
   }
   for (const name of ofHead) {
     const entry = shots[name];
+    // Already opened at this very commit, by this run or one before it: nothing new to look at.
+    if (entry.viewed) { seen.push(name); continue; }
     const previous = latest.get(shotKey(entry))?.name;
     if (previous && shots[previous].sha256 === entry.sha256) {
       entry.unchanged = { previous, sha256: entry.sha256 };
@@ -292,7 +296,7 @@ export async function changedScreenshots({ projectRoot, rootMode = 'repository',
     }
   }
   await writeIndex(folder, shots);
-  return { commit, changed, unchanged };
+  return { commit, changed, unchanged, seen };
 }
 
 /**
@@ -313,8 +317,11 @@ export async function markViewed({ projectRoot, rootMode = 'repository', names }
 }
 
 // Why a Master pass's ledger does not let `pass` hand over yet: its Steps section shows another pass, or this pass's
-// reading and fixing, its first two steps, not done.
-async function ledgerReasons(root, pass) {
+// reading and fixing, its first two steps, not done. A Master pass that has ended leaves its ledger behind, and holds
+// no pass run on its own after it.
+async function ledgerReasons(root, rootMode, pass) {
+  const { state } = await inspectProjectPassRun({ projectRoot: root, rootMode, run: MASTER_PASS.task });
+  if (['finished', 'stopped'].includes(state)) return [];
   const ledger = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/passes/master-pass.md']));
   let text;
   try {
@@ -325,7 +332,10 @@ async function ledgerReasons(root, pass) {
   }
   const section = /^## Steps[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/mu.exec(text)?.[1] ?? '';
   const named = /^Pass:[ \t]*(\S+)/mu.exec(section)?.[1];
-  if (named !== pass) {
+  // During a catch-up round the Steps show the pass the round follows, its Catch-ups step under way.
+  const catchUps = /^- \[[ x~]\] Catch-ups: (\d+) of (\d+)\b/mu.exec(section);
+  const inRound = Boolean(catchUps) && Number(catchUps[1]) < Number(catchUps[2]);
+  if (named !== pass && !inRound) {
     return [`The Master pass ledger's Steps section shows ${named ? `pass ${named}` : 'no pass'}, not ${pass}: update it (${ledger}).`];
   }
   const steps = [...section.matchAll(/^- \[[ x~]\] ([^:\n]+): (\d+) of (\d+)\b.*$/gmu)].slice(0, 2);
@@ -351,7 +361,7 @@ export async function handoverScreenshots({ projectRoot, rootMode = 'repository'
   if (unviewed.length) {
     reasons.push(`${unviewed.length} changed screenshots have no recorded view (run shots changed, open each, then shots viewed): ${unviewed.join(', ')}.`);
   }
-  reasons.push(...await ledgerReasons(root, pass));
+  reasons.push(...await ledgerReasons(root, rootMode, pass));
   if (reasons.length) {
     throw new GenesisError('SHOTS_HANDOVER_REFUSED', `${pass} cannot hand over yet:\n${reasons.map((reason) => `- ${reason}`).join('\n')}`, { reasons });
   }

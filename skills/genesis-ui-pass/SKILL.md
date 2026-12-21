@@ -95,11 +95,12 @@ do not invent a new one.
   3, for example, with its container colour roles, icons and type roles).
 - **Prove it.** Run the conformance checks the Stack guidance names on the
   scope until they pass. Take screenshots of every affected screen
-  at the shared screenshot widths and themes the SCREENSHOTS section names, through the host's managed browser
-  or a temporary browser test: after the pass for the changes, and before and
-  after for a section or the whole app. Look at every screenshot. Keep them out
-  of the repository's tracked files and delete temporary test files. Close
-  every browser you start. Run the focused tests of the affected screens.
+  at the shared screenshot widths and themes the SCREENSHOTS section names,
+  each in the app's screen list, and open every one `shots changed` lists:
+  after the pass for the changes, and before and after for a section or the
+  whole app. Keep them out of the repository's tracked files and delete
+  temporary test files. Close every browser you start. Run the focused tests
+  of the affected screens.
 - **Count what renders.** When you count or report what is left (spinners,
   borders, colours), count what the screen draws, not the props or attributes
   that might draw it, because the same prop can draw different things: a

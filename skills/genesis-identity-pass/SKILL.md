@@ -228,11 +228,10 @@ data.
 ## Prove it
 
 - Take screenshots of the main list, a detail page, an empty state, sign-in
-  (wide and phone) and the profile, at the shared screenshot widths and themes the SCREENSHOTS section names
-  on the web, through the host's managed browser or
-  a temporary browser test. Look at every one. Keep them out of the
-  repository's tracked files, delete temporary test files, and close every
-  browser you start.
+  (wide and phone) and the profile, at the shared screenshot widths and themes
+  the SCREENSHOTS section names, each in the app's screen list, and open every
+  one `shots changed` lists. Keep them out of the repository's tracked files,
+  delete temporary test files, and close every browser you start.
 - Confirm that every content kind has its own art, that the same item draws the
   same art on every load (render one seed twice, or reload and compare), and
   that two items of one kind differ.

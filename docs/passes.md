@@ -777,12 +777,16 @@ changed:
 - `genesis shots changed --pass <id>` lists the screenshots whose fingerprint
   differs from the same screenshot (screen, state, width, theme, role) at the
   previous commit; the others are recorded as checked unchanged, with both
-  fingerprints. `genesis shots viewed <name...>` records that a changed one was
-  opened.
+  fingerprints, and one already opened at this very commit (kept by an
+  identical retake) counts as seen and is not listed again. `genesis shots
+  viewed <name...>` records that a changed one was opened.
 - `genesis shots handover --pass <id>` refuses while the tree is dirty, the
   pass has no screenshots of HEAD, a changed screenshot has no recorded view,
   or, in a Master pass, the ledger's `## Steps` section does not name the pass
-  with its reading and fixing done. A pass hands over only once it passes.
+  with its reading and fixing done (in a catch-up round, the pass the round
+  follows with its Catch-ups step under way). A Master pass whose logged run
+  has ended (`end`) leaves its ledger behind without holding a pass run on its
+  own after it. A pass hands over only once it passes.
 - `genesis shots prune --stale` deletes screenshots of other commits,
   `--pass <id>` only that pass's own, and `--all` every one; one of them is
   required. `genesis shots path` and `shots list` name one screenshot and list
@@ -791,7 +795,10 @@ changed:
 In a Master pass no run, catch-up runs included, deletes screenshots of the
 current commit, so the next run starts from them, and the Master pass deletes
 them all at its end; a pass run on its own deletes its own at its end. Each
-run starts with `shots prune --stale`. Library: `addScreen`, `listScreens`,
+run compares first and then runs `shots prune --stale`, so the previous
+commit's screenshots are there to compare with. A catch-up's request is its
+pass's run since its seen-through commit, such as `Review: the changes since
+commit <commit>, judged against the whole app.` Library: `addScreen`, `listScreens`,
 `takeScreenshots`, `changedScreenshots`, `markViewed`, `handoverScreenshots`,
 `screenshotPath`, `listScreenshots`, `pruneScreenshots`.
 

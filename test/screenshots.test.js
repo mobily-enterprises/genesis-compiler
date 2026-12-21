@@ -7,7 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import {
-  addScreen, changedScreenshots, handoverScreenshots, listScreens, listScreenshots, markViewed, pruneScreenshots,
+  addScreen, changedScreenshots, handoverScreenshots, listScreens, listScreenshots, logPassRunEvent, markViewed, pruneScreenshots,
   screenshotPath, takeScreenshots,
 } from '../src/index.js';
 import { SHOT_THEMES, SHOT_WIDTHS } from '../src/index/screenshots.js';
@@ -159,7 +159,7 @@ test('shots changed lists only pictures that differ from the previous commit\'s,
   await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: camera(root) });
   const first = await changedScreenshots({ projectRoot: root, pass: 'ux-pass' });
   const atA = [...shotsOf(a, 'home'), ...shotsOf(a, 'settings')];
-  assert.deepEqual(first, { commit: a, unchanged: [],
+  assert.deepEqual(first, { commit: a, unchanged: [], seen: [],
     changed: atA.map((name) => ({ name, path: path.join(shotsFolder(root), name) })) });
 
   // Only settings shows content that changed; another pass's pictures of the earlier commit count as well.
@@ -167,7 +167,7 @@ test('shots changed lists only pictures that differ from the previous commit\'s,
   const b = await commitAll(root);
   await takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) });
   const second = await changedScreenshots({ projectRoot: root, pass: 'ui-pass' });
-  assert.deepEqual(second, { commit: b, unchanged: shotsOf(b, 'home'),
+  assert.deepEqual(second, { commit: b, unchanged: shotsOf(b, 'home'), seen: [],
     changed: shotsOf(b, 'settings').map((name) => ({ name, path: path.join(shotsFolder(root), name) })) });
   const index = await readIndex(root);
   shotsOf(b, 'home').forEach((name, position) => {
@@ -184,7 +184,9 @@ test('shots changed lists only pictures that differ from the previous commit\'s,
 
   // The command line: changed prints each changed path and the counts; viewed records the names it is given.
   const cliChanged = await runCliInProcess(['shots', 'changed', '--pass', 'ui-pass', '--project-root', root]);
-  assert.equal(cliChanged.stdout, `${second.changed.map(({ path: file }) => file).join('\n')}\n6 changed, 6 unchanged\n`, cliChanged.stderr);
+  // The one already viewed is no longer listed to open (22 Dec 2026, second simulation).
+  const stillToOpen = second.changed.filter(({ name }) => name !== seen);
+  assert.equal(cliChanged.stdout, `${stillToOpen.map(({ path: file }) => file).join('\n')}\n5 changed, 6 unchanged, 1 already viewed\n`, cliChanged.stderr);
   const cliViewed = await runCliInProcess(['shots', 'viewed', second.changed[1].name, '--project-root', root]);
   assert.equal(cliViewed.code, 0, cliViewed.stderr);
   assert.match((await readIndex(root))[second.changed[1].name].viewed, ISO);
@@ -198,6 +200,13 @@ test('shots changed lists only pictures that differ from the previous commit\'s,
   assert.equal(after[seen].viewed, before[seen].viewed);
   assert.deepEqual(after[shotsOf(b, 'home')[0]].unchanged, before[shotsOf(b, 'home')[0]].unchanged);
   assert.equal(after[seen].pass, 'quality-pass');
+  // 22 Dec 2026 (second simulation): a pass starting on the commit the last one handed over at was told to open again
+  // every picture already opened there. A picture already viewed at this commit is listed as seen, not changed.
+  const again = await changedScreenshots({ projectRoot: root, pass: 'quality-pass' });
+  assert.ok(again.seen.includes(seen), 'a picture viewed at this commit is seen');
+  assert.ok(!again.changed.some(({ name }) => name === seen), 'and not listed to open again');
+  const cliAgain = await runCliInProcess(['shots', 'changed', '--pass', 'quality-pass', '--project-root', root]);
+  assert.match(cliAgain.stdout, new RegExp(`${again.changed.length} changed, ${again.unchanged.length} unchanged, ${again.seen.length} already viewed\\n$`, 'u'), cliAgain.stderr);
 });
 
 // 21 Dec 2026: prune with no option deleted pictures a pass that followed still needed. Each prune names whose
@@ -261,7 +270,23 @@ test('shots handover refuses until the pass\'s pictures of HEAD are taken, the c
   const refused = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--project-root', root]);
   assert.notEqual(refused.code, 0);
   assert.match(refused.stderr, /SHOTS_HANDOVER_REFUSED.*Fix and prove/su);
+  // 22 Dec 2026 (second simulation): during a catch-up round the Steps show the pass the round follows, as the skill
+  // says, with its Catch-ups step under way; a catch-up run hands over then too.
+  const roundOf = (pass, done) => `# Master pass\n\n## Steps\n\nPass: ${pass}\n- [x] Read every part: 4 of 4 parts\n`
+    + `- [x] Fix and prove: 2 of 2 findings\n- [x] Checkpoint: 1 of 1 run\n- [~] Catch-ups: ${done} of 2 catch-ups\n`;
+  await writeFile(ledger, roundOf('ux-pass', 1));
+  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
+  await writeFile(ledger, roundOf('ux-pass', 2));
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
   await writeFile(ledger, steps('ui-pass', 2));
   const handed = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--json', '--project-root', root]);
   assert.deepEqual(JSON.parse(handed.stdout), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 }, handed.stderr);
+
+  // A finished Master pass leaves its ledger behind; a pass run on its own afterwards is not held to it.
+  const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+  await log({ kind: 'start', request: 'Master pass', startCommit: a, passes: ['ux-pass', 'ui-pass'] });
+  await writeFile(ledger, steps('ux-pass', 2));
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
+  await log({ kind: 'end', state: 'finished' });
+  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
 });

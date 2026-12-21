@@ -80,7 +80,7 @@ holding breaks at a time, and revert it by that swap alone; `run` reverts whatev
 `screenshotPath`, `listScreenshots` and `pruneScreenshots` (`genesis shots screens|take|changed|viewed|handover|path|list|prune`)
 keep the app's screen list, retake every screen with the project's camera command, list the screenshots whose sha256
 changed since the previous commit, record views, refuse a handover with an unviewed changed screenshot or a stale
-ledger, and prune by owner; a screenshot is valid only for HEAD with nothing uncommitted. A pass marked
+ledger of a Master pass still running, and prune by owner; a screenshot is valid only for HEAD with nothing uncommitted. A pass marked
 `screenshots` gets the shared `SCREENSHOTS` section (`prompts/pass-screenshots.txt`), and a Master pass runs
 neighbouring ones as one group with one catch-up round after it.
 `logPassRunEvent({ projectRoot, rootMode, run, event })` and `genesis passes log`

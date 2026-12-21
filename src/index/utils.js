@@ -83,6 +83,11 @@ export function uniqueSorted(values = []) {
   return [...new Set(values)].sort();
 }
 
+/** Items as a sentence names them: `a`, `a and b`, `a, b and c`. */
+export function spokenList(items) {
+  return items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : String(items[0]);
+}
+
 // The temporary file writeFileAtomic writes beside its target before renaming it into place.
 const ATOMIC_TEMPORARY = /\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/u;
 
