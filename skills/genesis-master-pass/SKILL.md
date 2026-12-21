@@ -156,10 +156,12 @@ For each listed pass, in order:
    included, whose seen-through commit is behind HEAD runs again over the
    changes since that commit: its prompt with the request of its own run
    since a commit, naming that commit, and its checklist of the changed ranges
-   `inspect changes` lists. Each catch-up computes its ranges when it starts,
-   from HEAD at that moment (`inspect changes --since <its seen-through
-   commit>`), so commits made by earlier catch-ups in the same round belong to
-   the later catch-ups of that round. Log `catch-up-start`, each pass's run, and
+   `inspect changes` lists. The catch-ups of a round run one after another,
+   never at the same time: each starts only once the one before it has
+   committed, and computes its ranges when it starts, from HEAD at that moment
+   (`inspect changes --since <its seen-through commit>`), so commits made by
+   earlier catch-ups in the same round belong to the later catch-ups of that
+   round and nothing moves under a catch-up while it reads. Log `catch-up-start`, each pass's run, and
    `catch-up-end` with whether the round changed code. Repeat while a round
    changes code, at most 3 rounds after each pass. When the third round still
    changes code, two passes are undoing each other: log `bounce`, stop and ask

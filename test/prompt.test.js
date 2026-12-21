@@ -1893,6 +1893,9 @@ test('the Master pass catches finished passes up after each pass, stops a tug-of
     'After each pass settles, catch up: each pass already finished in this Master pass, the one just finished included, whose seen-through commit is behind HEAD runs again over the changes since that commit, with the same request form and that commit.',
     'Repeat while a round changes code, at most 3 rounds after each pass; when the third round still changes code, two passes are undoing each other: stop and ask the person, naming both passes, the files and the lines.',
     'Log every step with the Genesis `passes log master-pass` operation',
+    // 21 Dec 2026: BeePollen ran a round's catch-ups at once, so one committed while another read and its line ranges
+    // moved under it. The catch-ups of a round run one after another, each listing its ranges when it starts.
+    'The catch-ups of a round run one after another, never at the same time: each starts only once the one before it has committed, and lists its ranges with `inspect changes --since <its seen-through commit>` when it starts, so nothing moves under a catch-up while it reads.',
   ]) assert.ok(prompt.includes(sentence), sentence);
   assert.match(prompt, /keeps the run's status beside it, at `[^`]+\/genesis\/passes\/master-pass\.json`\./u);
   assert.match(prompt, /The Master pass adds only the order, the catch-up rounds, the\scheckpoint between/u);
@@ -1931,7 +1934,7 @@ test('every pass makes deliberate breaks through the break operation, and the Ma
     '2. List the uncommitted changes (`git status --short`) and attribute each to its pass from the pass folders\' notes: commit or revert what clearly belongs to a pass, and ask the person about the rest.',
     '3. Rebuild the ledger\'s overview: what runs now and what needs the person.',
     '4. Log `item-done` for every checklist item ticked but never logged.',
-    'Each catch-up computes its ranges when it starts, from HEAD at that moment (`inspect changes --since <its seen-through commit>`), so commits made by earlier catch-ups in the same round belong to the later catch-ups of that round.',
+    'The catch-ups of a round run one after another, never at the same time: each starts only once the one before it has committed, and computes its ranges when it starts, from HEAD at that moment (`inspect changes --since <its seen-through commit>`), so commits made by earlier catch-ups in the same round belong to the later catch-ups of that round and nothing moves under a catch-up while it reads.',
     'Log a pass\'s item total (`itemsTotal` on `pass-start`, or `items-total`) as soon as its checklist exists.',
   ]) assert.ok(master.includes(sentence), sentence);
 });

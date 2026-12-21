@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The catch-ups of a round run one after another, each starting once the one
+  before it has committed and listing its changed ranges then, so no catch-up
+  reads line ranges that another one moves while it reads.
+
 ## 1.10.58
 
 - The package ships `docs/passes.md` and the docs it links to, and a test fails

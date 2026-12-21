@@ -618,7 +618,9 @@ host checking a run's coverage takes its inventory from the same listing.
 A Master pass catches up after each pass: every pass already finished in it,
 the one just finished included, whose seen-through commit is behind HEAD runs
 again over the changes since that commit, at most 3 rounds after each pass.
-When the third round still changes code, two passes are undoing each other,
+The catch-ups of a round run one after another, each starting once the one
+before it has committed and listing its ranges then, so nothing moves under a
+catch-up while it reads. When the third round still changes code, two passes are undoing each other,
 and the Master pass stops and asks the person, naming both passes, the files
 and the lines. Once every pass and its catch-ups settle, every pass has seen
 the final code; the whole suite still runs once, at the end, with the
@@ -671,7 +673,8 @@ changed, startedAt, endedAt, entries }]`; `bounces`: `[{ passes, files, question
 }`; times are UTC ISO.
 
 Reading the status also derives, at that moment, what a page needs at a
-glance: `running`, every run going on now (several catch-ups can run at once),
+glance: `running`, every run going on now (a round's catch-ups run one after
+another, but a run that started several at once still shows each),
 each `{ pass, kind, round }`; `step`, the latest of them, kept for older
 readers; and `current`, one plain line: `catch-up round R after <pass>: P of Q
 catch-ups done` while a catch-up round is open, `pass N of M: <pass>, X of Y
