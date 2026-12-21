@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A run since a commit lists its changed ranges again after its own commits
+  move lines, and rewrites the parts it has not read yet to the new ranges, so
+  it never reads a range that its own fix shifted.
+
 ## 1.10.59
 
 - The catch-ups of a round run one after another, each starting once the one

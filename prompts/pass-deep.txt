@@ -54,6 +54,13 @@ Parts
 - In a run since a commit, a part names ranges instead, each
   `` `path:start-end` `` as `inspect changes` lists it, and a range is read in
   full when reads covering every line of it are seen.
+- A commit of the run's own moves the lines below it. Before reading a part
+  with a range in a file the run has committed to since it last listed the
+  ranges, list them again with the same `inspect changes --since <commit>`,
+  which maps them to the code as it is now, and rewrite the `Files:` line of
+  every part not yet read to the new listing; ranges the listing gains from
+  the run's own commits join the part that names their file. A part already
+  read keeps its line.
 - A path ending in `/` covers every inventory file below it. A file belongs to
   the part that names it most specifically, so a big file can split out of its
   folder's part into a part of its own.

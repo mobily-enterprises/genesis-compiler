@@ -1949,6 +1949,9 @@ test('every pass\'s run names the checklist file a rerun keeps without a host pl
     for (const sentence of [
       'A run since a commit for which the host keeps no plan, or one the host refuses, keeps its checklist in that file too, with the same `Deep run:` first line and `Files:` ranges; its ticks need the same evidence as a plan\'s.',
       'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, and the coordinator reads those files, never waiting for a message a tool may not deliver.',
+      // 21 Dec 2026: a run since a commit committed fixes in a file, so the line ranges it had not yet read pointed a
+      // few lines off. It lists them again, mapped to the code as it is now, and rewrites the unread parts' lines.
+      'A commit of the run\'s own moves the lines below it. Before reading a part with a range in a file the run has committed to since it last listed the ranges, list them again with the same `inspect changes --since <commit>`, which maps them to the code as it is now, and rewrite the `Files:` line of every part not yet read to the new listing; ranges the listing gains from the run\'s own commits join the part that names their file. A part already read keeps its line.',
     ]) assert.ok(prompt.includes(sentence), `${pass.id} lacks: ${sentence}`);
   }
 });

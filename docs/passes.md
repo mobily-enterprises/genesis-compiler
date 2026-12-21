@@ -620,7 +620,10 @@ the one just finished included, whose seen-through commit is behind HEAD runs
 again over the changes since that commit, at most 3 rounds after each pass.
 The catch-ups of a round run one after another, each starting once the one
 before it has committed and listing its ranges then, so nothing moves under a
-catch-up while it reads. When the third round still changes code, two passes are undoing each other,
+catch-up while it reads. A run's own commits still move the lines below them,
+so before reading a part in a file it has committed to, a run since a commit
+lists its ranges again (same `--since` commit, mapped to the code as it is now)
+and rewrites the `Files:` lines of the parts it has not read yet. When the third round still changes code, two passes are undoing each other,
 and the Master pass stops and asks the person, naming both passes, the files
 and the lines. Once every pass and its catch-ups settle, every pass has seen
 the final code; the whole suite still runs once, at the end, with the
