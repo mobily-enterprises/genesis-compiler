@@ -383,7 +383,10 @@ is stopped; a resumed Master pass first reverts leftover breaks and accounts for
 uncommitted work. The run status shows each running pass's done and total items,
 an open catch-up round pass by pass, one plain line on where the run stands, and
 "behind" measured against the code now; every helper writes its report to a file
-in the pass folder.
+in the pass folder. A pass's run over the changes since any commit in the history reads
+every changed range, so a catch-up since a pass's seen-through commit is a full run, but only a run
+since the pass's own recorded commit records it; requests name the run plainly, without "deeply", and
+those written before still work. The ledger shows the running pass's steps in one shape a host can show.
 The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. It decides the look once, since a look

@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 
 import { generatePrompt, inspectPasses, logPassRunEvent, recordPassDone } from '../src/index.js';
 import { passRecordPath } from '../src/index/pass-record.js';
+import { requestedPasses } from '../src/index/prompt.js';
 import { MASTER_PASS, PASSES } from '../src/index/passes.js';
 import { runCliInProcess, testProject } from './helpers.js';
 
@@ -138,7 +139,17 @@ test('a pass recorded without --at holds only its time, and counts from the comm
   await commitAll(root, 'More work');
   assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, record), commitsSince: 2 });
   const listed = (await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'deslop').runs[1];
-  assert.equal(listed.request, `Deslop deeply: the changes since commit ${await short(root, record)}, judged against the whole app.`);
+  assert.equal(listed.request, `Deslop: the changes since commit ${await short(root, record)}, judged against the whole app.`);
+  // 21 Dec 2026: any commit now gives the pass's run since it, but only the run since its recorded commit records the
+  // pass; a run since another commit, such as a Master pass's catch-up, would claim changes it never read.
+  for (const request of [listed.request, listed.request.replace('Deslop:', 'Deslop deeply:')]) {
+    assert.deepEqual(await requestedPasses({ projectRoot: root, request }), { master: false, passes: ['deslop'] }, request);
+  }
+  const later = await git(root, ['rev-parse', '--short', 'HEAD']);
+  for (const request of [`Deslop: the changes since commit ${later}, judged against the whole app.`,
+    `Deslop deeply: the changes since commit ${later}, judged against the whole app.`]) {
+    assert.equal(await requestedPasses({ projectRoot: root, request }), null, request);
+  }
   // Recorded again, at a later time, it counts from the commit that carries the new entry. (Recorded within the same
   // second, the entry's text would not change, and it would still count from the first record's commit.)
   await recordPassDone({ projectRoot: root, passes: ['deslop'], now: new Date(Date.parse(written.lastRun) + 60_000) });
@@ -270,8 +281,9 @@ test('passes done --request records the passes a run request ran, recognised as 
 
 test('passes done --request records nothing for a request that is not a pass run, and says so with its own exit status', async (t) => {
   const { root, first } = await committedProject(t);
-  for (const request of ['Deslop the whole app.', 'Deslop the last commit', 'Fix the sign-in page',
-    `Security pass: the changes since base commit ${first}, judged against the whole app.`]) {
+  for (const request of ['Deslop the whole app', 'Deslop the last commit', 'Fix the sign-in page',
+    `Security pass: the changes since base commit ${first}, judged against the whole app.`,
+    `Security pass: the changes since commit ${first}, judged against the whole app.`]) {
     const json = await runCliInProcess(['passes', 'done', '--request', request, '--project-root', root, '--json']);
     assert.equal(json.code, 3, request);
     assert.deepEqual(JSON.parse(json.stdout), { status: 'not-a-pass', recorded: [], commit: null }, request);

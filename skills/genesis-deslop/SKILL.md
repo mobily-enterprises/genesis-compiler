@@ -29,7 +29,7 @@ Otherwise, before resolving Git scope, run the Genesis
 bare `Deslop` request, pass no request argument. When the user names a count,
 commit, or range, pass that exact request as one safely quoted argument. When
 the user asks for the Deslop pass or the whole app, pass the pass's request,
-`Deslop the whole app deeply.`, exactly; Genesis then adds the pass's
+`Deslop the whole app.`, exactly; Genesis then adds the pass's
 `PASS RUN` and `DEEP RUN` sections. Treat
 the printed prompt as the instructions for this same turn; do not dispatch it
 to another agent and do not generate it again. This step composes the selected

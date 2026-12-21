@@ -26,7 +26,7 @@ import { inspectProject } from './project-inspection.js';
 import { masterPassSection, masterSelection } from './master-pass.js';
 import { isProjectContentPath } from './paths.js';
 import { subsystemOwning } from './subsystems.js';
-import { baseRequest, deepRequest, MASTER_PASS, PASSES } from './passes.js';
+import { baseRequest, earlierRunRequest, MASTER_PASS, PASSES, runRequest } from './passes.js';
 import {
   inspectPassRecord, oldRecordMessage, passRecordStart, passRecordStarts, uncommittedRecordMessage, unknownRecordMessage,
 } from './pass-record.js';
@@ -46,7 +46,7 @@ const DEFAULT_REQUEST = {
   start: 'Start a conversation about this project.',
   adopt: 'Import the existing project into a truthful Genesis project contract.',
   work: 'Implement the product intent expressed by the current Blueprint.',
-  ...Object.fromEntries(PASSES.map((pass) => [pass.task, deepRequest(pass)])),
+  ...Object.fromEntries(PASSES.map((pass) => [pass.task, runRequest(pass)])),
   deslop: 'Deslop your own changes for the current task.',
   'ui-pass': 'UI pass your own changes for the current task.',
   [MASTER_PASS.task]: MASTER_PASS.request,
@@ -245,8 +245,8 @@ function sinceRun(since, request) {
 // once declared finished, so a whole run followed by runs since the last one covers every change.
 function passRuns(pass, since, size = null) {
   return [
-    { id: 'whole', label: sized('Whole app', size), request: deepRequest(pass), ...size },
-    ...(since ? [sinceRun(since, deepRequest(pass, since.commit))] : []),
+    { id: 'whole', label: sized('Whole app', size), request: runRequest(pass), ...size },
+    ...(since ? [sinceRun(since, runRequest(pass, since.commit))] : []),
   ];
 }
 
@@ -257,7 +257,7 @@ function passRuns(pass, since, size = null) {
 function ownPassRuns(pass, since, masterStart) {
   return [
     ...passRuns(pass, since),
-    ...(masterStart ? [{ id: 'master-since', request: deepRequest(pass, masterStart.commit), commit: masterStart.commit }] : []),
+    ...(masterStart ? [{ id: 'master-since', request: runRequest(pass, masterStart.commit), commit: masterStart.commit }] : []),
   ];
 }
 
@@ -298,25 +298,35 @@ function lastParagraph(request) {
   return request.trim().split(/\n[ \t]*\n/u).at(-1).trim();
 }
 
-// The run a request asks for: one of the pass's runs whose request it is, alone or as the last paragraph after a host's
-// own framing. Genesis wrote those requests, so nothing is read into other wording: any other request, such as one
-// commit or the agent's own changes, runs the task and is never the pass.
-function requestedRun(runs, request) {
+// The run a request asks for: one of the pass's runs whose request it is, as Genesis writes it now or wrote it before
+// 1.10.63, alone or as the last paragraph after a host's own framing. Genesis wrote those requests, so nothing is read
+// into other wording: any other request, such as one commit or the agent's own changes, runs the task and is never
+// the pass.
+function requestedRun(runs, request, pass) {
   const last = lastParagraph(request);
-  return runs.find((run) => run.request === last) ?? null;
+  return runs.find((run) => run.request === last || earlierRunRequest(pass, run.commit ?? null) === last) ?? null;
 }
 
-// A run over the changes since a base commit a host chooses: the request is the pass's base request, or its deep form
-// when `deep`, with a commit hash in place of `{base}`, alone or as the last paragraph after a host's own framing. A
-// base that is not a commit of this repository is refused, so the run never starts from nothing. A pass that runs only
-// when named has no such run, since a host runs it after a plan, and its base requests are refused.
-async function baseRun(root, pass, request, deep) {
+// A run over the changes since a commit other than the pass's recorded one, which is never recorded: the pass's run
+// since that commit (`since`), such as a Master pass's catch-up, when the Genesis that serves the project runs the pass
+// (`runs`), in the form Genesis writes now or wrote before 1.10.63 (with "deeply", or "since base commit"); or the
+// lighter run over a base a host chooses (`base`). The commit is a hash in place of `{base}`, the request alone or the
+// last paragraph after a host's own framing. A commit that is not one of this repository is refused, so the run never
+// starts from nothing. A pass that runs only when named has no run over a base a host chooses, so those requests are
+// refused for it.
+async function sinceCommitRun(root, pass, request, runs) {
   const last = lastParagraph(request);
-  const templates = [['base', baseRequest(pass)], ...(deep || pass.onlyWhenNamed ? [['deep-base', baseRequest(pass, true)]] : [])];
-  for (const [id, template] of templates) {
+  const earlierBase = `${pass.title} deeply: the changes since base commit {base}, judged against the whole app.`;
+  const templates = [
+    ...(runs ? [['since', runRequest(pass, '{base}')], ['since', earlierRunRequest(pass, '{base}')]] : []),
+    ['base', baseRequest(pass)],
+    ...(runs || pass.onlyWhenNamed ? [['earlier-base', earlierBase]] : []),
+  ];
+  for (const [kind, template] of templates) {
     const [before, after] = template.split('{base}');
     if (!last.startsWith(before) || !last.endsWith(after) || last.length < before.length + after.length) continue;
-    if (pass.onlyWhenNamed) {
+    const id = kind === 'base' ? 'base' : 'since';
+    if (pass.onlyWhenNamed && kind !== 'since') {
       throw new GenesisError('PASS_REQUEST_INVALID', `The ${pass.title} runs only when a person asks for it by name, so it `
         + 'has no run over a base a host chooses; ask for it over the whole app, a section or named changes.', { pass: pass.task });
     }
@@ -349,8 +359,7 @@ function builtFrom(connected = []) {
 }
 
 // What a pass run covers, for every pass alike; `connected` names the repositories the app is built from. Every run
-// works through its scope item by item as DEEP RUN says, but a run over a base a host chose that did not ask for it
-// deeply (`base`).
+// works through its scope item by item as DEEP RUN says, but the lighter run over a base a host chooses (`base`).
 function passRunScope(title, run, connected = []) {
   if (run.id === 'whole') {
     return `This request is a ${title} run over the whole app: the project's own source in every subsystem`
@@ -361,10 +370,10 @@ function passRunScope(title, run, connected = []) {
     'since-last': 'the commit of its last completed run',
     'master-since': `the commit of the last completed ${MASTER_PASS.title}`,
     base: 'the base its request names',
-    'deep-base': 'the base its request names',
+    since: 'the commit its request names',
   }[run.id];
   if (run.id !== 'base') {
-    return `This request is a ${run.id === 'deep-base' ? 'deep ' : ''}${title} run over the changes since commit `
+    return `This request is a ${title} run over the changes since commit `
       + `${run.commit}, ${from}, judged against the whole app and worked through item by item as DEEP RUN says. `
       + `Start from those changes: the ranges the Genesis \`inspect changes --since ${run.commit}\` operation lists, `
       + `each read with its context, or the whole app where it reports the fallback. ${OWN_SOURCE}`;
@@ -419,7 +428,7 @@ function passPromptGuidance({ pass, stack, run, report, deep, connected }) {
  * The passes a run request ran, recognised as a prompt recognises them: one of a pass's own runs (its whole run, its
  * run since its last completed one, or its run since the Master pass's) gives that pass; one of the Master pass's runs
  * gives the Master pass with the passes its request selects, in the Master order. Null for any other request, such as
- * the pass request alone, a narrowed pass or a run over a base, which is never the pass.
+ * a narrowed pass or a run since any other commit, which is never recorded as the pass.
  * @returns {Promise<{ master: boolean, passes: string[] } | null>}
  */
 export async function requestedPasses({ projectRoot, request, rootMode = 'repository' }) {
@@ -432,7 +441,7 @@ export async function requestedPasses({ projectRoot, request, rootMode = 'reposi
     const selected = masterSelection(lastParagraph(request), masterRuns(masterStart), masterOffered(support));
     if (selected) return { master: true, passes: selected.passes.map(({ task }) => task) };
   }
-  const pass = offered.find((entry) => requestedRun(ownPassRuns(entry, starts.get(entry.task), masterStart), request));
+  const pass = offered.find((entry) => requestedRun(ownPassRuns(entry, starts.get(entry.task), masterStart), request, entry));
   return pass ? { master: false, passes: [pass.task] } : null;
 }
 
@@ -806,7 +815,7 @@ export async function inspectProjectPasses({ projectRoot, rootMode = 'repository
         runs: unavailable ? [] : passRuns(pass, commits.get(pass.task), whole),
         sinceBase: pass.onlyWhenNamed || (unavailable && !pass.selfContained) ? null : {
           request: baseRequest(pass),
-          deep: unavailable ? null : baseRequest(pass, true),
+          deep: unavailable ? null : runRequest(pass, '{base}'),
         },
       };
     }),
@@ -886,7 +895,7 @@ export async function generateProjectPrompt({
     }
   }
   const run = pass
-    ? requestedRun(runs, userRequest) ?? await baseRun(root, pass, userRequest, ownRuns)
+    ? requestedRun(runs, userRequest, pass) ?? await sinceCommitRun(root, pass, userRequest, ownRuns)
     : null;
   const masterGuidance = master
     ? await masterPromptGuidance({ root, request: userRequest, support: passSupport })

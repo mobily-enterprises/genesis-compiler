@@ -1,5 +1,5 @@
 import { GenesisError } from './errors.js';
-import { deepRequest, MASTER_PASS } from './passes.js';
+import { MASTER_PASS, runRequest } from './passes.js';
 
 // A name as a request may give it: in any case, a hyphen and a space alike, with or without a last "pass".
 const nameKey = (name) => name.toLowerCase().replace(/[-\s]+/gu, ' ').trim().replace(/ pass$/u, '');
@@ -61,7 +61,7 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger }
     `request below, as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\` says, and follow it in full before the`,
     'next pass starts.',
     '',
-    ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${deepRequest(pass, run.commit)}"\``),
+    ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${runRequest(pass, run.commit)}"\``),
     '',
     ...(reordered ? [
       `The request named them in another order (${named.map(({ title }) => title).join(', ')}); they run in the order`,

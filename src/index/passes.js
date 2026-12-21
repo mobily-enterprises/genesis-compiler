@@ -2,9 +2,9 @@
  * The passes: operations a person asks for by name over a scope of the project, never run because a turn finished.
  * Each is a prompt task (`task`) with a workflow skill (`genesis-<task>`) and a Stack section (`section`), whose prose
  * the selected components add to the task's prompt under `heading`. `request` is the pass request, which names the
- * whole app: a pass covers the whole app, reading every file of it, and its run there asks for it deeply
- * (deepRequest); only a prompt that carries one of its runs' requests is the pass, which the person or the host records
- * once they declare it finished. The task's request when none is given is that run's (prompt.js), except for Deslop
+ * whole app: a pass covers the whole app, reading every file of it, and that request is its run there (runRequest);
+ * only a prompt that carries one of its runs' requests is the pass, which the person or the host records once they
+ * declare it finished. The task's request when none is given is that run's (prompt.js), except for Deslop
  * and the UI pass, whose bare task stays the agent's own changes, and the review, which keeps its own.
  * A host lists the passes with inspectPasses() and decides itself when to offer one: `recommend` is a hint
  * (`when`: `after-change`, `periodic` or `on-request`), never a schedule. A host may also run a pass over the
@@ -159,24 +159,34 @@ export const MASTER_PASS = Object.freeze({
 });
 
 /**
- * The request of a pass's own run, which reads every file of its scope: its pass request deeply, over the whole app,
- * or the changes since a commit deeply, judged against the whole app. A run since the pass's own last completed run
- * and a Master pass's run of it since the Master pass's last completed run take this one form.
+ * The request of a pass's run, which reads every file of its scope: its pass request, over the whole app, or the
+ * changes since a commit, judged against the whole app. Any commit in HEAD's history gives that run; only a run since
+ * the pass's own last completed run, or a Master pass's since its own, is recorded once declared finished.
  * @param {{ title: string, request: string }} pass
  * @param {string | null} [commit] the commit the run starts from, for a run since it
  */
-export function deepRequest(pass, commit = null) {
+export function runRequest(pass, commit = null) {
+  return commit ? `${pass.title}: the changes since commit ${commit}, judged against the whole app.` : pass.request;
+}
+
+/**
+ * The same run's request as Genesis wrote it before 1.10.63, with "deeply", which runs already started carry and is
+ * still read as that run.
+ * @param {{ title: string, request: string }} pass
+ * @param {string | null} [commit]
+ */
+export function earlierRunRequest(pass, commit = null) {
   return commit
     ? `${pass.title} deeply: the changes since commit ${commit}, judged against the whole app.`
     : pass.request.replace(/\.$/u, ' deeply.');
 }
 
 /**
- * The request of a run over the changes since a base commit a host chooses, judged against the whole app, or of its
- * deep form; `{base}` stands for the commit. These runs are never recorded.
+ * The request of a lighter run over the changes since a base commit a host chooses, judged against the whole app,
+ * which works from the diff without a checklist; `{base}` stands for the commit. These runs are never recorded. A
+ * host's run that reads every changed range is the pass's run since that commit (runRequest).
  * @param {{ title: string }} pass
- * @param {boolean} [deep]
  */
-export function baseRequest(pass, deep = false) {
-  return `${pass.title}${deep ? ' deeply' : ''}: the changes since base commit {base}, judged against the whole app.`;
+export function baseRequest(pass) {
+  return `${pass.title}: the changes since base commit {base}, judged against the whole app.`;
 }

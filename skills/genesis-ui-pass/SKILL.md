@@ -30,7 +30,7 @@ operation once using the invocation rule above. For a bare `UI pass` request,
 pass no request argument. When the user names commits or a section, pass that
 exact request as one safely quoted argument. When the user asks for the UI pass
 of the whole app, pass the pass's request,
-`UI pass the whole app deeply.`, exactly; Genesis then adds the pass's
+`UI pass the whole app.`, exactly; Genesis then adds the pass's
 `PASS RUN` and `DEEP RUN` sections. Treat the printed
 prompt as the instructions for this same turn; do not dispatch it to another
 agent and do not generate it again. This step composes the selected Stack's UI
@@ -61,7 +61,7 @@ section; follow it with "Deep run" below.
   UI changes, report that there is nothing to pass.
 - **A section.** A named area (a module, a route subtree, a set of screens, or
   a shared component family): every screen in it, touched or not.
-- **The whole app.** The UI pass's run over it, `UI pass the whole app deeply.`:
+- **The whole app.** The UI pass's run over it, `UI pass the whole app.`:
   every screen of the project's own source, the shell and navigation included,
   whoever changed it and whenever. It never includes generated output, vendored
   or copied third-party UI, or dependency directories.

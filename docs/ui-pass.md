@@ -30,7 +30,7 @@ not infer UI technology from component ids.
   first-parent count or range takes precedence.
 - A named section (`UI pass the Suppliers section`) covers every screen in that
   area, touched or not.
-- `UI pass the whole app deeply.`, the UI pass over the whole app, covers every
+- `UI pass the whole app.`, the UI pass over the whole app, covers every
   screen of the project's own source, the shell and navigation, never
   generated, vendored or dependency files, read file by file with a checklist.
   It and the run since the last completed one are the UI pass's own runs, the

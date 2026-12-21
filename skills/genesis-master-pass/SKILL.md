@@ -85,6 +85,29 @@ is running now and what needs the person; then each pass's state, the current
 pass's progress (items done of its checklist), every decision made, and the
 open questions.
 
+Keep a `## Steps` section in the ledger for the pass that runs now, or the
+pass a catch-up round follows, exactly in this shape:
+
+```text
+## Steps
+
+Pass: <pass id>
+- [x] Read every part: <done> of <total> parts
+- [~] Fix and prove: <done> of <total> findings
+- [ ] Checkpoint: <done> of 1 run
+- [ ] Catch-ups: <done> of <total> catch-ups
+- [ ] Record: <done> of 1 step
+```
+
+Every pass has these five steps, in this order. `<done>` and `<total>` are
+whole numbers; a total grows as work is found and never drops below its done.
+The current step is the first whose done is below its total; when none is,
+every step is done. Mark a step `[x]` when its done equals its total, the
+current step `[~]`, and later steps `[ ]`; the numbers decide, the marks only
+show them. Rewrite the section when the pass starts (its first step's total
+from its checklist's parts), as each step starts and ends, and whenever a done
+or total changes; it ends at the next heading.
+
 Everything the Master pass writes and reads again lives in the ledger's folder
 (`git rev-parse --git-path genesis/passes/master-pass`), and each pass's files
 in that pass's own folder: helper agents' briefs and output, the locks between
@@ -135,7 +158,7 @@ For each listed pass, in order:
 1. Mark it running in the ledger.
 2. Generate its prompt with the Genesis `prompt` operation and the exact
    request listed for it, for example `prompt --task security-pass "Security
-   pass the whole app deeply."`, and follow that prompt in full as this pass's
+   pass the whole app."`, and follow that prompt in full as this pass's
    instructions, except its end: it runs focused checks, never the whole suite,
    and leaves its whole-suite question to the end of the Master pass.
    It works as the engineering approach's "Your own test

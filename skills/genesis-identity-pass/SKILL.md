@@ -37,7 +37,7 @@ do not generate it again. This step composes the selected Stack's identity pass
 guidance and any project customization with the portable contract below.
 
 When the user asks for this pass or for the whole app, pass the pass's
-request, `Give the whole app its visual identity deeply.`, exactly; Genesis then adds the
+request, `Give the whole app its visual identity.`, exactly; Genesis then adds the
 pass's `PASS RUN` and `DEEP RUN` sections.
 
 ## Resolve the scope

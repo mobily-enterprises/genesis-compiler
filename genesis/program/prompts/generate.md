@@ -150,10 +150,12 @@ the Genesis that serves the project cannot run it (`unavailable`) and its runs
 (`genesis.passes.v1`), so a host lists the passes and decides when to recommend
 one without naming them. A pass offers up to two runs, each with a request
 Genesis writes and both reading every file of their scope: the whole app
-(`<pass request> deeply.`); and, once a commit in `HEAD`'s history marks its
+(`<pass request>`); and, once a commit in `HEAD`'s history marks its
 last completed run, the changes since that commit judged against the whole app
-(`<pass title> deeply: the changes since commit <commit>, judged against the
-whole app.`; `passRecordStarts()` finds the commit: the one the entry names,
+(`<pass title>: the changes since commit <commit>, judged against the
+whole app.`, also a run for any other commit in that history, recorded only for
+the pass's own; requests with `deeply`, as Genesis wrote them before 1.10.63,
+are read the same; `passRecordStarts()` finds the commit: the one the entry names,
 while `HEAD`'s history holds it, or else the commit that carries the entry, the
 newest whose change to the record file adds the entry's text, by one
 `git log -1 -S` search from `HEAD`, and counts the commits since each distinct
@@ -249,7 +251,7 @@ no offered pass has, naming the passes it can run. Its prompt's `MASTER PASS`
 section lists each selected pass with its own run's request and the
 Master ledger's path in Git's own directory; it never copies the `DEEP RUN`
 guidance, which each pass's own prompt carries. Run since the last Master
-pass, each pass's request is `<pass title> deeply: the changes since commit
+pass, each pass's request is `<pass title>: the changes since commit
 <commit>, judged against the whole app.`, the form of the pass's own run since
 its last completed one, which that pass's prompt recognises as its own run
 over those changes. `genesis passes done master-pass <pass...>` records it as

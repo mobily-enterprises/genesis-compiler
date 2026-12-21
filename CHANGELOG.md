@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Requests no longer say "deeply": a pass's whole run is its pass request
+  (`Review the whole app.`), and its run over the changes is `<Pass>: the
+  changes since commit <commit>, judged against the whole app.` Requests with
+  "deeply" are still read the same.
+- A run since any commit in the history is the full run (checklist, ranges, every
+  changed range read), so a Master pass's catch-up since a pass's seen-through
+  commit gets one; only a run since the pass's own recorded commit records it.
+- The Master ledger keeps a `## Steps` section for the running pass, in one
+  exact shape a host can show ("Step 2 of 5").
+
 ## 1.10.62
 
 - Files a run's own commits add to the listing are its own work, not new parts,

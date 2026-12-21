@@ -35,7 +35,7 @@ printed prompt as the instructions for this same turn; do not dispatch it to
 another agent and do not generate it again.
 
 When the user asks for a review pass or for the whole app, pass the pass's
-request, `Review the whole app deeply.`, exactly; Genesis then adds the
+request, `Review the whole app.`, exactly; Genesis then adds the
 pass's `PASS RUN` and `DEEP RUN` sections.
 
 ## Resolve the scope

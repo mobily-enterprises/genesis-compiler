@@ -46,7 +46,7 @@ generate it again. This step composes the selected Stack's UI masterclass pass
 guidance and any project customization with the portable contract below.
 
 When the user asks for this pass or for the whole app, pass the pass's
-request, `UI masterclass pass the whole app deeply.`, exactly; Genesis then adds the
+request, `UI masterclass pass the whole app.`, exactly; Genesis then adds the
 pass's `PASS RUN` and `DEEP RUN` sections.
 
 ## Resolve the scope

@@ -688,7 +688,7 @@ Stack component. Project additions or overrides from
 The main `genesis/stack.md` records component selection and durable project
 operations; it intentionally does not duplicate installed guidance bodies.
 
-`Deslop the whole app deeply.` is the Deslop pass itself: every file of the
+`Deslop the whole app.` is the Deslop pass itself: every file of the
 project's own source in every subsystem, read in full, recorded when it is
 declared finished (see [Passes](docs/passes.md)). A bare `Deslop` keeps to the agent's
 own changes and is never recorded.
@@ -827,7 +827,7 @@ for when a pass reads the whole app and when only what changed. Deliberate
 breaks that prove a test go through `genesis break` (see
 [Deliberate breaks](docs/passes.md#deliberate-breaks)).
 
-Every run of a pass, such as `Security pass the whole app deeply.`, first writes a
+Every run of a pass, such as `Security pass the whole app.`, first writes a
 checklist of every file of the project's own source plus what the pass's lens
 adds (every way in for the security pass, every screen for the UI pass), then
 ticks each item only with evidence a reader can check: a named test of the

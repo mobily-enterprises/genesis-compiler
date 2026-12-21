@@ -59,7 +59,7 @@ A pass can look at the app in two ways.
   and checks those changes against the rest of the app. This is the cheap,
   routine run. Each pass counts from its own recorded point: where it last
   finished, not where some other pass did. The run is offered (in `genesis
-  inspect passes`, and as a request such as `Review deeply: the changes since
+  inspect passes`, and as a request such as `Review: the changes since
   commit abc1234, judged against the whole app.`) only once that pass, or a
   Master pass that ran it, has been recorded as finished.
 
@@ -74,19 +74,27 @@ A pass takes a series of files and checks all of them: every run of a pass
 reads every file of its scope, item by item, and there is no lighter run of it.
 A pass offers up to two runs, each with a request Genesis writes:
 
-- **Whole app**, always: the pass request above with `deeply` before its full
-  stop, for example `Security pass the whole app deeply.` The scope is the
+- **Whole app**, always: the pass request above, for example `Security pass
+  the whole app.` The scope is the
   project's own source in every subsystem; generated output, build artifacts,
   vendored or copied third-party code, dependency directories and lockfiles are
   never part of it.
 - **Since last completed**, once a commit in `HEAD`'s history marks where the
-  pass was last finished (see [The pass record](#the-pass-record)): `<Title> deeply: the changes since commit
+  pass was last finished (see [The pass record](#the-pass-record)): `<Title>: the changes since commit
   <commit>, judged against the whole app.` The agent reads every file changed
   or added since that commit and every file those changes call, are called by
   or replace, and checks each change against the whole app for what elsewhere
   already does what it adds and for older code it should have reused or now
   leaves dead. A [Master pass](#the-master-pass) since its own last completed
   run gives each pass a request of this same form.
+
+The same request naming any other commit in `HEAD`'s history is the same run
+over the changes since that commit, such as a Master pass's catch-up since a
+pass's seen-through commit, but only a run since the pass's own recorded commit
+records the pass when it is declared finished. Requests Genesis wrote before
+1.10.63, with `deeply` (`Security pass the whole app deeply.`, `<Title> deeply:
+the changes since commit <commit>, …` and `<Title> deeply: the changes since
+base commit <commit>, …`), are still read as these runs.
 
 Both are worked through with a checklist, as [How a pass reads every
 file](#how-a-pass-reads-every-file) says, and both are the pass, recorded once
@@ -101,8 +109,8 @@ whole app.`, which would leave how much to read to the agent) gets neither
 and is never the pass.
 
 ```bash
-genesis prompt --task deslop "Deslop the whole app deeply."
-genesis prompt --task deslop "Deslop deeply: the changes since commit a1b2c3d, judged against the whole app."
+genesis prompt --task deslop "Deslop the whole app."
+genesis prompt --task deslop "Deslop: the changes since commit a1b2c3d, judged against the whole app."
 ```
 
 ## Runs over a base
@@ -117,12 +125,13 @@ example after each completed plan. The listing gives each pass the requests as
   against the rest of the project's own source and fixes what they need
   wherever the fix lands; what they neither touch nor cause is outside its
   scope.
-- `<Title> deeply: the changes since base commit {base}, judged against the
-  whole app.`, when the Genesis that serves the project runs the pass: the same
-  changes read file by file, as [How a pass reads every
-  file](#how-a-pass-reads-every-file) says.
+- `<Title>: the changes since commit {base}, judged against the whole app.`
+  (the listing's `deep` field), when the Genesis that serves the project runs
+  the pass: the pass's run since that commit, every changed range read, as [How
+  a pass reads every file](#how-a-pass-reads-every-file) says, and recorded
+  only when that commit is the pass's own recorded one.
 
-Genesis adds the `PASS RUN` section (and the deep form's `DEEP RUN` section).
+Genesis adds the `PASS RUN` section (and the full run's `DEEP RUN` section).
 A run over a base is not one of the pass's own runs, so it is never recorded
 and never moves the pass's last completed run, which stays with the whole and
 since-last runs a person starts. A base that is not a commit
@@ -139,7 +148,7 @@ genesis prompt --task review "Review: the changes since base commit a1b2c3d, jud
 ## The Program a run over changes carries
 
 A run over the changes since a commit (since the last completed run, since a
-base, deeply or not, or a Master pass since its last completed run) gives in
+base, or a Master pass since its last completed run) gives in
 full, in its `GENESIS CONTEXT`, only the subsystems and Program modules those
 changes touch, as `git diff <commit>` lists them: a module when they touch its
 Program file or a source it cites, a subsystem when they touch a file of the
@@ -353,7 +362,7 @@ end, only with the person's OK. It is explicit, like every pass.
 Once a Master pass is committed, it also offers **Since last completed**:
 `Master pass: the changes since commit <commit>, judged against the whole
 app.`, or `Master pass (<names>): …` for chosen passes. Each pass then runs
-over those changes, with the request `<Title> deeply: the changes since commit
+over those changes, with the request `<Title>: the changes since commit
 <commit>, judged against the whole app.`, the form of the pass's own run since
 its last completed one, which that pass's prompt recognises as its own run. Its checklist holds every changed or
 added file; every file those changes call, are called by or replace; and, for
@@ -423,21 +432,21 @@ genesis inspect passes --json
         {
           "id": "whole",
           "label": "Whole app (412 files, 38,950 lines)",
-          "request": "Quality pass the whole app deeply.",
+          "request": "Quality pass the whole app.",
           "files": 412,
           "lines": 38950
         },
         {
           "id": "since-last",
           "label": "Since last completed (a1b2c3d, 42 commits)",
-          "request": "Quality pass deeply: the changes since commit a1b2c3d, judged against the whole app.",
+          "request": "Quality pass: the changes since commit a1b2c3d, judged against the whole app.",
           "commit": "a1b2c3d",
           "commitsSince": 42
         }
       ],
       "sinceBase": {
         "request": "Quality pass: the changes since base commit {base}, judged against the whole app.",
-        "deep": "Quality pass deeply: the changes since base commit {base}, judged against the whole app."
+        "deep": "Quality pass: the changes since commit {base}, judged against the whole app."
       }
     }
   ],
@@ -506,9 +515,8 @@ files.
   never suggests or schedules: it offers the pass for a person to ask for by name;
   `recommend.hint` says it in words. Both are hints, never a schedule: the
   host decides when to suggest a pass.
-- `request` is the pass request, naming the whole app; the whole run's request
-  is it with `deeply` before its full stop. Sent as it is, it is the task,
-  never the pass.
+- `request` is the pass request, naming the whole app, which is also its whole
+  run's request.
 - `skill` is the pass's workflow skill, installed in every project whose own
   Genesis has the pass.
 - `stackGuidance` is true when a selected Stack component, or a project
@@ -635,7 +643,26 @@ Whatever tool or host runs it, the Master ledger
 (`.git/genesis/passes/master-pass.md`) is the person's overview: the run names
 its path before the first pass and keeps it current at every step (what runs
 now, what needs the person, each pass's state and progress, decisions, open
-questions). Everything a run or its helper agents write and read again stays
+questions). Its `## Steps` section gives the running pass's five steps, which a
+host can show as "Step 2 of 5" and a share of the pass:
+
+```text
+## Steps
+
+Pass: speed-pass
+- [x] Read every part: 23 of 23 parts
+- [~] Fix and prove: 7 of 9 findings
+- [ ] Checkpoint: 0 of 1 run
+- [ ] Catch-ups: 0 of 5 catch-ups
+- [ ] Record: 0 of 1 step
+```
+
+`Pass:` names the pass that runs now, or the pass a catch-up round follows.
+Each step is `- [<mark>] <name>: <done> of <total> <unit>`, always these five
+in this order; the current step is the first whose done is below its total, and
+the numbers decide, the marks only show them. The Master pass rewrites the
+section as each step starts and ends and whenever a number changes; it ends at
+the next heading. Everything a run or its helper agents write and read again stays
 in its pass folder (`.git/genesis/passes/<run>/`), never `/tmp`, `$TMPDIR` or
 another folder; every helper agent's brief names that folder. When a request
 names passes in another order, the run tells the person the order it uses.

@@ -28,8 +28,8 @@ way.
 
 ## Runs and scope
 
-Like every pass it has the whole run, `UI masterclass pass the whole app
-deeply.`, and the run since its last completed one, both recorded in
+Like every pass it has the whole run, `UI masterclass pass the whole app.`,
+and the run since its last completed one, both recorded in
 `genesis/passes-added.json`. A request can narrow it to a section
 (`UI masterclass pass the Orders section`), the agent's own changes or explicit
 commits; a narrowed run is the task, never recorded as the pass. It commits its

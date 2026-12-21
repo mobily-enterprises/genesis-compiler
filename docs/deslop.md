@@ -36,7 +36,7 @@ into another implementation pass.
 - An explicit commit or commit range targets exactly that committed scope and
   takes precedence over the default, regardless of authorship. A root commit
   uses Git's root-diff form.
-- `Deslop the whole app deeply.`, the Deslop pass over the whole app, targets
+- `Deslop the whole app.`, the Deslop pass over the whole app, targets
   the project's own source in every subsystem, whoever changed it, read file by
   file with a checklist; generated output, build artifacts, vendored or copied
   third-party code, dependency directories and lockfiles are never part of it.
