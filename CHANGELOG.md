@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `inspect run` gives each checklist its `Deep run:` request (`checklist.request`),
+  so a host can tell a catch-up's checklist from the previous round's, whose
+  ticks the file still holds until the next run rewrites it.
+
 ## 1.10.63
 
 - Requests no longer say "deeply": a pass's whole run is its pass request

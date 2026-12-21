@@ -764,10 +764,14 @@ at the start of a run and when resuming, and reverts what is still applied.
 
 `inspect run` also gives each pass its `checklist`, read from the pass's
 checklist file (`.git/genesis/passes/<pass>.md`), which stays the source:
-`{ items: [{ text, mark: to-do | built | done, done }], done, total }`, one
+`{ request, items: [{ text, mark: to-do | built | done, done }], done, total }`, one
 item per `- [ ]`, `- [~]` or `- [x]` line, or `null` where the pass keeps no
 such file (as when its checklist is the host's own plan). A single pass's run
 (`--run <pass>`) carries its own `checklist` at the top level, logged or not.
+`request` is the checklist's `Deep run:` request (or `null`): the file holds a
+pass's latest run until the next one rewrites it, so between catch-up rounds a
+host compares it with the request of the run going on now before showing its
+ticks.
 
 Recording a Master pass (`genesis passes done master-pass <passes...>`) takes
 each settled pass's seen-through commit from this status, so each pass counts

@@ -133,7 +133,11 @@ test('inspect run gives each pass\'s checklist items and counts, read from its c
     '- [ ] The cross-subsystem item', '',
   ].join('\n'));
   const status = await inspectPassRun({ projectRoot: root });
+  // 21 Dec 2026: between catch-up rounds a pass's checklist file still held the last round's ticks, and a page read
+  // "11 of 11" for a catch-up not yet started. The checklist carries its `Deep run:` request, so a host matches it to
+  // the run going on now.
   assert.deepEqual(status.passes.find(({ id }) => id === 'review').checklist, {
+    request: 'Review the whole app deeply.',
     items: [
       { text: 'Part 1: config, scripts and docs', mark: 'done', done: true },
       { text: 'Part 2a: server: processing lots', mark: 'built', done: false },
@@ -142,6 +146,9 @@ test('inspect run gives each pass\'s checklist items and counts, read from its c
     done: 1,
     total: 3,
   });
+  // A checklist file without its `Deep run:` line names no request.
+  await writeFile(path.join(folder, 'data-pass.md'), '- [x] Part 1\n');
+  assert.equal((await inspectPassRun({ projectRoot: root, run: 'data-pass' })).checklist.request, null);
   // A pass with no checklist file, such as one whose checklist is the host's own plan, has none.
   assert.equal(status.passes.find(({ id }) => id === 'deslop').checklist, null);
   // A single pass's run gives its checklist too, logged or not.
