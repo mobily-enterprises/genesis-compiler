@@ -1,20 +1,40 @@
 This pass proves its work with screenshots of the running app. The ones it
 keeps go in one shared folder, so a later screenshot pass can use them, and
-Genesis decides which are still true.
+Genesis decides which are still true: a screenshot is valid only for the
+commit it shows, with nothing uncommitted. Every screenshot pass shoots the
+same set: {widths} pixels wide, each in {themes}.
 
-- A kept screenshot shows a commit: take it only with nothing uncommitted, at
-  the path the Genesis `shots path` operation gives for what it shows (screen,
-  state, width, theme and signed-in role). Pictures of work not yet committed
-  stay in this pass's own folder and are deleted once nothing needs them.
-- At the start, run the Genesis `shots prune` operation, then `shots list`:
-  use every valid screenshot that shows what you need instead of taking it
-  again, and never use one it does not list as valid.
-- After a fix, retake only the screens that fix touched. Keep only the latest
-  "after" screenshot of each screen, and delete "before" screenshots once the
-  report is written.
-- At the end, keep your "after" screenshots only when your run says another
-  screenshot pass follows you in its group, as a Master pass does; otherwise
-  run `shots prune --all`.
-- Screenshots your skill keeps in your own folder for its own method, such as
-  expert review rounds, stay there as it says; these rules cover the ones
-  another pass could reuse.
+Taking a screenshot is cheap and done by a command; looking at one is what
+costs, so you open only those that changed. Run these Genesis operations with
+`--pass <this pass's id>` where they take it, and the project's camera command
+(it takes `{url}` `{width}` `{theme}` `{output}`):
+
+1. At the start, `shots prune --stale`, which deletes only screenshots of
+   other commits, worthless to everyone.
+2. Keep the app's one screen list current with `shots screens add <name>
+   <path> [--state <s>] [--role <r>]`, one entry for every screen and state
+   your lens covers; every screenshot pass shares it.
+3. `shots take --pass <id> -- <camera command>` takes every screen of the
+   list at every width and theme at the current commit, with nothing
+   uncommitted. Then `shots changed --pass <id>`: open every screenshot it
+   lists and record each with `shots viewed <name>`; the ones it does not
+   list are identical to the same screenshot at the previous commit, and
+   Genesis records them as checked unchanged with both fingerprints. At the
+   start, also open every other screenshot your lens needs, recording each
+   the same way: an earlier pass looked at it with another lens.
+4. While you fix, pictures of work not yet committed stay in this pass's own
+   folder and are deleted once nothing needs them; never put them in the
+   shared folder.
+5. At handover, after your last commit, run step 3 again, then `shots
+   handover --pass <id>`. It refuses while a changed screenshot has no
+   recorded view or, in a Master pass, while the ledger's Steps section does
+   not show this pass with its reading and fixing done; you hand over only
+   once it passes.
+6. Clean-up: in a Master pass no run deletes screenshots of the current
+   commit, catch-up runs included, since the next run may reuse them; the
+   Master pass deletes every screenshot at its end with `shots prune --all`.
+   A pass run on its own ends with `shots prune --pass <id>`.
+
+Screenshots your skill keeps in your own folder for its own method, such as
+expert review rounds, stay there as it says; these rules cover the ones
+another pass could reuse.

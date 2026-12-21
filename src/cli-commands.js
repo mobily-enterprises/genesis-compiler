@@ -25,6 +25,12 @@ import {
   screenshotPath,
   listScreenshots,
   pruneScreenshots,
+  addScreen,
+  listScreens,
+  takeScreenshots,
+  changedScreenshots,
+  markViewed,
+  handoverScreenshots,
   inspectPassRun,
   logPassRunEvent,
   recordPassDone,
@@ -103,7 +109,17 @@ async function execute({ command, operands, options }, { signal, hostContext = n
       return screenshotPath({ projectRoot, rootMode, screen, state, width, theme, role });
     }
     if (operands[0] === 'list') return listScreenshots({ projectRoot, rootMode });
-    return pruneScreenshots({ projectRoot, rootMode, all: options.all });
+    if (operands[0] === 'screens') {
+      if (operands[1] === 'list') return listScreens({ projectRoot, rootMode });
+      const [, , name, screenPath] = operands;
+      return addScreen({ projectRoot, rootMode, name, path: screenPath, state: options.state, role: options.role });
+    }
+    const { pass } = options;
+    if (operands[0] === 'take') return takeScreenshots({ projectRoot, rootMode, pass, camera: operands.slice(1) });
+    if (operands[0] === 'changed') return changedScreenshots({ projectRoot, rootMode, pass });
+    if (operands[0] === 'viewed') return markViewed({ projectRoot, rootMode, names: operands.slice(1) });
+    if (operands[0] === 'handover') return handoverScreenshots({ projectRoot, rootMode, pass });
+    return pruneScreenshots({ projectRoot, rootMode, stale: options.stale, pass, all: options.all });
   }
   if (command === 'passes' && operands[0] === 'log') {
     let event;

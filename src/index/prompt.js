@@ -26,6 +26,7 @@ import { inspectProject } from './project-inspection.js';
 import { masterPassSection, masterSelection } from './master-pass.js';
 import { isProjectContentPath } from './paths.js';
 import { subsystemOwning } from './subsystems.js';
+import { SHOT_THEMES, SHOT_WIDTHS } from './screenshots.js';
 import { baseRequest, earlierRunRequest, MASTER_PASS, PASSES, runRequest } from './passes.js';
 import {
   inspectPassRecord, oldRecordMessage, passRecordStart, passRecordStarts, uncommittedRecordMessage, unknownRecordMessage,
@@ -392,6 +393,14 @@ function passRunScope(title, run, connected = []) {
 // host keeps no plan of its own, or a Master pass's ledger; the folder `<name>` holds a run's working files.
 async function passPath(root, name) {
   return path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', `genesis/passes/${name}`]));
+}
+
+const spoken = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : String(items[0]));
+
+// The shared screenshot rules, with the one width and theme set every screenshot pass shoots.
+async function sharedScreenshotRules() {
+  return (await readInstalledAsset('pass-screenshots'))
+    .replace('{widths}', spoken(SHOT_WIDTHS)).replace('{themes}', spoken(SHOT_THEMES));
 }
 
 // How a pass's run reads every file of its scope, for every pass alike: where its checklist and working files live,
@@ -919,7 +928,7 @@ export async function generateProjectPrompt({
     readEngineering(root),
     pass || master ? readInstalledAsset('pass-report') : '',
     run && run.id !== 'base' ? deepRunGuidance(root, task, run.request) : '',
-    pass?.screenshots ? readInstalledAsset('pass-screenshots') : '',
+    pass?.screenshots ? sharedScreenshotRules() : '',
   ]);
   const sessionPrompt = stableSessionPromptParts({
     collaboration,

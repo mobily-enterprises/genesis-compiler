@@ -64,18 +64,13 @@ function screenshotGroups(passes) {
 
 const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 
-// What a Master pass says of a group: back to back, one catch-up round after it, and who keeps its screenshots.
+// What a Master pass says of a group: back to back, with one catch-up round after it.
 function groupSentences(group) {
   const titles = group.map(({ title }) => `the ${title}`);
-  const last = titles.at(-1);
-  const keep = titles.slice(0, -1);
-  const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1);
   return [
     `The passes that take screenshots run as one group: ${listed(titles)} run back to back, with no catch-up round`,
-    `between them, and the catch-up after each pass waits until the last of them, ${last}, has settled; that round`,
+    `between them, and the catch-up after each pass waits until the last of them, ${titles.at(-1)}, has settled; that round`,
     'catches every pass up on the whole group\'s changes, by the same rules.',
-    `${upper(listed(keep))} ${keep.length === 1 ? 'keeps its' : 'keep their'} "after" screenshots for the next pass in the`,
-    `group; ${last} deletes its own at its end.`,
     '',
   ];
 }
@@ -113,6 +108,11 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger }
     'seen-through commit>` when it starts, so nothing moves under a catch-up while it reads.',
     '',
     ...screenshotGroups(passes).flatMap(groupSentences),
+    ...(passes.some(({ screenshots }) => screenshots) ? [
+      'No run of this Master pass, catch-up runs included, deletes screenshots of the current commit; the Master pass',
+      'deletes every screenshot at its end with `shots prune --all`.',
+      '',
+    ] : []),
     `Keep the Master ledger at \`${ledger}\`: it is the person's overview of the run. Tell them where it is before the`,
     'first pass starts, and keep it current at every step. Log every step with the Genesis',
     `\`passes log ${MASTER_PASS.task}\` operation, which keeps the run's status beside it, at \`${folder}.json\`.`,

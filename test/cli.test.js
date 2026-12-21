@@ -404,3 +404,18 @@ test('CLI failures show the bounded command output that explains them', async (t
     },
   );
 });
+
+// 21 Dec 2026: `genesis inspect run --project-root group` from the parent folder failed with ERR_INVALID_ARG_VALUE.
+test('CLI resolves a relative --project-root against the current directory', async (t) => {
+  // A folder Genesis has not initialized: an initialized test project never reaches the code that needs it absolute.
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await mkdir(path.join(parent, 'group'));
+  await initGitRepository(path.join(parent, 'group'));
+  for (const args of [['inspect', 'run'], ['inspect', 'project']]) {
+    const result = await exec(process.execPath, [cli, ...args, '--project-root', 'group'], { cwd: parent })
+      .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }), (error) => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }));
+    assert.doesNotMatch(result.stderr, /ERR_INVALID_ARG_VALUE/u, args.join(' '));
+    assert.equal(result.code, 0, `${args.join(' ')}\n${result.stdout}\n${result.stderr}`);
+  }
+});

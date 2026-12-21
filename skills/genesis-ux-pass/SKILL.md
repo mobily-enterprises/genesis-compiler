@@ -201,7 +201,7 @@ person has to do.
   that proves it, and watch the test fail once against the old path. Run the
   focused tests of the affected areas and the checks the Stack guidance names.
 - Take screenshots, terminal transcripts or recordings of each changed step,
-  at phone and desktop widths on the web, and look at every one. Keep them out
+  at the shared screenshot widths and themes the SCREENSHOTS section names on the web, and look at every one. Keep them out
   of the repository's tracked files, delete temporary test files, and close
   every browser and process you start.
 

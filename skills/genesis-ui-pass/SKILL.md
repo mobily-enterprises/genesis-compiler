@@ -94,8 +94,8 @@ do not invent a new one.
   the Stack's UI guidance says how its design system carries these (Material
   3, for example, with its container colour roles, icons and type roles).
 - **Prove it.** Run the conformance checks the Stack guidance names on the
-  scope until they pass. Take screenshots of every affected screen at 390, 768
-  and 1280 pixels wide, in light and dark, through the host's managed browser
+  scope until they pass. Take screenshots of every affected screen
+  at the shared screenshot widths and themes the SCREENSHOTS section names, through the host's managed browser
   or a temporary browser test: after the pass for the changes, and before and
   after for a section or the whole app. Look at every screenshot. Keep them out
   of the repository's tracked files and delete temporary test files. Close

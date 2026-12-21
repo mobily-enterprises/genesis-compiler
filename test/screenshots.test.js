@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { listScreenshots, pruneScreenshots, screenshotPath } from '../src/index.js';
+import {
+  addScreen, changedScreenshots, handoverScreenshots, listScreens, listScreenshots, markViewed, pruneScreenshots,
+  screenshotPath, takeScreenshots,
+} from '../src/index.js';
+import { SHOT_THEMES, SHOT_WIDTHS } from '../src/index/screenshots.js';
 import { runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
@@ -49,12 +54,12 @@ test('a kept screenshot names its commit, is refused for uncommitted work, and g
   const current = await screenshotPath({ ...shot, state: 'error', role: 'admin', width: '1280', theme: 'light' });
   assert.equal(current.name, `${second}__sign-in__error__1280__light__admin.png`);
   await writeFile(current.path, PNG);
-  assert.deepEqual(await pruneScreenshots({ projectRoot: root }), { removed: ['notes.png', taken.name].sort() });
+  assert.deepEqual(await pruneScreenshots({ projectRoot: root, stale: true }), { removed: ['notes.png', taken.name].sort() });
   assert.deepEqual((await listScreenshots({ projectRoot: root })).valid.map(({ name }) => name), [current.name]);
   // A pass that starts editing before it prunes keeps the pictures of HEAD a pass before it left: they are not valid
   // while the tree is dirty, but become valid again once the work is committed or put back.
   await writeFile(path.join(root, 'src/app.js'), 'export const app = 3;\n');
-  assert.deepEqual(await pruneScreenshots({ projectRoot: root }), { removed: [] });
+  assert.deepEqual(await pruneScreenshots({ projectRoot: root, stale: true }), { removed: [] });
   await writeFile(path.join(root, 'src/app.js'), 'export const app = 2;\n');
 
   // The command line: path prints the path, list --json gives the result, a wrong shape is refused.
@@ -66,4 +71,197 @@ test('a kept screenshot names its commit, is refused for uncommitted work, and g
 
   assert.deepEqual(await pruneScreenshots({ projectRoot: root, all: true }), { removed: [current.name] });
   assert.deepEqual(await listScreenshots({ projectRoot: root }), { commit: second, clean: true, valid: [], stale: [] });
+});
+
+// 22 Dec 2026: one width and theme set for every pass that takes screenshots, declared here once.
+test('every screenshot pass shoots one shared set of widths and themes', () => {
+  assert.deepEqual(SHOT_WIDTHS, [390, 768, 1280]);
+  assert.deepEqual(SHOT_THEMES, ['light', 'dark']);
+});
+
+// A camera as a project declares one: it writes, at {output}, bytes made of what it was asked for and the line of the
+// project's content.txt that names the screen's path, so changing that line changes only that screen's pictures.
+const camera = (root) => [process.execPath, '-e', `const fs = require('node:fs');
+const [url, width, theme, output] = process.argv.slice(1);
+const content = fs.readFileSync(${JSON.stringify(path.join(root, 'content.txt'))}, 'utf8');
+fs.writeFileSync(output, [url, width, theme, content.split('\\n').find((line) => line.startsWith(url + '='))].join(' '));`,
+'{url}', '{width}', '{theme}', '{output}'];
+const shotsFolder = (root) => path.join(root, '.git/genesis/passes/screens');
+const readIndex = async (root) => JSON.parse(await readFile(path.join(shotsFolder(root), 'index.json'), 'utf8')).shots;
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+// The pictures take shoots of one screen at a commit, in its order: every width, each in every theme.
+const shotsOf = (commit, screen, role = 'guest') => SHOT_WIDTHS.flatMap((width) => SHOT_THEMES.map((theme) => (
+  `${commit}__${screen}__default__${width}__${theme}__${role}.png`)));
+const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u;
+const CONTENT = '/home=1\n/settings=1\n';
+
+// 21 Dec 2026: every pass took its screenshots by hand, one at a time. The app's one screen list is shared by every
+// pass, and one command takes every screen at every width and theme with the project's own camera.
+test('shots take photographs every listed screen at every width and theme with the project\'s camera', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  const take = (options = {}) => takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root), ...options });
+  await assert.rejects(take(), { code: 'SHOTS_DIRTY' });
+  const head = await commitAll(root);
+  await assert.rejects(take(), { code: 'SHOTS_NO_SCREENS', message: /shots screens add/u });
+
+  // One list for the app: an entry with the same name, state and role is replaced in place.
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  await addScreen({ projectRoot: root, name: 'settings', path: '/old-settings', role: 'admin' });
+  await addScreen({ projectRoot: root, name: 'settings', path: '/settings', role: 'admin' });
+  await assert.rejects(addScreen({ projectRoot: root, name: 'about', path: 'about' }), { code: 'SHOTS_INVALID', message: /path/u });
+  await assert.rejects(addScreen({ projectRoot: root, name: 'About', path: '/about' }), { code: 'SHOTS_INVALID', message: /name/u });
+  assert.deepEqual(await listScreens({ projectRoot: root }), { screens: [
+    { name: 'home', path: '/home', state: 'default', role: 'guest' },
+    { name: 'settings', path: '/settings', state: 'default', role: 'admin' },
+  ] });
+  await assert.rejects(take({ pass: 'no-such-pass' }), { code: 'SHOTS_INVALID', message: /no-such-pass/u });
+
+  const expected = [...shotsOf(head, 'home'), ...shotsOf(head, 'settings', 'admin')];
+  assert.deepEqual(await take(), { commit: head, taken: expected });
+  const index = await readIndex(root);
+  assert.deepEqual(Object.keys(index).sort(), [...expected].sort());
+  for (const name of expected) {
+    const [, screen, state, width, theme, role] = name.slice(0, -4).split('__');
+    const bytes = await readFile(path.join(shotsFolder(root), name));
+    const url = `/${screen}`;
+    assert.equal(bytes.toString(), `${url} ${width} ${theme} ${url}=1`, name);
+    const { takenAt, ...entry } = index[name];
+    assert.match(takenAt, ISO);
+    assert.deepEqual(entry, { pass: 'ui-pass', commit: head, screen, state, width: Number(width), theme, role,
+      sha256: sha256(bytes), viewed: null, unchanged: null }, name);
+  }
+
+  // A camera that writes no picture stops the take, naming the shot and saying why.
+  const silent = [process.execPath, '-e', 'process.stderr.write("no browser here")', '{output}'];
+  await assert.rejects(take({ camera: silent }), { code: 'SHOTS_CAMERA_FAILED', message: new RegExp(`${expected[0]}.*no browser here`, 'su') });
+
+  // The command line: screens add and list, and take with the camera after --.
+  const added = await runCliInProcess(['shots', 'screens', 'add', 'about', '/about', '--state', 'empty', '--project-root', root]);
+  assert.equal(added.code, 0, added.stderr);
+  const listed = JSON.parse((await runCliInProcess(['shots', 'screens', 'list', '--json', '--project-root', root])).stdout);
+  assert.deepEqual(listed.screens.at(-1), { name: 'about', path: '/about', state: 'empty', role: 'guest' });
+  const cliTake = await runCliInProcess(['shots', 'take', '--pass', 'ux-pass', '--project-root', root, '--', ...camera(root)]);
+  assert.equal(cliTake.code, 0, cliTake.stderr);
+  assert.match(cliTake.stdout, new RegExp(`${head}__about__empty__1280__dark__guest\\.png\\n18 taken at ${head}`, 'u'));
+  assert.equal((await readIndex(root))[expected[0]].pass, 'ux-pass');
+  assert.match((await runCliInProcess(['shots', 'take', '--pass', 'ux-pass', '--project-root', root])).stderr, /CLI_SHOTS_ACTION_REQUIRED/u);
+  assert.match((await runCliInProcess(['shots', 'list', '--pass', 'ux-pass', '--project-root', root])).stderr, /CLI_OPTION_NOT_APPLICABLE/u);
+});
+
+// 21 Dec 2026: passes looked at every screenshot again although most showed exactly what the last commit's did. A
+// picture identical to the same picture at the previous commit is recorded as unchanged, with both fingerprints.
+test('shots changed lists only pictures that differ from the previous commit\'s, and viewed records each look', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  await addScreen({ projectRoot: root, name: 'settings', path: '/settings' });
+  const a = await commitAll(root);
+  // The first take ever has nothing to compare with: everything changed.
+  await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: camera(root) });
+  const first = await changedScreenshots({ projectRoot: root, pass: 'ux-pass' });
+  const atA = [...shotsOf(a, 'home'), ...shotsOf(a, 'settings')];
+  assert.deepEqual(first, { commit: a, unchanged: [],
+    changed: atA.map((name) => ({ name, path: path.join(shotsFolder(root), name) })) });
+
+  // Only settings shows content that changed; another pass's pictures of the earlier commit count as well.
+  await writeFile(path.join(root, 'content.txt'), '/home=1\n/settings=2\n');
+  const b = await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) });
+  const second = await changedScreenshots({ projectRoot: root, pass: 'ui-pass' });
+  assert.deepEqual(second, { commit: b, unchanged: shotsOf(b, 'home'),
+    changed: shotsOf(b, 'settings').map((name) => ({ name, path: path.join(shotsFolder(root), name) })) });
+  const index = await readIndex(root);
+  shotsOf(b, 'home').forEach((name, position) => {
+    const previous = shotsOf(a, 'home')[position];
+    assert.deepEqual(index[name].unchanged, { previous, sha256: index[previous].sha256 }, name);
+    assert.equal(index[name].sha256, index[previous].sha256);
+  });
+  for (const name of shotsOf(b, 'settings')) assert.equal(index[name].unchanged, null, name);
+
+  const seen = second.changed[0].name;
+  await markViewed({ projectRoot: root, names: [seen] });
+  assert.match((await readIndex(root))[seen].viewed, ISO);
+  await assert.rejects(markViewed({ projectRoot: root, names: [seen, 'nope.png'] }), { code: 'SHOTS_UNKNOWN', message: /nope\.png/u });
+
+  // The command line: changed prints each changed path and the counts; viewed records the names it is given.
+  const cliChanged = await runCliInProcess(['shots', 'changed', '--pass', 'ui-pass', '--project-root', root]);
+  assert.equal(cliChanged.stdout, `${second.changed.map(({ path: file }) => file).join('\n')}\n6 changed, 6 unchanged\n`, cliChanged.stderr);
+  const cliViewed = await runCliInProcess(['shots', 'viewed', second.changed[1].name, '--project-root', root]);
+  assert.equal(cliViewed.code, 0, cliViewed.stderr);
+  assert.match((await readIndex(root))[second.changed[1].name].viewed, ISO);
+
+  // 22 Dec 2026 (simulation): the next pass starts at the commit the last one handed over at and retakes every
+  // screen; an identical picture keeps what is already known of it (its view, its unchanged record), so a pass that
+  // commits nothing is not asked to open again what it opened at its start.
+  const before = await readIndex(root);
+  await takeScreenshots({ projectRoot: root, pass: 'quality-pass', camera: camera(root) });
+  const after = await readIndex(root);
+  assert.equal(after[seen].viewed, before[seen].viewed);
+  assert.deepEqual(after[shotsOf(b, 'home')[0]].unchanged, before[shotsOf(b, 'home')[0]].unchanged);
+  assert.equal(after[seen].pass, 'quality-pass');
+});
+
+// 21 Dec 2026: prune with no option deleted pictures a pass that followed still needed. Each prune names whose
+// pictures go: other commits', one pass's, or everyone's.
+test('shots prune removes stale pictures, one pass\'s, or all, with their index entries', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  const a = await commitAll(root);
+  const take = (pass) => takeScreenshots({ projectRoot: root, pass, camera: camera(root) });
+  await take('ux-pass');
+  await writeFile(path.join(root, 'content.txt'), '/home=2\n');
+  const b = await commitAll(root);
+  await take('ui-pass');
+
+  await assert.rejects(pruneScreenshots({ projectRoot: root }), { code: 'SHOTS_INVALID', message: /--stale, --pass <id> or --all/u });
+  // One pass's pictures go, even of HEAD; the other pass's stay, even of an earlier commit.
+  assert.deepEqual(await pruneScreenshots({ projectRoot: root, pass: 'ui-pass' }), { removed: [...shotsOf(b, 'home')].sort() });
+  assert.deepEqual(Object.keys(await readIndex(root)).sort(), [...shotsOf(a, 'home')].sort());
+  assert.deepEqual((await listScreenshots({ projectRoot: root })).stale, [...shotsOf(a, 'home')].sort());
+
+  await take('ui-pass');
+  assert.deepEqual(await pruneScreenshots({ projectRoot: root, stale: true }), { removed: [...shotsOf(a, 'home')].sort() });
+  assert.deepEqual(Object.keys(await readIndex(root)).sort(), [...shotsOf(b, 'home')].sort());
+
+  const cliPrune = await runCliInProcess(['shots', 'prune', '--project-root', root]);
+  assert.match(cliPrune.stderr, /--stale.*--pass <id>.*--all/u);
+  assert.notEqual(cliPrune.code, 0);
+  const cliAll = await runCliInProcess(['shots', 'prune', '--all', '--json', '--project-root', root]);
+  assert.deepEqual(JSON.parse(cliAll.stdout), { removed: [...shotsOf(b, 'home')].sort() });
+  assert.deepEqual(await readIndex(root), {});
+  assert.deepEqual(await listScreenshots({ projectRoot: root }), { commit: b, clean: true, valid: [], stale: [] });
+});
+
+// 21 Dec 2026: passes handed over with changed screenshots nobody had opened. Handover names every reason it refuses.
+test('shots handover refuses until the pass\'s pictures of HEAD are taken, the changed ones viewed and the ledger done', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  const handover = () => handoverScreenshots({ projectRoot: root, pass: 'ui-pass' });
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /not yet committed.*no screenshot/su });
+  const a = await commitAll(root);
+  await assert.rejects(handover(), (error) => error.code === 'SHOTS_HANDOVER_REFUSED'
+    && /no screenshot/u.test(error.message) && !/not yet committed/u.test(error.message));
+
+  await takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) });
+  // Never compared, or changed: each needs a recorded view.
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: new RegExp(`6 changed.*${shotsOf(a, 'home')[5]}`, 'su') });
+  const { changed } = await changedScreenshots({ projectRoot: root, pass: 'ui-pass' });
+  await markViewed({ projectRoot: root, names: changed.slice(1).map(({ name }) => name) });
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: new RegExp(`1 changed.*${changed[0].name}`, 'su') });
+  await markViewed({ projectRoot: root, names: [changed[0].name] });
+  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
+
+  // In a Master pass the ledger's Steps show this pass, with its reading and fixing done.
+  const ledger = path.join(root, '.git/genesis/passes/master-pass.md');
+  const steps = (pass, fixed) => `# Master pass\n\n## Steps\n\nPass: ${pass}\n- [x] Read every part: 4 of 4 parts\n`
+    + `- [~] Fix and prove: ${fixed} of 2 findings\n- [ ] Checkpoint: 0 of 1 run\n\n## Decisions\n\nPass: ui-pass\n`;
+  await writeFile(ledger, steps('ux-pass', 2));
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
+  await writeFile(ledger, steps('ui-pass', 1));
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /Fix and prove: 1 of 2/u });
+  const refused = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--project-root', root]);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.stderr, /SHOTS_HANDOVER_REFUSED.*Fix and prove/su);
+  await writeFile(ledger, steps('ui-pass', 2));
+  const handed = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--json', '--project-root', root]);
+  assert.deepEqual(JSON.parse(handed.stdout), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 }, handed.stderr);
 });

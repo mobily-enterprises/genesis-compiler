@@ -76,8 +76,11 @@ since-run's prompt points at it, and its parts name those ranges.
 `applyBreak`, `revertBreak`, `breakStatus` and `runWithBreak` (`genesis break apply|revert|status|run`)
 make a deliberate break by swapping one exact text, recorded in `.git/genesis/passes/breaks.json` with one pass
 holding breaks at a time, and revert it by that swap alone; `run` reverts whatever its command does.
-`screenshotPath`, `listScreenshots` and `pruneScreenshots` (`genesis shots path|list|prune`) name, list and prune the
-screenshots passes keep in Git's own directory, valid only for HEAD with nothing uncommitted. A pass marked
+`addScreen`, `listScreens`, `takeScreenshots`, `changedScreenshots`, `markViewed`, `handoverScreenshots`,
+`screenshotPath`, `listScreenshots` and `pruneScreenshots` (`genesis shots screens|take|changed|viewed|handover|path|list|prune`)
+keep the app's screen list, retake every screen with the project's camera command, list the screenshots whose sha256
+changed since the previous commit, record views, refuse a handover with an unviewed changed screenshot or a stale
+ledger, and prune by owner; a screenshot is valid only for HEAD with nothing uncommitted. A pass marked
 `screenshots` gets the shared `SCREENSHOTS` section (`prompts/pass-screenshots.txt`), and a Master pass runs
 neighbouring ones as one group with one catch-up round after it.
 `logPassRunEvent({ projectRoot, rootMode, run, event })` and `genesis passes log`

@@ -1,20 +1,30 @@
-import { mkdir, readdir, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
-import { runGitText } from './process.js';
+import { PASSES } from './passes.js';
+import { runGitText, runProcess } from './process.js';
+import { writeFileAtomic } from './utils.js';
 
 // A pass's screenshots of a committed state are kept in Git's own directory, never committed, and named after the
 // commit they show, so a later pass reuses a picture only while HEAD is that commit and the tree is clean. A picture of
 // uncommitted work describes nothing that can be found again: it stays in the pass's own folder instead.
+// Beside the pictures, the folder keeps the app's one screen list (screens.json), shared by every pass, and an index of
+// the pictures (index.json): which pass took each, its fingerprint, when it was viewed, and whether it is identical to
+// the same picture at the previous commit, so a pass opens only the pictures that changed.
 
 function fail(code, message) {
   throw new GenesisError(code, message);
 }
 
+/** The widths and themes every pass that takes screenshots shoots, declared once and named in its prompt. */
+export const SHOT_WIDTHS = Object.freeze([390, 768, 1280]);
+export const SHOT_THEMES = Object.freeze(['light', 'dark']);
+
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-const THEMES = ['light', 'dark'];
+const THEMES = SHOT_THEMES;
 const NAME = /^([0-9a-f]+)__([a-z0-9]+(?:-[a-z0-9]+)*)__([a-z0-9]+(?:-[a-z0-9]+)*)__([1-9][0-9]*)__(light|dark)__([a-z0-9]+(?:-[a-z0-9]+)*)\.png$/u;
 
 // The folder, the short HEAD and whether the tree is clean, read at once. A repository with no commit yet has no HEAD
@@ -26,7 +36,7 @@ async function screenshotState(projectRoot, rootMode) {
     runGitText(root, ['rev-parse', '--short', 'HEAD']).catch(() => null),
     runGitText(root, ['status', '--porcelain', '--untracked-files=normal']),
   ]);
-  return { folder: path.resolve(root, folder), commit, clean: commit !== null && status === '' };
+  return { root, folder: path.resolve(root, folder), commit, clean: commit !== null && status === '' };
 }
 
 function screenshotParts({ screen, state = 'default', width, theme, role = 'guest' }) {
@@ -38,6 +48,39 @@ function screenshotParts({ screen, state = 'default', width, theme, role = 'gues
   if (!THEMES.includes(theme)) fail('SHOTS_INVALID', `A screenshot's theme is light or dark: ${JSON.stringify(theme)}.`);
   return [screen, state, pixels, theme, role];
 }
+
+function refuseDirty(clean) {
+  if (!clean) {
+    fail('SHOTS_DIRTY', 'The tree has changes not yet committed: commit first, since a kept screenshot shows a commit. '
+      + 'Pictures of work not yet committed stay in the pass\'s own folder.');
+  }
+}
+
+function shotName(commit, parts) {
+  return `${[commit, ...parts].join('__')}.png`;
+}
+
+function passId(pass) {
+  if (!PASSES.some(({ task }) => task === pass)) fail('SHOTS_INVALID', `${JSON.stringify(pass)} is not a pass.`);
+  return pass;
+}
+
+// Seconds are enough for a record a person reads, and keep it the same width every time.
+const now = () => new Date().toISOString().replace(/\.\d{3}Z$/u, 'Z');
+
+async function readJson(file, empty) {
+  try {
+    return JSON.parse(await readFile(file, 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return empty;
+    throw error;
+  }
+}
+
+const writeJson = (file, value) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
+const readScreens = async (folder) => (await readJson(path.join(folder, 'screens.json'), { screens: [] })).screens;
+const readIndex = async (folder) => (await readJson(path.join(folder, 'index.json'), { shots: {} })).shots;
+const writeIndex = (folder, shots) => writeJson(path.join(folder, 'index.json'), { shots });
 
 async function pictures(folder) {
   try {
@@ -56,12 +99,9 @@ async function pictures(folder) {
 export async function screenshotPath({ projectRoot, rootMode = 'repository', ...shot } = {}) {
   const parts = screenshotParts(shot);
   const { folder, commit, clean } = await screenshotState(projectRoot, rootMode);
-  if (!clean) {
-    fail('SHOTS_DIRTY', 'The tree has changes not yet committed: commit first, since a kept screenshot shows a commit. '
-      + 'Pictures of work not yet committed stay in the pass\'s own folder.');
-  }
+  refuseDirty(clean);
   await mkdir(folder, { recursive: true });
-  const name = `${[commit, ...parts].join('__')}.png`;
+  const name = shotName(commit, parts);
   return { path: path.join(folder, name), name, commit };
 }
 
@@ -92,12 +132,234 @@ export async function listScreenshots({ projectRoot, rootMode = 'repository' } =
 }
 
 /**
- * Deletes every screenshot of another commit, or every screenshot with `all`. Pictures of HEAD stay while the tree is
- * dirty: they are not valid then, but are again once the work is committed or put back.
+ * Deletes the screenshots of one owner, with their index entries: `stale`, every picture of another commit and every
+ * file not named by the pattern; `pass`, every picture that pass took, of any commit; `all`, every picture. Exactly one
+ * is chosen. With `stale`, pictures of HEAD stay while the tree is dirty: they are not valid then, but are again once
+ * the work is committed or put back. The screen list stays.
+ * @returns {Promise<{ removed: string[] }>}
  */
-export async function pruneScreenshots({ projectRoot, rootMode = 'repository', all = false } = {}) {
-  const { folder, stale, ofHead } = await inventory(projectRoot, rootMode);
-  const removed = (all ? [...ofHead, ...stale] : stale).sort();
+export async function pruneScreenshots({ projectRoot, rootMode = 'repository', stale = false, pass, all = false } = {}) {
+  if ([stale, pass !== undefined, all].filter(Boolean).length !== 1) {
+    fail('SHOTS_INVALID', 'Say which screenshots prune removes: choose --stale, --pass <id> or --all.');
+  }
+  if (pass !== undefined) passId(pass);
+  const inventoried = await inventory(projectRoot, rootMode);
+  const { folder } = inventoried;
+  const shots = await readIndex(folder);
+  const removed = (all ? [...inventoried.ofHead, ...inventoried.stale]
+    : stale ? inventoried.stale
+      : (await pictures(folder)).filter((name) => shots[name]?.pass === pass)).sort();
   await Promise.all(removed.map((name) => rm(path.join(folder, name), { force: true })));
+  const kept = all ? {} : Object.fromEntries(Object.entries(shots).filter(([name, entry]) => (
+    !removed.includes(name) && !(stale && entry.commit !== inventoried.commit) && !(pass !== undefined && entry.pass === pass))));
+  if (Object.keys(kept).length !== Object.keys(shots).length) await writeIndex(folder, kept);
   return { removed };
+}
+
+/**
+ * Adds a screen to the app's one list, shared by every pass that takes screenshots, replacing the entry with the same
+ * name, state and role in place. `path` is what the camera opens, starting with `/`; a state is its own entry, with
+ * the path that shows it.
+ * @returns {Promise<{ screens: Array<{ name: string, path: string, state: string, role: string }> }>}
+ */
+export async function addScreen({ projectRoot, rootMode = 'repository', name, path: screenPath, state = 'default', role = 'guest' } = {}) {
+  for (const [part, value] of Object.entries({ name, state, role })) {
+    if (typeof value !== 'string' || !SLUG.test(value)) fail('SHOTS_INVALID', `A screen's ${part} is lowercase letters, digits and hyphens: ${JSON.stringify(value)}.`);
+  }
+  if (typeof screenPath !== 'string' || !/^\/\S*$/u.test(screenPath)) {
+    fail('SHOTS_INVALID', `A screen's path starts with / and has no spaces: ${JSON.stringify(screenPath)}.`);
+  }
+  const { folder } = await screenshotState(projectRoot, rootMode);
+  const screens = await readScreens(folder);
+  const entry = { name, path: screenPath, state, role };
+  const at = screens.findIndex((screen) => screen.name === name && screen.state === state && screen.role === role);
+  if (at < 0) screens.push(entry);
+  else screens[at] = entry;
+  await writeJson(path.join(folder, 'screens.json'), { screens });
+  return { screens };
+}
+
+/** The app's screen list, in the order take shoots it. */
+export async function listScreens({ projectRoot, rootMode = 'repository' } = {}) {
+  const { folder } = await screenshotState(projectRoot, rootMode);
+  return { screens: await readScreens(folder) };
+}
+
+/**
+ * Takes every screen of the list at every width and theme, in that order and one after another, at HEAD with nothing
+ * uncommitted, by running `camera` (an argv array) with `{url}`, `{width}`, `{theme}` and `{output}` replaced in each
+ * argument. Each picture is recorded in the index for `pass` with its fingerprint, not yet viewed or compared; a
+ * picture taken again replaces its entry. A camera that fails, or writes no picture, stops the take.
+ * @returns {Promise<{ commit: string, taken: string[] }>}
+ */
+export async function takeScreenshots({ projectRoot, rootMode = 'repository', pass, camera } = {}) {
+  passId(pass);
+  if (!Array.isArray(camera) || !camera.length || camera.some((arg) => typeof arg !== 'string') || !camera[0]) {
+    fail('SHOTS_INVALID', 'The camera is a command: a program and its arguments, with {url}, {width}, {theme} and {output}.');
+  }
+  const { root, folder, commit, clean } = await screenshotState(projectRoot, rootMode);
+  refuseDirty(clean);
+  const screens = await readScreens(folder);
+  if (!screens.length) fail('SHOTS_NO_SCREENS', 'The screen list is empty: add each screen with genesis shots screens add <name> <path>.');
+  await mkdir(folder, { recursive: true });
+  const shots = await readIndex(folder);
+  const taken = [];
+  try {
+    for (const screen of screens) {
+      for (const width of SHOT_WIDTHS) {
+        for (const theme of SHOT_THEMES) {
+          const name = shotName(commit, [screen.name, screen.state, width, theme, screen.role]);
+          const output = path.join(folder, name);
+          // An earlier picture at the same path must not pass for the camera's; what is known of it is kept only when
+          // the new picture is identical.
+          const earlier = shots[name];
+          delete shots[name];
+          await rm(output, { force: true });
+          const values = { url: screen.path, width: String(width), theme, output };
+          const [command, ...args] = camera.map((arg) => arg.replace(/\{(url|width|theme|output)\}/gu, (_, key) => values[key]));
+          let failure = null;
+          let stderr;
+          try {
+            stderr = (await runProcess(command, args, { cwd: root, timeoutMs: 60_000, code: 'SHOTS_CAMERA_FAILED' })).stderr.toString('utf8');
+          } catch (error) {
+            failure = error.message;
+            stderr = error.details?.stderr ?? '';
+          }
+          const bytes = failure ? null : await readFile(output).catch(() => null);
+          if (!bytes) {
+            await rm(output, { force: true });
+            const said = stderr.trim() ? `\n${stderr.trim().slice(-4_000)}` : '';
+            fail('SHOTS_CAMERA_FAILED', `The camera took no picture for ${name}: ${failure ?? 'it wrote nothing at {output}.'}${said}`);
+          }
+          const sha256 = createHash('sha256').update(bytes).digest('hex');
+          const same = earlier?.sha256 === sha256;
+          shots[name] = { pass, commit, screen: screen.name, state: screen.state, width, theme, role: screen.role,
+            sha256, takenAt: now(), viewed: same ? earlier.viewed : null, unchanged: same ? earlier.unchanged : null };
+          taken.push(name);
+        }
+      }
+    }
+  } finally {
+    await writeIndex(folder, shots);
+  }
+  return { commit, taken };
+}
+
+// The parts that make two pictures the same shot at different commits.
+const shotKey = ({ screen, state, width, theme, role }) => [screen, state, width, theme, role].join('__');
+
+/**
+ * Compares each picture `pass` took at HEAD with the same shot at the most recent earlier commit the index has, taken
+ * by any pass. One identical to it is recorded as unchanged, with the earlier picture's name and their shared
+ * fingerprint; one with no earlier picture, or a different one, changed and is for the pass to open.
+ * @returns {Promise<{ commit: string, changed: Array<{ name: string, path: string }>, unchanged: string[] }>}
+ */
+export async function changedScreenshots({ projectRoot, rootMode = 'repository', pass } = {}) {
+  passId(pass);
+  const { root, folder, commit } = await screenshotState(projectRoot, rootMode);
+  const shots = await readIndex(folder);
+  // In the order take shot them, which the index keeps.
+  const ofHead = Object.keys(shots).filter((name) => shots[name].pass === pass && shots[name].commit === commit);
+  const changed = [];
+  const unchanged = [];
+  if (!ofHead.length) return { commit, changed, unchanged };
+  // HEAD's ancestors, newest first: an index commit's place among them, or none for a commit HEAD does not descend from.
+  const history = (await runGitText(root, ['rev-list', '--topo-order', 'HEAD'])).split('\n');
+  const places = new Map();
+  const place = (short) => {
+    if (!places.has(short)) {
+      const at = history.findIndex((full) => full.startsWith(short));
+      places.set(short, at < 0 ? null : at);
+    }
+    return places.get(short);
+  };
+  const latest = new Map();
+  for (const [name, entry] of Object.entries(shots)) {
+    if (entry.commit === commit) continue;
+    const at = place(entry.commit);
+    const key = shotKey(entry);
+    if (at !== null && at > 0 && (!latest.has(key) || at < latest.get(key).at)) latest.set(key, { at, name });
+  }
+  for (const name of ofHead) {
+    const entry = shots[name];
+    const previous = latest.get(shotKey(entry))?.name;
+    if (previous && shots[previous].sha256 === entry.sha256) {
+      entry.unchanged = { previous, sha256: entry.sha256 };
+      unchanged.push(name);
+    } else {
+      entry.unchanged = null;
+      changed.push({ name, path: path.join(folder, name) });
+    }
+  }
+  await writeIndex(folder, shots);
+  return { commit, changed, unchanged };
+}
+
+/**
+ * Records that each named picture was opened and looked at, now. It refuses names the index does not have, recording
+ * none of them.
+ * @returns {Promise<{ viewed: string[], at: string }>}
+ */
+export async function markViewed({ projectRoot, rootMode = 'repository', names } = {}) {
+  if (!Array.isArray(names) || !names.length) fail('SHOTS_INVALID', 'Name the screenshots you viewed.');
+  const { folder } = await screenshotState(projectRoot, rootMode);
+  const shots = await readIndex(folder);
+  const unknown = names.filter((name) => !Object.hasOwn(shots, name));
+  if (unknown.length) fail('SHOTS_UNKNOWN', `No screenshot is recorded as ${unknown.join(', ')}: name one shots take recorded.`);
+  const at = now();
+  for (const name of names) shots[name].viewed = at;
+  await writeIndex(folder, shots);
+  return { viewed: names, at };
+}
+
+// Why a Master pass's ledger does not let `pass` hand over yet: its Steps section shows another pass, or this pass's
+// reading and fixing, its first two steps, not done.
+async function ledgerReasons(root, pass) {
+  const ledger = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/passes/master-pass.md']));
+  let text;
+  try {
+    text = await readFile(ledger, 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') return [];
+    throw error;
+  }
+  const section = /^## Steps[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/mu.exec(text)?.[1] ?? '';
+  const named = /^Pass:[ \t]*(\S+)/mu.exec(section)?.[1];
+  if (named !== pass) {
+    return [`The Master pass ledger's Steps section shows ${named ? `pass ${named}` : 'no pass'}, not ${pass}: update it (${ledger}).`];
+  }
+  const steps = [...section.matchAll(/^- \[[ x~]\] ([^:\n]+): (\d+) of (\d+)\b.*$/gmu)].slice(0, 2);
+  if (steps.length < 2) return [`The Master pass ledger's Steps section has no reading and fixing steps: update it (${ledger}).`];
+  return steps.filter(([, , done, total]) => Number(done) !== Number(total))
+    .map(([line]) => `The Master pass ledger's step is not done: ${line.replace(/^- \[.\] /u, '')}.`);
+}
+
+/**
+ * Whether `pass` may hand over: nothing uncommitted, pictures it took at HEAD, each changed one (or one never
+ * compared) viewed, and, when a Master pass ledger exists, its Steps section showing this pass with its first two steps
+ * done. It refuses with every reason at once.
+ * @returns {Promise<{ ok: true, commit: string, changed: number, unchanged: number, viewed: number }>}
+ */
+export async function handoverScreenshots({ projectRoot, rootMode = 'repository', pass } = {}) {
+  passId(pass);
+  const { root, folder, commit, clean } = await screenshotState(projectRoot, rootMode);
+  const reasons = [];
+  if (!clean) reasons.push('The tree has changes not yet committed: commit, then take the screenshots again.');
+  const entries = Object.entries(await readIndex(folder)).filter(([, entry]) => entry.pass === pass && entry.commit === commit);
+  if (!entries.length) reasons.push(`${pass} has no screenshot of HEAD ${commit ?? '(no commit yet)'}: run genesis shots take --pass ${pass}.`);
+  const unviewed = entries.filter(([, entry]) => entry.unchanged === null && entry.viewed === null).map(([name]) => name).sort();
+  if (unviewed.length) {
+    reasons.push(`${unviewed.length} changed screenshots have no recorded view (run shots changed, open each, then shots viewed): ${unviewed.join(', ')}.`);
+  }
+  reasons.push(...await ledgerReasons(root, pass));
+  if (reasons.length) {
+    throw new GenesisError('SHOTS_HANDOVER_REFUSED', `${pass} cannot hand over yet:\n${reasons.map((reason) => `- ${reason}`).join('\n')}`, { reasons });
+  }
+  return {
+    ok: true,
+    commit,
+    changed: entries.filter(([, entry]) => entry.unchanged === null).length,
+    unchanged: entries.filter(([, entry]) => entry.unchanged !== null).length,
+    viewed: entries.filter(([, entry]) => entry.viewed !== null).length,
+  };
 }

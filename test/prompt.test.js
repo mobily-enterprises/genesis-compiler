@@ -663,7 +663,7 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
   assert.match(result.prompt, /what lies outside this scope\./u);
   assert.doesNotMatch(result.prompt, /left for\s+follow-up/u);
   assert.match(skill, /must-fix \(such as navigation\s+rules\) are fixed at every scope/u);
-  assert.match(skill, /390, 768\s+and 1280 pixels wide, in light and dark/u);
+  assert.match(skill, /at the shared screenshot widths and themes the SCREENSHOTS section names/u);
   assert.match(skill, /\*\*Count what renders\.\*\* When you count or report what is left/u);
   assert.match(skill, /count what the screen draws, not the props or attributes/u);
   assert.match(skill, /\*\*Quote the rule\.\*\* Before saying a choice was kept or made because the\s+project's rules require it, quote the rule/u);
@@ -1980,14 +1980,32 @@ test('a Master pass runs neighbouring screenshot passes as one group, with one c
   const every = flatText(await masterPrompt(root, 'Master pass the whole app.'));
   for (const sentence of [
     'The passes that take screenshots run as one group: the Quality pass, the User experience pass and the UI pass run back to back, with no catch-up round between them, and the catch-up after each pass waits until the last of them, the UI pass, has settled; that round catches every pass up on the whole group\'s changes, by the same rules.',
-    'The Quality pass and the User experience pass keep their "after" screenshots for the next pass in the group; the UI pass deletes its own at its end.',
+    // 22 Dec 2026: who keeps which screenshots no longer depends on a pass's place in the group: no run of a Master
+    // pass deletes screenshots of the current commit, and the Master pass deletes them all at its end.
+    'No run of this Master pass, catch-up runs included, deletes screenshots of the current commit; the Master pass deletes every screenshot at its end with `shots prune --all`.',
   ]) assert.ok(every.includes(sentence), sentence);
+  assert.doesNotMatch(every, /keep their "after" screenshots|deletes its own at its end/u);
   // A named pass that takes screenshots joins the group in its place; a lone one makes no group.
   const named = flatText(await masterPrompt(root, 'Master pass (ui, ux, identity) the whole app.'));
   assert.ok(named.includes('the User experience pass, the Visual identity and the UI pass run back to back'), named);
   assert.doesNotMatch(await masterPrompt(root, 'Master pass (quality, data) the whole app.'), /run as one group/u);
   const skill = flatText(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
   assert.ok(skill.includes('Passes that take screenshots and sit next to each other in the order run as one group: back to back, with no catch-up round between them, and one catch-up round after the last of them, by the same rules.'), 'skill');
+  for (const sentence of [
+    'No run of the Master pass, catch-up runs included, deletes screenshots of the current commit, so the next run starts from them; each run hands over only once `shots handover` passes.',
+    'Before the report, delete every screenshot with the Genesis `shots prune --all` operation.',
+  ]) assert.ok(skill.includes(sentence), sentence);
+  assert.doesNotMatch(skill, /keeps its "after" screenshots/u);
+});
+
+// 22 Dec 2026: each screenshot skill named its own widths; they point at the one shared set instead.
+test('the screenshot skills name no widths of their own and point at the shared set', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  for (const name of ['quality-pass', 'ux-pass', 'ui-pass', 'identity-pass']) {
+    const skill = (await readFile(path.join(root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8')).replace(/\s+/gu, ' ');
+    assert.doesNotMatch(skill, /\b(390|768|1280)\b|phone and desktop widths/u, name);
+    assert.ok(skill.includes('at the shared screenshot widths and themes the SCREENSHOTS section names'), name);
+  }
 });
 
 // 21 Dec 2026: quality, user experience and UI passes each took the same screenshots again, and kept every one. The
@@ -1996,18 +2014,23 @@ test('every pass that takes screenshots carries the shared screenshot rules, and
   const flatText = (text) => text.replace(/\s+/gu, ' ');
   for (const { pass, prompt: text } of await deepRuns(t)) {
     const prompt = flatText(text);
+    // 22 Dec 2026: two simulated Master passes showed "retake only what a fix touched" cannot hand on valid
+    // screenshots, since any commit makes every one stale. Retaking is mechanical and every screen is retaken; only
+    // the screenshots that changed are opened, each opening recorded, and the handover is refused until it is.
     const sentences = [
-      'A kept screenshot shows a commit: take it only with nothing uncommitted, at the path the Genesis `shots path` operation gives for what it shows (screen, state, width, theme and signed-in role).',
-      'At the start, run the Genesis `shots prune` operation, then `shots list`: use every valid screenshot that shows what you need instead of taking it again, and never use one it does not list as valid.',
-      'After a fix, retake only the screens that fix touched. Keep only the latest "after" screenshot of each screen, and delete "before" screenshots once the report is written.',
-      'At the end, keep your "after" screenshots only when your run says another screenshot pass follows you in its group, as a Master pass does; otherwise run `shots prune --all`.',
-      // Review, 21 Dec 2026: the UI masterclass pass keeps every round's screenshots in its own folder for its experts,
-      // which the shared rules would otherwise have it prune.
+      'Every screenshot pass shoots the same set: 390, 768 and 1280 pixels wide, each in light and dark.',
+      'At the start, `shots prune --stale`, which deletes only screenshots of other commits, worthless to everyone.',
+      '`shots take --pass <id> -- <camera command>` takes every screen of the list at every width and theme at the current commit, with nothing uncommitted.',
+      'Then `shots changed --pass <id>`: open every screenshot it lists and record each with `shots viewed <name>`;',
+      'At handover, after your last commit, run step 3 again, then `shots handover --pass <id>`.',
+      'At the start, also open every other screenshot your lens needs, recording each the same way: an earlier pass looked at it with another lens.',
+      'Clean-up: in a Master pass no run deletes screenshots of the current commit, catch-up runs included, since the next run may reuse them; the Master pass deletes every screenshot at its end with `shots prune --all`. A pass run on its own ends with `shots prune --pass <id>`.',
       'Screenshots your skill keeps in your own folder for its own method, such as expert review rounds, stay there as it says; these rules cover the ones another pass could reuse.',
     ];
     if (pass.screenshots) {
       assert.match(text, /\nSCREENSHOTS\n\nThis pass proves its work with screenshots/u, pass.id);
       for (const sentence of sentences) assert.ok(prompt.includes(sentence), `${pass.id} lacks: ${sentence}`);
+      assert.doesNotMatch(prompt, /retake only the screens that fix touched|keep your "after" screenshots only when/u, pass.id);
     } else assert.doesNotMatch(text, /\nSCREENSHOTS\n|shots prune/u, pass.id);
   }
 });

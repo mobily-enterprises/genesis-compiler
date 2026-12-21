@@ -642,7 +642,7 @@ and the Master pass stops and asks the person, naming both passes, the files
 and the lines. Passes that take screenshots and sit next to each other in the
 order (quality, user experience and UI, with visual identity or UI masterclass
 when named) run as one group: back to back, with no catch-up round between
-them, and one catch-up round after the last of them. So each pass's "after"
+them, and one catch-up round after the last of them. So each pass's handover
 screenshots show the very commit the next one starts from. Once every pass and its catch-ups settle, every pass has seen
 the final code; the whole suite still runs once, at the end, with the
 person's OK.
@@ -753,28 +753,47 @@ While the review's catch-up runs, `inspect run` reads, in part:
 
 ## Screenshots
 
-A pass that proves its work with screenshots keeps them in one shared folder,
-`.git/genesis/passes/screens/`, named after what they show:
-`<commit>__<screen>__<state>__<width>__<theme>__<role>.png`, for example
+A pass that proves its work with screenshots (quality, user experience, visual
+identity, UI masterclass and UI) keeps them in one shared folder,
+`.git/genesis/passes/screens/`, and every such pass shoots the same set: 390,
+768 and 1280 pixels wide, each in light and dark. A screenshot is valid only
+for the commit it shows, with nothing uncommitted, and is named after what it
+shows: `<commit>__<screen>__<state>__<width>__<theme>__<role>.png`, for example
 `a1b2c3d__orders-list__empty__390__dark__admin.png`.
 
-- `genesis shots path --screen <s> [--state <s>] --width <n> --theme <light|dark> [--role <r>]`
-  gives the path for a screenshot of HEAD (state `default` and role `guest`
-  when left out). It refuses while anything is uncommitted: a kept screenshot
-  shows a commit, and pictures of work in progress stay in the pass's own
-  folder.
-- `genesis shots list [--json]` gives the valid screenshots, those taken at
-  HEAD with nothing uncommitted, and the stale ones, of any other commit.
-- `genesis shots prune [--all]` deletes the stale ones (every one with
-  `--all`); screenshots of HEAD stay while the tree has uncommitted changes.
+Taking a screenshot is cheap and done by a command; looking at one is what
+costs. So a pass retakes every screen mechanically and opens only those that
+changed:
 
-A screenshot is reused only when it is valid: there is no guess about what a
-change could not have touched. Each pass retakes only the screens a fix
-touched, keeps the latest "after" screenshot of each screen, and deletes its
-"before" ones once its report is written. At its end it keeps its "after"
-screenshots only when another pass of its Master pass group follows; otherwise
-it prunes them all. Library: `screenshotPath`, `listScreenshots`,
-`pruneScreenshots`.
+- `genesis shots screens add <name> <path> [--state <s>] [--role <r>]` and
+  `shots screens list` keep the app's one screen list, shared by every pass.
+- `genesis shots take --pass <id> -- <camera command>` takes every screen of
+  the list at every width and theme at HEAD, refusing uncommitted work. The
+  camera is the project's or host's own command, given `{url}`, `{width}`,
+  `{theme}` and `{output}`; Genesis runs it and records each screenshot's pass
+  and sha256 fingerprint. Repeated screenshots of an unchanged page through
+  Vibe64's managed browser were measured byte-identical, so the fingerprint is
+  an exact hash.
+- `genesis shots changed --pass <id>` lists the screenshots whose fingerprint
+  differs from the same screenshot (screen, state, width, theme, role) at the
+  previous commit; the others are recorded as checked unchanged, with both
+  fingerprints. `genesis shots viewed <name...>` records that a changed one was
+  opened.
+- `genesis shots handover --pass <id>` refuses while the tree is dirty, the
+  pass has no screenshots of HEAD, a changed screenshot has no recorded view,
+  or, in a Master pass, the ledger's `## Steps` section does not name the pass
+  with its reading and fixing done. A pass hands over only once it passes.
+- `genesis shots prune --stale` deletes screenshots of other commits,
+  `--pass <id>` only that pass's own, and `--all` every one; one of them is
+  required. `genesis shots path` and `shots list` name one screenshot and list
+  the valid and stale ones.
+
+In a Master pass no run, catch-up runs included, deletes screenshots of the
+current commit, so the next run starts from them, and the Master pass deletes
+them all at its end; a pass run on its own deletes its own at its end. Each
+run starts with `shots prune --stale`. Library: `addScreen`, `listScreens`,
+`takeScreenshots`, `changedScreenshots`, `markViewed`, `handoverScreenshots`,
+`screenshotPath`, `listScreenshots`, `pruneScreenshots`.
 
 ## Deliberate breaks
 

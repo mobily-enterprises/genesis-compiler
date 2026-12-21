@@ -228,8 +228,8 @@ data.
 ## Prove it
 
 - Take screenshots of the main list, a detail page, an empty state, sign-in
-  (wide and phone) and the profile, at phone and desktop widths (390 and 1280
-  pixels on the web), in light and dark, through the host's managed browser or
+  (wide and phone) and the profile, at the shared screenshot widths and themes the SCREENSHOTS section names
+  on the web, through the host's managed browser or
   a temporary browser test. Look at every one. Keep them out of the
   repository's tracked files, delete temporary test files, and close every
   browser you start.

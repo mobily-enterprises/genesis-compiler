@@ -287,7 +287,10 @@ export { inspectSubsystems } from './index/subsystems.js';
 export { inspectProjectTests as inspectTests } from './index/test-locations.js';
 export { inspectProjectChanges as inspectChanges } from './index/changes.js';
 export { applyBreak, breakStatus, revertBreak, runWithBreak } from './index/breaks.js';
-export { listScreenshots, pruneScreenshots, screenshotPath } from './index/screenshots.js';
+export {
+  addScreen, changedScreenshots, handoverScreenshots, listScreens, listScreenshots, markViewed, pruneScreenshots,
+  screenshotPath, takeScreenshots,
+} from './index/screenshots.js';
 export { inspectProjectPassRun as inspectPassRun, logPassRunEvent, PASS_RUN_SCHEMA } from './index/pass-run-log.js';
 export { inspectOpenCodePlugin, installOpenCodePlugin as syncOpenCodePlugin } from './index/opencode-plugin.js';
 

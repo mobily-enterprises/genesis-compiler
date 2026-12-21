@@ -123,8 +123,8 @@ interface (a browser, a terminal, a device), not reading its code:
   or the server, go offline, make the server fail, empty the list, enter wrong
   input, act without permission;
 - go through each flow once with the keyboard only;
-- take screenshots of each state you changed at phone and desktop widths (390
-  and 1280 pixels on the web), in light and dark, and look at every one. Keep
+- take screenshots of each state you changed at 
+  the shared screenshot widths and themes the SCREENSHOTS section names, and look at every one. Keep
   them out of the repository's tracked files, delete temporary test files, and
   close every browser and process you start;
 - lock in each fix with a test at the cheapest level that proves it, as the

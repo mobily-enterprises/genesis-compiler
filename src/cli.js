@@ -36,7 +36,14 @@ const USAGE = `Usage:
   genesis break apply <pass> '<JSON>' | revert <id> | status
   genesis shots path --screen <s> [--state <s>] --width <n> --theme <light|dark> [--role <r>]
                              Where a screenshot of the committed state goes
-  genesis shots list [--json] | prune [--all]
+  genesis shots list [--json] | prune --stale | --pass <id> | --all
+  genesis shots screens add <name> <path> [--state <s>] [--role <r>] | screens list
+                             The app's one screen list, shared by every pass
+  genesis shots take --pass <id> -- <camera command...>
+                             Take every screen at every width and theme; the
+                             camera gets {url} {width} {theme} {output}
+  genesis shots changed --pass <id> | viewed <name...> | handover --pass <id>
+                             The pictures to open, each one opened, the check
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
@@ -71,8 +78,12 @@ Options:
   --directory <path>     Parser cache directory (parsers commands only)
   --all                  Select every parser (parsers install/verify only), or
                          remove every screenshot (shots prune only)
+  --stale                Remove screenshots of other commits (shots prune only)
+  --pass <id>            The pass (inspect changes; shots take, changed,
+                         handover and prune)
   --screen, --state, --width, --theme, --role <value>
-                         A screenshot's parts (shots path only; state default, role guest)
+                         A screenshot's parts (shots path; --state and --role
+                         also shots screens add; state default, role guest)
   --at <commit>          The commit a pass counts from (passes done only; default: the commit carrying its record)
   --commit               Commit the record files alone (passes done only)
   --request <text>       Record the passes a run request ran (passes done only; exit 3 when it is not a pass run)
@@ -150,6 +161,7 @@ function parseCommand(argv) {
         json: { type: 'boolean', default: false },
         'claude-part': { type: 'string' },
         all: { type: 'boolean', default: false },
+        stale: { type: 'boolean', default: false },
         at: { type: 'string' },
         commit: { type: 'boolean', default: false },
         'call-web': { type: 'boolean', default: false },
@@ -178,6 +190,7 @@ function parseCommand(argv) {
     json: parsed.values.json,
     claudePart: parsed.values['claude-part'],
     all: parsed.values.all,
+    stale: parsed.values.stale,
     at: parsed.values.at,
     commit: parsed.values.commit,
     callWeb: parsed.values['call-web'],
@@ -209,9 +222,14 @@ function parseCommand(argv) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --claude-part requires hook session, a part from 1 to 4, and no --json.');
   }
   const changesInspection = command === 'inspect' && operands[0] === 'changes';
-  if ((options.since !== undefined || options.pass !== undefined) && !changesInspection) {
-    fail('CLI_OPTION_NOT_APPLICABLE', 'Options --since and --pass apply only to inspect changes.');
+  const shotsAction = command === 'shots' ? operands[0] : undefined;
+  if (options.since !== undefined && !changesInspection) {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --since applies only to inspect changes.');
   }
+  if (options.pass !== undefined && !changesInspection && !['take', 'changed', 'handover', 'prune'].includes(shotsAction)) {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --pass applies only to inspect changes and shots take, changed, handover and prune.');
+  }
+  if (options.stale && shotsAction !== 'prune') fail('CLI_OPTION_NOT_APPLICABLE', 'Option --stale applies only to shots prune.');
   if (options.seen.length && !(command === 'passes' && operands[0] === 'done')) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --seen applies only to passes done.');
   }
@@ -222,6 +240,8 @@ function parseCommand(argv) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --run applies only to inspect run.');
   }
   if (changesInspection && !options.since) fail('CLI_ARGUMENT_INVALID', 'Command inspect changes requires --since <commit>.');
+  // A given project root is relative to the current directory; the code it reaches needs it absolute.
+  if (options.projectRoot !== undefined) options.projectRoot = path.resolve(options.projectRoot);
   if (options.rootMode !== undefined) {
     if (!['repository', 'directory'].includes(options.rootMode)) {
       fail('CLI_ARGUMENT_INVALID', 'Use --root-mode repository or --root-mode directory.');
@@ -230,13 +250,15 @@ function parseCommand(argv) {
     // A directory project root is taken as given, so it is made absolute from the current directory.
     options.projectRoot = path.resolve(options.projectRoot || process.cwd());
   }
-  const shotsPrune = command === 'shots' && operands[0] === 'prune';
-  if (command !== 'parsers' && ((options.all && !shotsPrune) || options.directory !== undefined)) {
+  if (command !== 'parsers' && ((options.all && shotsAction !== 'prune') || options.directory !== undefined)) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Options --all and --directory apply only to parsers commands; --all also to shots prune.');
   }
-  const shotParts = ['screen', 'state', 'width', 'theme', 'role'].filter((part) => options[part] !== undefined);
-  if (shotParts.length && !(command === 'shots' && operands[0] === 'path')) {
-    fail('CLI_OPTION_NOT_APPLICABLE', `Options ${shotParts.map((part) => `--${part}`).join(', ')} apply only to shots path.`);
+  // A screen list entry has a state and a role too; only a single screenshot's path has a screen, width and theme.
+  const screenEntry = shotsAction === 'screens' && operands[1] === 'add';
+  const shotParts = ['screen', 'state', 'width', 'theme', 'role']
+    .filter((part) => options[part] !== undefined && !(screenEntry && ['state', 'role'].includes(part)));
+  if (shotParts.length && shotsAction !== 'path') {
+    fail('CLI_OPTION_NOT_APPLICABLE', `Options ${shotParts.map((part) => `--${part}`).join(', ')} apply only to shots path; --state and --role also to shots screens add.`);
   }
   if (options.templateSources.length && command !== 'templates') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --template-source is not applicable to ${command}.`);
@@ -309,8 +331,24 @@ function parseCommand(argv) {
       fail('CLI_BREAK_ACTION_REQUIRED', 'Command break requires: apply <pass> <JSON {id,file,find,replace}>, revert <id>, status, or run <pass> <JSON> -- <command...>.');
     }
   } else if (command === 'shots') {
-    if (operands.length !== 1 || !['path', 'list', 'prune'].includes(operands[0])) {
-      fail('CLI_SHOTS_ACTION_REQUIRED', 'Command shots requires exactly: path --screen <s> --width <n> --theme <light|dark>, list, or prune [--all].');
+    const passed = options.pass !== undefined;
+    const shapes = {
+      path: () => operands.length === 1,
+      list: () => operands.length === 1,
+      prune: () => operands.length === 1,
+      screens: () => (operands[1] === 'add' && operands.length === 4) || (operands[1] === 'list' && operands.length === 2),
+      take: () => passed && operands.length >= 2,
+      changed: () => passed && operands.length === 1,
+      viewed: () => operands.length >= 2,
+      handover: () => passed && operands.length === 1,
+    };
+    if (!shapes[operands[0]]?.()) {
+      fail('CLI_SHOTS_ACTION_REQUIRED', 'Command shots requires exactly: path --screen <s> --width <n> --theme <light|dark>, list, '
+        + 'prune --stale | --pass <id> | --all, screens add <name> <path>, screens list, take --pass <id> -- <camera command...>, '
+        + 'changed --pass <id>, viewed <name...>, or handover --pass <id>.');
+    }
+    if (operands[0] === 'prune' && [options.stale, passed, options.all].filter(Boolean).length !== 1) {
+      fail('CLI_SHOTS_PRUNE_OWNER_REQUIRED', 'Command shots prune requires one of --stale, --pass <id> or --all.');
     }
   } else if (command === 'passes') {
     // The passes to record are named, or recognised from the request of the run that ran them, never both.
@@ -472,13 +510,26 @@ function writeResult(command, result) {
   }
   if (command === 'shots') {
     if (result.path) line(process.stdout, result.path);
-    else if (result.removed) {
+    else if (result.screens) {
+      if (!result.screens.length) line(process.stdout, 'No screen listed.');
+      for (const screen of result.screens) line(process.stdout, `${screen.name} ${screen.path} (state ${screen.state}, role ${screen.role})`);
+    } else if (result.taken) {
+      for (const name of result.taken) line(process.stdout, name);
+      line(process.stdout, `${result.taken.length} taken at ${result.commit}`);
+    } else if (result.ok) {
+      line(process.stdout, `Ready to hand over at ${result.commit}: ${result.changed} changed, ${result.unchanged} unchanged, ${result.viewed} viewed`);
+    } else if (Array.isArray(result.changed)) {
+      for (const { path: file } of result.changed) line(process.stdout, file);
+      line(process.stdout, `${result.changed.length} changed, ${result.unchanged.length} unchanged`);
+    } else if (result.viewed) {
+      line(process.stdout, `${result.viewed.length} viewed at ${result.at}`);
+    } else if (result.removed) {
       if (!result.removed.length) line(process.stdout, 'Nothing removed.');
       for (const name of result.removed) line(process.stdout, name);
     } else {
       if (!result.valid.length) line(process.stdout, 'No valid screenshot.');
       for (const { name } of result.valid) line(process.stdout, name);
-      line(process.stdout, `${result.stale.length} stale (genesis shots prune removes them)`);
+      line(process.stdout, `${result.stale.length} stale (genesis shots prune --stale removes them)`);
     }
     return;
   }

@@ -3,17 +3,18 @@
 ## Unreleased
 
 - The speed pass runs before the quality pass in a Master pass, so the passes
-  that take screenshots sit together.
+  that take screenshots sit together and run back to back as one group, with
+  one catch-up round after it.
 - Passes that take screenshots (quality, user experience, visual identity, UI
-  masterclass, UI) say so in `inspect passes` (`screenshots`), and their
-  prompts carry one shared `SCREENSHOTS` section: retake only what a fix
-  touched, keep the latest "after" screenshot, delete "before" ones after the
-  report, and reuse only screenshots that are still valid.
-- `genesis shots path|list|prune` names, lists and prunes kept screenshots; a
-  screenshot is valid only for HEAD with nothing uncommitted.
-- A Master pass runs neighbouring screenshot passes back to back as one group,
-  with one catch-up round after it, so each pass's "after" screenshots are
-  valid for the next.
+  masterclass, UI) say so in `inspect passes` (`screenshots`), shoot one
+  shared set (390, 768 and 1280 pixels, light and dark) and carry one shared
+  `SCREENSHOTS` section.
+- `genesis shots`: `screens` keeps the app's screen list, `take` retakes every
+  screen with the project's camera, `changed` lists only screenshots whose
+  image changed since the previous commit, `viewed` records each one opened,
+  `handover` refuses until every changed one was opened and the Master ledger
+  is current, and `prune` deletes by owner (`--stale`, `--pass`, `--all`).
+- `--project-root` with a relative path is resolved from the current folder.
 
 ## 1.10.64
 

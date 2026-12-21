@@ -195,10 +195,10 @@ For each listed pass, in order:
 
 Passes that take screenshots and sit next to each other in the order run as
 one group: back to back, with no catch-up round between them, and one catch-up
-round after the last of them, by the same rules. Each pass of the group but
-the last keeps its "after" screenshots, so the next one starts from pictures of
-the very commit it starts on; the last deletes its own. The `MASTER PASS`
-section names each group.
+round after the last of them, by the same rules. The `MASTER PASS` section
+names each group. No run of the Master pass, catch-up runs included, deletes
+screenshots of the current commit, so the next run starts from them; each run
+hands over only once `shots handover` passes.
 
 Each pass ends as its `PASS REPORT` says: finished, or with questions for the
 person. A pass with questions, including a blocker such as failing checks it
@@ -215,7 +215,8 @@ slow: a slow check is a defect to fix first, as the engineering approach says.
 
 ## Report
 
-Once every listed pass is done or skipped, ask the person about one whole-suite
+Before the report, delete every screenshot with the Genesis `shots prune --all`
+operation. Once every listed pass is done or skipped, ask the person about one whole-suite
 run on the committed tree, as `PASS REPORT` says, and note the question and the
 answer in the ledger. Neither the Master pass nor its passes record themselves:
 it ends with its report, and it is finished only when the person, or the host on
