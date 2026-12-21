@@ -366,7 +366,8 @@ changes touched, and covers the whole app instead once those changes reach half
 the project's source. After each pass, the Master pass catches the passes
 already finished up on what changed since they last saw the code, one
 catch-up after another so none reads code that moves under it, and a run
-lists its changed ranges again after its own commits move them, at most 3
+works its changed ranges out again right before reading each part, never
+trusting the line numbers its checklist was written with, at most 3
 rounds, and stops to ask the person when two passes keep undoing each other,
 so every pass ends having seen the final code. Each pass is recorded at the
 commit it saw through, a pass that never settled keeps its old record, and

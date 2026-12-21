@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A run since a commit works its changed ranges out again right before reading
+  each part, instead of rewriting its checklist after its own commits, so a
+  running pass keeps the checklist it has and never reads a range that moved.
+
 ## 1.10.60
 
 - A run since a commit lists its changed ranges again after its own commits

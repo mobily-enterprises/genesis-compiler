@@ -1874,7 +1874,7 @@ test('a deep run since the last Master pass checks every change, its neighbours 
     for (const sentence of [
       'When PASS RUN starts the run from the changes since a commit, the inventory is instead the changed ranges the Genesis `inspect changes --since <commit>` operation lists (with `--pass review` for the review): each changed file\'s changed lines with their context, named `path:start-end`. Each range is read in full, with the function, component or block around it.',
       'When `inspect changes` reports `fallback` (the changes reach half the project\'s source lines or more), the run covers the whole app instead, and the report says so with the share.',
-      'In a run since a commit, a part names ranges instead, each `` `path:start-end` `` as `inspect changes` lists it, and a range is read in full when reads covering every line of it are seen.',
+      'In a run since a commit, a part names ranges instead, each `` `path:start-end` `` as `inspect changes` listed it when the checklist was written.',
       'The report says plainly which ranges were read in full, for example "41 of 41 changed ranges read with their context", and which were only searched against the whole app.',
     ]) assert.ok(flatPrompt.includes(sentence), `${task} lacks: ${sentence}`);
     assert.ok(prompt.includes(`\n  Deep run: ${request}\n`), `${task}: the checklist starts with its request word for word`);
@@ -1950,8 +1950,9 @@ test('every pass\'s run names the checklist file a rerun keeps without a host pl
       'A run since a commit for which the host keeps no plan, or one the host refuses, keeps its checklist in that file too, with the same `Deep run:` first line and `Files:` ranges; its ticks need the same evidence as a plan\'s.',
       'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, and the coordinator reads those files, never waiting for a message a tool may not deliver.',
       // 21 Dec 2026: a run since a commit committed fixes in a file, so the line ranges it had not yet read pointed a
-      // few lines off. It lists them again, mapped to the code as it is now, and rewrites the unread parts' lines.
-      'A commit of the run\'s own moves the lines below it. Before reading a part with a range in a file the run has committed to since it last listed the ranges, list them again with the same `inspect changes --since <commit>`, which maps them to the code as it is now, and rewrite the `Files:` line of every part not yet read to the new listing; ranges the listing gains from the run\'s own commits join the part that names their file. A part already read keeps its line.',
+      // few lines off. Ranges are now worked out again right before each part is read, never trusted from the
+      // checklist, which stays as written, so a running pass goes on with the checklist it has.
+      'In a run since a commit, a part names ranges instead, each `` `path:start-end` `` as `inspect changes` listed it when the checklist was written. Those numbers only name the range, and the run never trusts them later: right before reading a part, it lists the ranges again with the same `inspect changes --since <commit>`, which works them out in the code as it is now, and reads that part\'s files at the ranges that listing gives, with any its own commits added. The checklist stays as written, and a range is read in full when reads covering every line of it, as listed at that moment, are seen.',
     ]) assert.ok(prompt.includes(sentence), `${pass.id} lacks: ${sentence}`);
   }
 });
