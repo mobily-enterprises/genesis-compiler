@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.65
 
 - The speed pass runs before the quality pass in a Master pass, so the passes
   that take screenshots sit together and run back to back as one group, with
