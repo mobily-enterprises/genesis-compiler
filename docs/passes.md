@@ -336,7 +336,11 @@ end, only with the person's OK. It is explicit, like every pass.
 - **A checkpoint after each pass:** every change committed, in small commits,
   and lint and the tests covering the pass's changes passing on the committed
   tree, in one run (after a Data pass, the database tests too), before the next
-  pass starts. No pass runs the whole suite or asks about it. A pass that ends
+  pass starts. No pass starts a whole run of the suite, or of one of its parts,
+  or asks about one, the Test pass's measurement before and after its work
+  included: the person decides when a whole run happens, asked once at the end
+  or run by the host itself, such as after a plan, and a Test pass item resting
+  on such a run is marked `[~]`, naming it. A pass that ends
   with questions for the person, a blocker such as failing checks it cannot fix
   among them, stops the Master pass there until they are answered, unless the
   person said to pick the recommendation.
@@ -1088,7 +1092,9 @@ files in parallel at the machine's real test budget, on the host's test
 machine (browser tests on its managed browser runner, on a test target with its
 own database) when the host offers one, each run bounded by a time limit with
 its output kept in a file. That measurement, before and after, is part
-of the pass; a final whole-suite run still needs the person's OK. It then makes
+of the pass; a final whole-suite run still needs the person's OK. Inside a
+Master pass it makes no whole run of its own: it works from the suite's last
+whole run where one is kept, and the person decides when one happens. It then makes
 each behavior's test fail without it (breaking behaviors to see), restores
 every weakened, skipped, retried or loosened test, rewrites assertions that
 prove nothing and tests of mocks, moves each check to the cheapest level that

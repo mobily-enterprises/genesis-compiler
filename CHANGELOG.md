@@ -20,6 +20,14 @@
   copy whatever happens: it applied the break in the shared working tree, where
   other helpers read and tested broken code. It takes several breaks at once as
   one JSON array; `PASS REPORT` tells passes never to break the working tree.
+- Inside a Master pass no pass starts a whole run of the suite, or of one of
+  its parts, of its own accord, the Test pass's measurement before and after
+  its work and its run with outbound network refused included: the person
+  decides when a whole run happens (when they ask, or when the host runs one,
+  such as after a plan). Each pass's checkpoint still runs lint and the tests
+  covering its changes; a Test pass item whose evidence is a whole run is
+  marked `[~]`, naming that run, and never stops the Master pass. A Test or
+  Speed pass run on its own keeps its measurement rules.
 - A pass no longer reads again the files its own commits change: one review
   of every change since the commit it started from, diff by diff, checks them
   (the host's, such as a plan's Review and Deslop, or else the run's own before

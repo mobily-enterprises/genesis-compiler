@@ -1774,7 +1774,7 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
     assert.match(prompt, /Each pass\s+ends as its own PASS REPORT says: a pass with\s+questions for the person stops the Master pass there, unless the person said\s+to pick the recommendation\./u);
     // Its passes end with lint and their tests in one run; the one whole-suite question waits for its end, and none of
     // them, nor the Master pass, records itself.
-    assert.match(prompt, /Its passes end with lint and the tests\s+covering their changes in one run, and never ask about the whole suite: the\s+Master pass asks once, at its end, as PASS REPORT says\. Neither the Master pass\s+nor its passes record themselves: the person, or the host on their behalf,\s+records them all when they declare the Master pass finished\./u);
+    assert.match(prompt, /Its passes end with lint and the tests\s+covering their changes in one run, and never start or ask about a whole run of\s+the suite, the Test pass's measurement before and after its work included: the\s+person decides when a whole run happens, and the Master pass asks once, at its\s+end, as PASS REPORT says\. Neither the Master pass nor its passes record\s+themselves: the person, or the host on their behalf, records them all when they\s+declare the Master pass finished\./u);
     assert.match(prompt, /Open the report with the ending reached\./u);
     assert.match(prompt, /its commits and the choices made for the person; then the passes\s+skipped and why, how the work was split across agents, the whole-suite run\s+at the end \(or the person's choice to finish without it\), the questions, and\s+one "Outside this scope" list for every pass\./u);
     assert.doesNotMatch(prompt, /findings left\s+unchanged/u);
@@ -1934,6 +1934,27 @@ test('the Master pass catches finished passes up after each pass, stops a tug-of
   for (const kind of ['start', 'pass-start', 'pass-end', 'item-done', 'finding', 'fix', 'settled', 'catch-up-start', 'catch-up-end', 'bounce', 'question', 'answer', 'skipped', 'whole-suite', 'end']) {
     assert.ok(skill.includes(`\`${kind}\``), kind);
   }
+});
+
+// 23 Dec 2026: a Master pass over the changes moves quickly, and whole runs of the suite inside it, the Test pass's
+// measurement before and after among them, took longer than the passes and told nothing new. The owner: leave it to
+// the person. No pass inside a Master pass starts a whole run of its own; the person decides when one happens.
+test('inside a Master pass no pass starts a whole run of the suite; the person decides when one happens', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const flatText = (text) => text.replace(/\s+/gu, ' ');
+  const read = async (name) => flatText(await readFile(path.join(root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8'));
+  const master = await read('master-pass');
+  for (const sentence of [
+    'follow that prompt in full as this pass\'s instructions, except where it would run the whole suite: inside a Master pass no pass starts a whole run of the suite, or of one of its parts, of its own accord, not even the Test pass\'s measurement before and after its work or its run with outbound network refused.',
+    'It runs focused checks and leaves its whole-suite question to the end of the Master pass.',
+    'The person decides when a whole run happens: when they ask for one, or when the host runs one itself, such as a setting that runs the full suite after a plan.',
+    'A Test pass item whose evidence is such a run is marked `[~]`, naming the run it waits for, and listed in the combined report beside the whole-suite question; it never stops the Master pass.',
+  ]) assert.ok(master.includes(sentence), sentence);
+  assert.ok((await read('test-pass')).includes('Inside a Master pass the pass makes none of these runs of its own accord: no measurement before or after, no whole run of a part. It works from the suite\'s last whole run where one is kept (its per-file times), runs focused checks, and marks an item whose evidence is a whole run `[~]`, naming that run: the person decides when a whole run happens, as the Master pass\'s skill says.'), 'test pass');
+  const prompt = flatText(await masterPrompt(root, (await masterOf(root)).runs[0].request));
+  assert.ok(prompt.includes('never start or ask about a whole run of the suite, the Test pass\'s measurement before and after its work included: the person decides when a whole run happens'), 'MASTER PASS');
+  const testPass = flatText((await generatePrompt({ projectRoot: root, task: 'test-pass', request: 'Test pass the whole app.' })).prompt);
+  assert.ok(testPass.includes('Inside a Master pass no pass starts a whole run of its own, the Test pass\'s measurement included: the person decides when one happens, and the Master pass asks once, at its end.'), 'PASS REPORT');
 });
 
 // 21 Dec 2026: BeePollen's Master pass kept its own steps.json so its page could say "Step 2 of 6 · 64% of this pass";

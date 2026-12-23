@@ -152,6 +152,12 @@ checks. A final whole-suite run needs the person's OK, asked once at the end as
 `PASS REPORT` says; when the person allows it, its per-part times are the times
 after, and the parts do not run again.
 
+Inside a Master pass the pass makes none of these runs of its own accord: no
+measurement before or after, no whole run of a part. It works from the suite's
+last whole run where one is kept (its per-file times), runs focused checks, and
+marks an item whose evidence is a whole run `[~]`, naming that run: the person
+decides when a whole run happens, as the Master pass's skill says.
+
 ## Each test proves a behavior
 
 - **A test fails without its behavior.** For each behavior in the scope, name
@@ -440,7 +446,8 @@ what is wrong: the slowest files and parametrized tests and where their time
 goes, tests repeated per variant, each test's time before its first check,
 files or packages run one after another, failures, skips with no covering run,
 and guard or warning lines. Fix from that run's evidence, never from guesses or
-partial runs, and prove each fix against its numbers.
+partial runs, and prove each fix against its numbers. Inside a Master pass it
+starts from the suite's last whole run instead, as "Measure the run" says.
 
 This pass adds to the checklist, as items without a `Files:` line, which are not
 parts:

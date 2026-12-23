@@ -356,7 +356,8 @@ the ones a person names, one after another in a fixed order
 (the review first, then the tests, then security, Deslop last), each committed with lint and the tests covering
 its changes passing in one run before the next starts and a pass's questions stopping it until they are
 answered; the whole test suite runs once, at its end, only with the person's
-OK; it keeps a ledger so an interrupted Master pass
+OK, and no pass inside it, the Test pass's measurement included, starts a whole
+run of its own, since the person decides when one happens; it keeps a ledger so an interrupted Master pass
 continues, gives one combined report, is recorded with every pass it ran once
 it is declared finished,
 and, once one has completed, also runs over the changes since it, each pass

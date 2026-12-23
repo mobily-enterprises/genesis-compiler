@@ -162,8 +162,16 @@ For each listed pass, in order:
 2. Generate its prompt with the Genesis `prompt` operation and the exact
    request listed for it, for example `prompt --task security-pass "Security
    pass the whole app."`, and follow that prompt in full as this pass's
-   instructions, except its end: it runs focused checks, never the whole suite,
-   and leaves its whole-suite question to the end of the Master pass.
+   instructions, except where it would run the whole suite: inside a Master
+   pass no pass starts a whole run of the suite, or of one of its parts, of its
+   own accord, not even the Test pass's measurement before and after its work
+   or its run with outbound network refused. It runs focused checks and leaves
+   its whole-suite question to the end of the Master pass. The person decides
+   when a whole run happens: when they ask for one, or when the host runs one
+   itself, such as a setting that runs the full suite after a plan. A Test
+   pass item whose evidence is such a run is marked `[~]`, naming the run it
+   waits for, and listed in the combined report beside the whole-suite
+   question; it never stops the Master pass.
    It works as the engineering approach's "Your own test
    loop" says: it fixes in groups, runs the narrow files that cover each group
    once, and leaves the full run to the Master pass's end.

@@ -274,7 +274,8 @@ over those changes. `genesis passes done master-pass <pass...>` records it as
 `{ "lastRun": <time>, "passes": [<ids in the Master order>] }`, and each of
 those passes, once it is declared finished; neither it nor its passes record
 themselves. Its passes end with lint and the tests covering their changes in
-one run, and it asks once, at its end, about the whole-suite run. A pass that ends with questions for the person
+one run, none starts a whole run of the suite of its own, the Test pass's
+measurement included, and it asks once, at its end, about the whole-suite run. A pass that ends with questions for the person
 stops the Master pass there, unless the person said to pick the
 recommendation.
 The listing sizes each pass's whole run and each Master run with `files` and `lines`,
