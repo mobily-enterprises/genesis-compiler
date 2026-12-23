@@ -117,6 +117,7 @@ async function storedEvent(root, event, seq, at) {
 }
 
 const runOf = (status, pass) => status.passes.find(({ id }) => id === pass)?.runs.at(-1) ?? null;
+const openRunOf = (pass, kind) => pass.runs.findLast((run) => run.kind === kind && run.endedAt === null) ?? null;
 
 /**
  * The status a run's events fold to, in order: the same events always give the same status, so the two never
@@ -161,7 +162,8 @@ export function foldPassRunEvents(run, events) {
     // The open catch-up round's entry for this pass, while its catch-up runs in that round.
     const openRound = status.catchUps.findLast(({ endedAt }) => endedAt === null);
     const entry = openRound?.entries.find((candidate) => candidate.pass === event.pass) ?? null;
-    const inRound = entry && (event.kind === 'pass-start' ? event.runKind === 'catch-up' : current?.kind === 'catch-up');
+    const namesKind = event.kind === 'pass-start' || event.kind === 'pass-end';
+    const inRound = entry && (namesKind ? event.runKind === 'catch-up' : current?.kind === 'catch-up');
     switch (event.kind) {
       case 'pass-start':
         pass.state = event.runKind === 'catch-up' ? 'catching-up' : 'running';
@@ -196,17 +198,20 @@ export function foldPassRunEvents(run, events) {
         status.changes.push({ commit: event.commit, subject: event.subject, pass: event.pass,
           run: pass.runs.length - 1, files: event.files.map((file) => ({ ...file })) });
         break;
-      case 'pass-end':
-        if (current) Object.assign(current, { to: event.to, endedAt: event.at, itemsTotal: event.itemsTotal,
+      case 'pass-end': {
+        // The open run of the kind it names, never simply the latest: a full run may end while a catch-up is open.
+        const ended = openRunOf(pass, event.runKind);
+        if (ended) Object.assign(ended, { to: event.to, endedAt: event.at, itemsTotal: event.itemsTotal,
           itemsDone: event.itemsDone, tests: event.tests ?? null });
         if (event.runKind !== 'catch-up') pass.fullRunDone = true;
         if (inRound) Object.assign(entry, { state: 'done', itemsTotal: event.itemsTotal, itemsDone: event.itemsDone });
         break;
+      }
       case 'settled':
         pass.state = 'settled';
         pass.seenThrough = event.seenThrough;
-        // Settling ends the pass's run, logged or not.
-        if (current && current.endedAt === null) current.endedAt = event.at;
+        // Settling ends the pass's runs, logged or not.
+        for (const run of pass.runs) if (run.endedAt === null) run.endedAt = event.at;
         if (inRound) entry.state = 'done';
         break;
       case 'catch-up-start':
@@ -303,6 +308,15 @@ async function withHead(root, status) {
   return status;
 }
 
+// A pass-end ends a run of the kind it names that is open, or is refused, naming the runs that are.
+function checkedEnd(status, event) {
+  const pass = status.passes.find(({ id }) => id === event.pass);
+  if (openRunOf(pass, event.runKind)) return;
+  const open = pass.runs.filter(({ endedAt }) => endedAt === null).map(({ kind }) => `its ${kind} run`);
+  invalid(`${event.pass} has no ${event.runKind} run open to end; ${open.length ? `its open run is ${open.join(' and ')}` : 'it has no open run'}. `
+    + 'A pass-end names the kind of the run it ends: full, since or catch-up.');
+}
+
 function checkedRun(run) {
   if (!RUNS.includes(run)) invalid(`${JSON.stringify(run)} is not a run; use ${MASTER_PASS.task} or a pass id.`);
   return run;
@@ -329,6 +343,7 @@ export async function logPassRunEvent({ projectRoot, rootMode = 'repository', ru
     for (const name of [event.pass, ...(event.passes ?? []), event.after].filter(Boolean)) {
       if (!ran.includes(name)) invalid(`${name} is not a pass of this run; its passes are ${ran.join(', ')}.`);
     }
+    if (event.kind === 'pass-end') checkedEnd(before, event);
   }
   const at = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const stored = await storedEvent(root, event, previous.length + 1, at);

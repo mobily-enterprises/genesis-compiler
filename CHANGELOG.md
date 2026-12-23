@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `pass-end` ends the pass's open run of the kind it names (full, since or
+  catch-up) and is refused, naming the open runs, when there is none: it ended
+  the latest run whatever its kind, so a full run's end landed on the catch-up
+  run open beside it. `settled` ends every run of the pass still open.
 - A pass no longer reads again the files its own commits change: one review
   of every change since the commit it started from, diff by diff, checks them
   (the host's, such as a plan's Review and Deslop, or else the run's own before

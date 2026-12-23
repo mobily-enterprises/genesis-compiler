@@ -122,7 +122,8 @@ Log a pass's item total (`itemsTotal` on `pass-start`, or `items-total`) as
 soon as its checklist exists. Beside the ledger, log every step with the Genesis `passes log master-pass
 '<event JSON>'` operation: `start` (the request, the commit the run starts
 from, the passes in order and each one's recorded commit), `pass-start` and
-`pass-end` for each run (full, since or catch-up), `item-done`, `finding`,
+`pass-end` for each run (full, since or catch-up), naming the kind of the run
+it ends, `item-done`, `finding`,
 each `fix` commit with its files, `settled` with the commit the pass has seen
 through, `catch-up-start` and `catch-up-end`, `bounce`, `question` and
 `answer`, `skipped`, `whole-suite` and `end`. Genesis keeps the run's status

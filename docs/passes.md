@@ -698,8 +698,10 @@ Events, each `{ kind, ...fields, message? }`, commits by any id Git resolves
 - `items-total` { pass, itemsTotal }, once the pass has started
 - `item-done` { pass, item }, `finding` { pass, item, summary }
 - `fix` { pass, commit, subject, files: [{ path, added, removed }] }
-- `pass-end` { pass, runKind, to, itemsTotal, itemsDone, tests?: { ran, passed, failed } }
-- `settled` { pass, seenThrough }
+- `pass-end` { pass, runKind, to, itemsTotal, itemsDone, tests?: { ran, passed, failed } }, which ends the
+  pass's open run of the kind it names, and is refused when the pass has none open (a full run's end
+  never lands on a catch-up run open beside it)
+- `settled` { pass, seenThrough }, which ends any run of the pass still open
 - `catch-up-start` { after, round, passes }, `catch-up-end` { after, round, changed }
 - `bounce` { passes: [a, b], files: [{ path, lines: [n] }], question }
 - `question` { pass, text }, `answer` { pass, text }, `skipped` { pass, reason }

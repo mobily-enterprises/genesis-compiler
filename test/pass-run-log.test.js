@@ -215,3 +215,42 @@ test('a catch-up round shows each pass\'s state, several runs at once, a plain c
   status = await log({ kind: 'pass-start', pass: 'data-pass', runKind: 'since', from: later, itemsTotal: 5 });
   assert.equal(status.current, 'pass 3 of 3: Data pass, 0 of 5 items');
 });
+
+// 23 Dec 2026: a pass's full run ended while its catch-up run was open, and `pass-end` closed the pass's latest run
+// whatever its kind, so the catch-up took the full run's end, the full run stayed open, and the page data was patched
+// by hand. A pass-end ends the open run of the kind it names, and is refused when the pass has no such run open.
+test('pass-end ends the open run of the kind it names, and is refused when none is open', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+  await git(root, ['add', '-A']);
+  await git(root, ['commit', '-q', '-m', 'Start']);
+  const start = await git(root, ['rev-parse', 'HEAD']);
+  const log = async (event) => (await logPassRunEvent({ projectRoot: root, run: 'master-pass', event })).status;
+  const end = (runKind, itemsTotal) => ({ kind: 'pass-end', pass: 'review', runKind, to: start, itemsTotal, itemsDone: itemsTotal });
+  await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'deslop'] });
+  await log({ kind: 'pass-start', pass: 'review', runKind: 'full', from: start, itemsTotal: 4 });
+  await log({ kind: 'pass-start', pass: 'review', runKind: 'catch-up', from: start, round: 1, itemsTotal: 2 });
+
+  let status = await log(end('full', 4));
+  const [full, catchUp] = status.passes[0].runs;
+  assert.deepEqual([full.kind, full.endedAt !== null, full.itemsDone], ['full', true, 4]);
+  assert.deepEqual([catchUp.kind, catchUp.endedAt, catchUp.itemsTotal], ['catch-up', null, 2]);
+  assert.deepEqual(status.running, [{ pass: 'review', kind: 'catch-up', round: 1 }]);
+
+  // No full run is open any more, no since run ever was, and Deslop has not started: each end is refused, plainly.
+  const events = path.join(root, '.git/genesis/passes/master-pass.events.jsonl');
+  const before = await readFile(events, 'utf8');
+  for (const [event, message] of [
+    [end('full', 4), /^review has no full run open to end; its open run is its catch-up run\./u],
+    [end('since', 4), /^review has no since run open to end; its open run is its catch-up run\./u],
+    [{ ...end('full', 1), pass: 'deslop' }, /^deslop has no full run open to end; it has no open run\./u],
+  ]) {
+    await assert.rejects(logPassRunEvent({ projectRoot: root, run: 'master-pass', event }),
+      (error) => error.code === 'PASS_RUN_EVENT_INVALID' && message.test(error.message), JSON.stringify(event));
+  }
+  assert.equal(await readFile(events, 'utf8'), before);
+
+  status = await log(end('catch-up', 2));
+  assert.deepEqual(status.passes[0].runs.map(({ kind, endedAt, itemsDone }) => [kind, endedAt !== null, itemsDone]),
+    [['full', true, 4], ['catch-up', true, 2]]);
+  assert.deepEqual(status.running, []);
+});
