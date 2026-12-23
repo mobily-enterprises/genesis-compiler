@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.66
 
 - `pass-end` ends the pass's open run of the kind it names (full, since or
   catch-up) and is refused, naming the open runs, when there is none: it ended
