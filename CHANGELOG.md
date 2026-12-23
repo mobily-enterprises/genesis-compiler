@@ -6,6 +6,13 @@
   catch-up) and is refused, naming the open runs, when there is none: it ended
   the latest run whatever its kind, so a full run's end landed on the catch-up
   run open beside it. `settled` ends every run of the pass still open.
+- A Master pass's catch-up runs the earlier passes again over other passes'
+  changes, never a pass over its own: the skill and the `MASTER PASS` section
+  said "the one just finished included", which sent a pass back over its own
+  fixes. A pass settles at the commit its run ended on, its own fixes included,
+  which its run's one review of its diffs checks; `catch-up-start` is refused
+  for a pass that has not settled or has only its own fixes since its
+  seen-through commit.
 - A pass no longer reads again the files its own commits change: one review
   of every change since the commit it started from, diff by diff, checks them
   (the host's, such as a plan's Review and Deslop, or else the run's own before

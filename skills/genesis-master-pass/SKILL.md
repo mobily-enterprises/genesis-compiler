@@ -178,11 +178,16 @@ For each listed pass, in order:
    in one run, as the engineering approach's "Your own test loop" says after
    each pass (after a Data pass, the database tests too). Record its commits
    and checklist count in the ledger and mark it done.
-5. Catch up. Every pass already finished in this Master pass, this one
-   included, whose seen-through commit is behind HEAD runs again over the
-   changes since that commit: its prompt with the request of its own run
-   since a commit, naming that commit, and its checklist of the changed ranges
-   `inspect changes` lists. The catch-ups of a round run one after another,
+5. Catch up. Every earlier pass of this Master pass whose seen-through
+   commit is behind HEAD runs again over the changes since that commit: its
+   prompt with the request of its own run since a commit, naming that commit,
+   and its checklist of the changed ranges `inspect changes` lists. A
+   catch-up never runs a pass over its own changes: each pass settles at the
+   commit its run ended on, its own fixes included, and its run's one review
+   of its diffs checks them, as its `DEEP RUN` says. So the pass just finished
+   runs again only in a later round, over what the earlier passes' catch-ups
+   committed, and Genesis refuses a `catch-up-start` naming a pass that has
+   only its own fixes to catch up on. The catch-ups of a round run one after another,
    never at the same time: each starts only once the one before it has
    committed, and computes its ranges when it starts, from HEAD at that moment
    (`inspect changes --since <its seen-through commit>`), so commits made by

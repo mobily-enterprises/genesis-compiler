@@ -317,6 +317,23 @@ function checkedEnd(status, event) {
     + 'A pass-end names the kind of the run it ends: full, since or catch-up.');
 }
 
+// A catch-up runs a finished pass again over other passes' changes since its seen-through commit, never over its own
+// fixes, which its run's one review of its diffs checks: a pass that has not settled, or has nothing else to see, is
+// refused.
+async function checkedCatchUps(root, status, passes) {
+  const head = await runGitText(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).catch(() => '');
+  for (const id of passes) {
+    const { seenThrough } = status.passes.find((pass) => pass.id === id);
+    if (!seenThrough) invalid(`${id} has not settled yet: a catch-up runs again only a pass that has, from its seen-through commit.`);
+    const nothing = (why) => invalid(`${id} has nothing to catch up on: ${why}. A catch-up runs a pass again only over other `
+      + 'passes\' changes, never its own, which its run\'s review of its diffs checks.');
+    if (seenThrough.id === head) nothing(`its seen-through commit ${seenThrough.short} is HEAD`);
+    const own = new Set(status.changes.filter((change) => change.pass === id).map(({ commit }) => commit.id));
+    const since = (await runGitText(root, ['rev-list', `${seenThrough.id}..HEAD`])).split('\n').filter(Boolean);
+    if (since.every((commit) => own.has(commit))) nothing(`every commit since its seen-through commit ${seenThrough.short} is its own fix`);
+  }
+}
+
 function checkedRun(run) {
   if (!RUNS.includes(run)) invalid(`${JSON.stringify(run)} is not a run; use ${MASTER_PASS.task} or a pass id.`);
   return run;
@@ -344,6 +361,7 @@ export async function logPassRunEvent({ projectRoot, rootMode = 'repository', ru
       if (!ran.includes(name)) invalid(`${name} is not a pass of this run; its passes are ${ran.join(', ')}.`);
     }
     if (event.kind === 'pass-end') checkedEnd(before, event);
+    if (event.kind === 'catch-up-start') await checkedCatchUps(root, before, event.passes);
   }
   const at = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const stored = await storedEvent(root, event, previous.length + 1, at);

@@ -633,9 +633,15 @@ host checking a run's coverage takes its inventory from the same listing.
 
 ## Catching up, and the run log
 
-A Master pass catches up after each pass: every pass already finished in it,
-the one just finished included, whose seen-through commit is behind HEAD runs
-again over the changes since that commit, at most 3 rounds after each pass.
+A Master pass catches up after each pass: every earlier pass whose
+seen-through commit is behind HEAD runs again over the changes since that
+commit, at most 3 rounds after each pass. A catch-up never runs a pass over its
+own changes: a pass settles at the commit its run ended on, its own fixes
+included, and one review of its run's diffs checks them (see [How a pass reads
+every file](#how-a-pass-reads-every-file)). So the pass just finished runs
+again only in a later round, over what the earlier passes' catch-ups
+committed, and Genesis refuses a `catch-up-start` naming a pass that has not
+settled or has only its own logged fixes since its seen-through commit.
 The catch-ups of a round run one after another, each starting once the one
 before it has committed and listing its ranges then, so nothing moves under a
 catch-up while it reads. A run's own commits still move the lines below them,
@@ -702,7 +708,8 @@ Events, each `{ kind, ...fields, message? }`, commits by any id Git resolves
   pass's open run of the kind it names, and is refused when the pass has none open (a full run's end
   never lands on a catch-up run open beside it)
 - `settled` { pass, seenThrough }, which ends any run of the pass still open
-- `catch-up-start` { after, round, passes }, `catch-up-end` { after, round, changed }
+- `catch-up-start` { after, round, passes }, refused for a pass that has not settled or has nothing
+  but its own `fix` commits since its seen-through commit; `catch-up-end` { after, round, changed }
 - `bounce` { passes: [a, b], files: [{ path, lines: [n] }], question }
 - `question` { pass, text }, `answer` { pass, text }, `skipped` { pass, reason }
 - `whole-suite` { asked, answer?, result? }, `end` { state: finished | stopped }

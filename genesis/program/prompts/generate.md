@@ -87,7 +87,9 @@ neighbouring ones as one group with one catch-up round after it.
 append one checked event to a run's events file in Git's own directory and
 write the status folded from every event (`genesis.pass-run.v1`), which
 `inspectPassRun()` and `genesis inspect run` read; a `pass-end` ends the pass's open run of the kind it names or
-is refused. The Master pass catches finished passes up after each pass, at most 3 rounds, and stops on a bounce;
+is refused, and a `catch-up-start` is refused for a pass that has not settled or has only its own fixes to see. The
+Master pass catches finished passes up after each pass, over other passes' changes only, at most 3 rounds, and stops
+on a bounce;
 recording it takes each settled pass's seen-through commit from that status.
 
 `generatePrompt()` returns a directly usable prompt for `start`, `work`,

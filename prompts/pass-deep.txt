@@ -156,7 +156,9 @@ Changes and commits
 - The run's own changes are checked by one review: every change since the
   commit the run started from, diff by diff. Where the host reviews the run's
   changes after it, such as a plan's Review and Deslop, that is this review;
-  otherwise the run makes it before its final lint and tests.
+  otherwise the run makes it before its final lint and tests. No later run
+  reads them again: a Master pass's catch-up runs a pass again only over other
+  passes' changes since its seen-through commit, never over its own.
 - End with lint and the tests covering the pass's changes passing, in one run,
   on the final committed tree, then ask the person about one whole-suite run,
   as PASS REPORT says.

@@ -1132,6 +1132,8 @@ test('a deep run\'s checklist names its request, its parts\' files and its inven
       // own fixes for 4 more rounds. One review of the run's own diffs checks them instead (the owner's decision).
       'A file the run\'s own commits change after it was read stays read: the review of the run\'s changes, below, checks them, and reading the file again only starts more reading. Only a change from outside the run (another session\'s or a person\'s edit, commits an update brings in), one after that review, or one not committed means the file is read again.',
       'The run\'s own changes are checked by one review: every change since the commit the run started from, diff by diff. Where the host reviews the run\'s changes after it, such as a plan\'s Review and Deslop, that is this review; otherwise the run makes it before its final lint and tests.',
+      // 23 Dec 2026: a Master pass's catch-up went over its own pass's fixes again; it covers only other passes' changes.
+      'No later run reads them again: a Master pass\'s catch-up runs a pass again only over other passes\' changes since its seen-through commit, never over its own.',
       'A part too big to read in full is split into smaller parts, never searched instead.',
       'Every helper agent\'s brief carries the checklist\'s `Deep run:` line word for word: a host may count a helper\'s reads only when its brief does.',
       'A part whose report shows any file not read in full goes back to its agent, or to a new one, until every file is read in full.',
@@ -1911,7 +1913,10 @@ test('the Master pass catches finished passes up after each pass, stops a tug-of
   const flatText = (text) => text.replace(/\s+/gu, ' ');
   const prompt = flatText(await masterPrompt(root, (await masterOf(root)).runs[0].request));
   for (const sentence of [
-    'After each pass settles, catch up: each pass already finished in this Master pass, the one just finished included, whose seen-through commit is behind HEAD runs again over the changes since that commit, with the same request form and that commit.',
+    // 23 Dec 2026: "the one just finished included" sent a pass back over its own fixes, a 1,192-file diff review. A
+    // catch-up runs the earlier passes again over other passes' changes; the run's own diffs have their one review.
+    'After each pass settles, catch up: each earlier pass of this Master pass whose seen-through commit is behind HEAD runs again over the changes since that commit, with the same request form and that commit.',
+    'A pass settles at the commit its run ended on, its own fixes included, so a catch-up never runs a pass over its own changes, which its run\'s one review of its diffs checks; the pass just finished runs again only in a later round, over what the earlier passes\' catch-ups committed.',
     'Repeat while a round changes code, at most 3 rounds after each pass; when the third round still changes code, two passes are undoing each other: stop and ask the person, naming both passes, the files and the lines.',
     'Log every step with the Genesis `passes log master-pass` operation',
     // 21 Dec 2026: BeePollen ran a round's catch-ups at once, so one committed while another read and its line ranges
@@ -1921,7 +1926,9 @@ test('the Master pass catches finished passes up after each pass, stops a tug-of
   assert.match(prompt, /keeps the run's status beside it, at `[^`]+\/genesis\/passes\/master-pass\.json`\./u);
   assert.match(prompt, /The Master pass adds only the order, the catch-up rounds, the\scheckpoint between/u);
   const skill = flatText(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
-  assert.ok(skill.includes('5. Catch up. Every pass already finished in this Master pass, this one included, whose seen-through commit is behind HEAD runs again over the changes since that commit'));
+  assert.ok(skill.includes('5. Catch up. Every earlier pass of this Master pass whose seen-through commit is behind HEAD runs again over the changes since that commit'));
+  assert.ok(skill.includes('A catch-up never runs a pass over its own changes: each pass settles at the commit its run ended on, its own fixes included, and its run\'s one review of its diffs checks them, as its `DEEP RUN` says. So the pass just finished runs again only in a later round, over what the earlier passes\' catch-ups committed, and Genesis refuses a `catch-up-start` naming a pass that has only its own fixes to catch up on.'));
+  for (const text of [prompt, skill]) assert.doesNotMatch(text, /one (just finished )?included/u);
   assert.ok(skill.includes('Repeat while a round changes code, at most 3 rounds after each pass. When the third round still changes code, two passes are undoing each other: log `bounce`, stop and ask the person, naming both passes, the files and the lines'));
   assert.ok(skill.includes('When the Master pass is recorded, each pass counts from its own seen-through commit, and a pass that never settled keeps its old entry.'));
   for (const kind of ['start', 'pass-start', 'pass-end', 'item-done', 'finding', 'fix', 'settled', 'catch-up-start', 'catch-up-end', 'bounce', 'question', 'answer', 'skipped', 'whole-suite', 'end']) {

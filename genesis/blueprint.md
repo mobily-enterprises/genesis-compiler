@@ -365,7 +365,8 @@ those changes duplicate or leave dead. A run since a commit reads the changed
 ranges Genesis lists, each with its context, rather than every file the
 changes touched, and covers the whole app instead once those changes reach half
 the project's source. After each pass, the Master pass catches the passes
-already finished up on what changed since they last saw the code, one
+already finished up on what other passes changed since they last saw the code,
+never on their own changes, which one review of each run's diffs checks, one
 catch-up after another so none reads code that moves under it, and a run
 works its changed ranges out again right before reading each part, never
 trusting the line numbers its checklist was written with, at most 3
