@@ -176,7 +176,9 @@ directory for the worktree), the folder beside that file that always keeps its
 working files, and the shared `prompts/pass-deep.txt` guidance (a checklist opening with `Deep run: ` and the
 run's request word for word, each part an item whose `Files:` line names its
 files, the parts covering the inventory exactly, every file of it read in full,
-part by part, under the pass's own lens, search never counting as reading and a
+part by part, under the pass's own lens, search never counting as reading, the
+run's own commits never making it read a file again (one review of its diffs
+since its start commit checks them, the host's or its own), and a
 part ticked only when each of its files was; checklist first, ticks only with
 evidence a reader can check, parts given to several agents where the host can
 run them, small commits, lint and the tests covering the pass's changes in one

@@ -85,7 +85,12 @@ Every file read in full
 - Search never counts as reading: grep, rg, head, tail, a partial line range,
   a symbol outline, an index lookup or output cut short reads only part of a
   file. Output saved elsewhere because it was too long counts once that saved
-  output is read to its end. A file changed after it was read is read again.
+  output is read to its end.
+- A file the run's own commits change after it was read stays read: the
+  review of the run's changes, below, checks them, and reading the file again
+  only starts more reading. Only a change from outside the run (another
+  session's or a person's edit, commits an update brings in), one after that
+  review, or one not committed means the file is read again.
 - A part too big to read in full is split into smaller parts, never searched
   instead.
 - Every helper agent's brief carries the checklist's `Deep run:` line word for
@@ -101,10 +106,11 @@ Every file read in full
   refuse the tick, naming the files not read in full. Only the person accepts
   a part as it is, with a reason; the run never does.
 - Read coverage. When the host offers a read-coverage check, run it on the
-  part's files, at the run's current tree and counting reads since the run
-  started, and tick the part only when it reports none of them missing. A file
-  it reports missing is read in full, or its part is split; a host's report
-  outranks any agent's account of what it read.
+  part's files, at the run's current tree (a file only the run's own commits
+  changed since it was read, at the commit before them) and counting reads
+  since the run started, and tick the part only when it reports none of them
+  missing. A file it reports missing is read in full, or its part is split; a
+  host's report outranks any agent's account of what it read.
 
 Ticks need evidence a reader can check
 
@@ -147,6 +153,10 @@ Changes and commits
   people's edits.
 - Nothing of this run stays uncommitted at the end; this replaces the skill's
   instruction to leave the pass as uncommitted work.
+- The run's own changes are checked by one review: every change since the
+  commit the run started from, diff by diff. Where the host reviews the run's
+  changes after it, such as a plan's Review and Deslop, that is this review;
+  otherwise the run makes it before its final lint and tests.
 - End with lint and the tests covering the pass's changes passing, in one run,
   on the final committed tree, then ask the person about one whole-suite run,
   as PASS REPORT says.

@@ -182,7 +182,12 @@ are what a host matches.
   is read in full, every line, under the pass's own lens, once per pass: reads
   whose ranges join up to the last line, or output that is exactly the file.
   Search (grep, rg, head, tail, a partial range, output cut short) never counts;
-  a part too big to read in full is split. A part is ticked only when every one
+  a part too big to read in full is split. A file the run's own commits change
+  after it was read is not read again, which would only start more reading:
+  one review of every change since the run's start commit, diff by diff,
+  checks them (the host's, such as a plan's Review and Deslop, or else the
+  run's own before its final tests). Only a change from outside the run, one
+  after that review or one not committed means the file is read again. A part is ticked only when every one
   of its files was read in full, which a host may compute from the agents' own
   tool calls and refuse, naming the files not read; only the person accepts a
   part as it is. Where a host offers a read-coverage check, the run checks each

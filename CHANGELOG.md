@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- A pass no longer reads again the files its own commits change: one review
+  of every change since the commit it started from, diff by diff, checks them
+  (the host's, such as a plan's Review and Deslop, or else the run's own before
+  its final tests). Only a change from outside the run, one after that review
+  or one not committed means a file is read again. `DEEP RUN` said a file
+  changed after it was read is read again, which sent a Master pass's readers
+  back over its own fixes round after round.
+
 ## 1.10.65
 
 - The speed pass runs before the quality pass in a Master pass, so the passes

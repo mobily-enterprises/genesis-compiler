@@ -1127,15 +1127,20 @@ test('a deep run\'s checklist names its request, its parts\' files and its inven
       'Every file is read in full, every line, under this pass\'s own lens, once per pass. One reading never serves several passes\' lenses at once: each pass reads the file again under its own.',
       'reads whose line ranges join up to its last line, or a command whose output is exactly the file, such as `cat`, `cat -n`, `nl -ba` or `sed -n \'A,Bp\'` covering every line, alone, over a glob or in a loop.',
       'Search never counts as reading: grep, rg, head, tail, a partial line range, a symbol outline, an index lookup or output cut short reads only part of a file.',
-      'Output saved elsewhere because it was too long counts once that saved output is read to its end. A file changed after it was read is read again.',
+      'Output saved elsewhere because it was too long counts once that saved output is read to its end.',
+      // 2026-12-23: "A file changed after it was read is read again" sent a Master pass's readers back over the pass's
+      // own fixes for 4 more rounds. One review of the run's own diffs checks them instead (the owner's decision).
+      'A file the run\'s own commits change after it was read stays read: the review of the run\'s changes, below, checks them, and reading the file again only starts more reading. Only a change from outside the run (another session\'s or a person\'s edit, commits an update brings in), one after that review, or one not committed means the file is read again.',
+      'The run\'s own changes are checked by one review: every change since the commit the run started from, diff by diff. Where the host reviews the run\'s changes after it, such as a plan\'s Review and Deslop, that is this review; otherwise the run makes it before its final lint and tests.',
       'A part too big to read in full is split into smaller parts, never searched instead.',
       'Every helper agent\'s brief carries the checklist\'s `Deep run:` line word for word: a host may count a helper\'s reads only when its brief does.',
       'A part whose report shows any file not read in full goes back to its agent, or to a new one, until every file is read in full.',
       'A part is ticked, with any mark, only when every one of its files was read in full. The host may compute this from the agents\' own tool calls and refuse the tick, naming the files not read in full. Only the person accepts a part as it is, with a reason; the run never does.',
       // A host may offer a coverage check without gating ticks; its report outranks an agent's account.
-      'Read coverage. When the host offers a read-coverage check, run it on the part\'s files, at the run\'s current tree and counting reads since the run started, and tick the part only when it reports none of them missing. A file it reports missing is read in full, or its part is split; a host\'s report outranks any agent\'s account of what it read.',
+      'Read coverage. When the host offers a read-coverage check, run it on the part\'s files, at the run\'s current tree (a file only the run\'s own commits changed since it was read, at the commit before them) and counting reads since the run started, and tick the part only when it reports none of them missing. A file it reports missing is read in full, or its part is split; a host\'s report outranks any agent\'s account of what it read.',
     ]) assert.ok(text.includes(sentence), `${pass.id} lacks: ${sentence}`);
     assert.doesNotMatch(text, /chunk/iu, pass.id);
+    assert.doesNotMatch(text, /changed after it was read is read again/u, pass.id);
   }
   const { root } = runs[0];
   for (const { pass } of runs) {

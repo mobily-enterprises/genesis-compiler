@@ -346,7 +346,8 @@ the project's own source and every item its lens adds, opens that checklist
 with `Deep run: ` and its request word for word, names each part's files on a
 `Files:` line so the parts cover the inventory exactly, reads every file of
 that inventory in full under its own lens, part by part, once per pass, never
-counting a search as reading, ticks a part only when every one of its files was
+counting a search as reading or reading again what its own commits changed, which one review of its
+diffs since it started checks instead, ticks a part only when every one of its files was
 read in full and each item only with evidence a reader can check, gives its
 parts to several agents where the host can run them, commits its own work in small steps and opens its report
 with the count of items ticked; how a pass reads every file is written once and each
