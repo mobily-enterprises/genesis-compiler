@@ -1,10 +1,11 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
-import { inspectionRoot } from './git.js';
+import { gitContext, inspectionRoot } from './git.js';
 import { PASSES } from './passes.js';
-import { runGitText, runPassingOutput } from './process.js';
+import { runGit, runGitText, runPassingOutput } from './process.js';
 import { writeFileAtomic } from './utils.js';
 
 // A deliberate break proves a test that guards a protection which already held: the product is broken on purpose,
@@ -117,16 +118,90 @@ export async function breakStatus({ projectRoot, rootMode = 'repository' } = {})
   return readRegister((await breakFiles(root)).register);
 }
 
+const listed = async (cwd, args) => (await runGit(cwd, args)).stdout.toString('utf8').split('\0').filter(Boolean);
+const within = (folder, file) => !path.relative(folder, file).split(path.sep).includes('..');
+
+// A link at `at` to the working tree's `target`, a junction for a folder on Windows.
+async function link(target, at) {
+  await mkdir(path.dirname(at), { recursive: true });
+  await symlink(target, at, (await stat(target).catch(() => null))?.isDirectory() ? 'junction' : 'file');
+}
+
+// A dependency folder of the copy's own, each package (and each `@scope/` package) a link to the working tree's, except
+// a link to one of the project's own packages, such as a workspace, which links to the copy's, so its broken code runs.
+async function linkedModules(from, to, top, copy) {
+  await mkdir(to, { recursive: true });
+  for (const entry of await readdir(from, { withFileTypes: true })) {
+    const source = path.join(from, entry.name);
+    const at = path.join(to, entry.name);
+    if (entry.isDirectory() && entry.name.startsWith('@')) {
+      await linkedModules(source, at, top, copy);
+      continue;
+    }
+    const target = entry.isSymbolicLink() ? await realpath(source).catch(() => null) : null;
+    const own = target && within(top, target) && !path.relative(top, target).split(path.sep).includes('node_modules');
+    await link(own ? path.join(copy, path.relative(top, target)) : source, at);
+  }
+}
+
 /**
- * Applies a break, runs `command` (an argv array) with its output passed on, and reverts the break whatever happens: when
- * the command fails, and when this process is interrupted or terminated. Returns the command's exit status.
+ * The working tree as it is now, in a copy of its own in the temporary folder, so a break made there is never seen by
+ * the agents reading and testing the working tree: a worktree of HEAD holding the working tree's tracked and untracked
+ * files as they are, uncommitted changes included, and links to its ignored ones (dependencies, `.env`, build output).
+ * Returns the copy's folders and `remove`, which deletes it, never following its links.
  */
-export async function runWithBreak({ projectRoot, rootMode = 'repository', command, ...breakOptions } = {}) {
-  if (!Array.isArray(command) || command.length === 0) fail('BREAK_INVALID', 'Give the command to run after --.');
-  const entry = await applyBreak({ projectRoot, rootMode, ...breakOptions });
+async function privateCopy(root) {
+  const top = (await gitContext(root)).repositoryRoot;
+  if (!(await runGitText(top, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).catch(() => ''))) {
+    fail('BREAK_NO_COMMIT', 'A break runs in a copy of the tree made from HEAD, and this repository has no commit yet.');
+  }
+  const copy = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-break-')));
+  const remove = async () => {
+    const removed = await runGit(top, ['worktree', 'remove', '--force', '--force', copy]).then(() => true, () => false);
+    if (!removed) {
+      await rm(copy, { recursive: true, force: true });
+      await runGit(top, ['worktree', 'prune']).catch(() => {});
+    }
+  };
   try {
-    return await runPassingOutput(command[0], command.slice(1), { cwd: projectRoot ?? process.cwd() });
+    await runGit(top, ['worktree', 'add', '--detach', '--no-checkout', '--quiet', copy, 'HEAD']);
+    for (const file of await listed(top, ['ls-files', '--cached', '--others', '--exclude-standard', '-z'])) {
+      const source = path.join(top, file);
+      if (await lstat(source).catch(() => null)) await cp(source, path.join(copy, file), { recursive: true, verbatimSymlinks: true });
+    }
+    await runGit(copy, ['reset', '--quiet']);
+    for (const entry of await listed(top, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])) {
+      const file = entry.replace(/\/$/u, '');
+      const source = path.join(top, file);
+      if (path.basename(file) === 'node_modules' && (await lstat(source)).isDirectory()) await linkedModules(source, path.join(copy, file), top, copy);
+      else await link(source, path.join(copy, file));
+    }
+  } catch (error) {
+    await remove();
+    throw error;
+  }
+  return { top, copy, root: path.join(copy, path.relative(top, root)), remove };
+}
+
+/**
+ * Applies one break, or each of an array (`breaks`), in a copy of the working tree of its own, runs `command` (an argv
+ * array) there with its output passed on, and deletes the copy whatever happens: when the command fails, and when this
+ * process is interrupted or terminated. The working tree, where other agents read and test, never holds the break.
+ * Returns the command's exit status.
+ */
+export async function runWithBreak({ projectRoot, rootMode = 'repository', pass, command, breaks, ...swap } = {}) {
+  if (!Array.isArray(command) || command.length === 0) fail('BREAK_INVALID', 'Give the command to run after --.');
+  const swaps = breaks ?? [swap];
+  if (!Array.isArray(swaps) || swaps.length === 0) fail('BREAK_INVALID', 'Give one break, or an array of breaks.');
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Break' });
+  const { top, copy, root: copyRoot, remove } = await privateCopy(root);
+  try {
+    for (const one of swaps) await applyBreak({ projectRoot: copyRoot, rootMode: 'directory', pass, ...one });
+    // The command runs where it was asked to, in the copy: the same folder relative to the repository.
+    const asked = await realpath(path.resolve(projectRoot ?? process.cwd()));
+    const cwd = within(top, asked) ? path.join(copy, path.relative(top, asked)) : copyRoot;
+    return await runPassingOutput(command[0], command.slice(1), { cwd });
   } finally {
-    await revertBreak({ projectRoot, rootMode, id: entry.id });
+    await remove();
   }
 }

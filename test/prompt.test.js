@@ -1962,10 +1962,14 @@ test('every pass makes deliberate breaks through the break operation, and the Ma
   for (const { pass, prompt: text } of runs) {
     const prompt = flatText(text);
     for (const sentence of [
-      'Make every deliberate break with the Genesis `break run` operation: one command that applies the break, runs the test and reverts the break whatever happens, or `break apply` and `break revert` with the revert in a `trap` or `finally`.',
+      // 23 Dec 2026: helpers read and tested the shared working tree while other helpers' breaks were applied in it.
+      'Make every deliberate break with the Genesis `break run` operation: one command that copies the working tree as it is, uncommitted and untracked work included, to a temporary copy of its own, applies the break there, runs the test there and deletes the copy whatever happens, so the working tree other agents read and test in never holds a break.',
+      'Give the test command paths relative to the project, since it runs in the copy, and several breaks at once as one JSON array.',
+      'Never break the working tree itself: `break apply` changes it, so never use it while other agents read or test in it.',
       'A break swaps exact text that occurs once; never restore a whole file, since other work may have changed it.',
-      'Before any commit, at the start of a run and when resuming, run `break status` and revert every break still applied.',
+      'Before any commit, at the start of a run and when resuming, run `break status` and revert with `break revert` every break still applied in the working tree.',
     ]) assert.ok(prompt.includes(sentence), `${pass.id} lacks: ${sentence}`);
+    assert.doesNotMatch(prompt, /with the revert in a `trap` or `finally`/u, pass.id);
   }
   const { root } = runs[0];
   const read = async (name) => flatText(await readFile(path.join(root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8'));

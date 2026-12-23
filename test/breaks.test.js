@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -75,33 +76,97 @@ test('breaks made and reverted at once by several agents all stay recorded and a
   assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
 });
 
-test('break run reverts after its command, whether it fails or is terminated, and passes its exit status on', async (t) => {
-  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+// 23 Dec 2026: helpers read and tested the shared working tree while other helpers' breaks were applied in it. `break
+// run` makes its breaks in a copy of the tree of its own, with the uncommitted and untracked work, the ignored files such
+// as dependencies linked and the project's own packages taken from the copy, runs the command there and deletes the copy
+// whatever happens: the working tree never holds the break, not even while the command runs.
+const PROBE = `import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const [shared, both] = process.argv.slice(2);
+const here = realpathSync(process.cwd());
+const problems = [];
+const check = (ok, what) => { if (!ok) problems.push(what); };
+const copy = readFileSync('src/access.js', 'utf8');
+const tree = readFileSync(path.join(shared, 'src/access.js'), 'utf8');
+check(here !== shared, 'it runs in the working tree');
+check(copy.includes('return true;') && (!both || copy.includes('other = 2')), 'the copy lacks the break');
+check(tree === readFileSync(path.join(shared, 'src/access.original'), 'utf8'), 'the working tree holds the break');
+check(existsSync('test/new.test.js') && !existsSync('src/gone.js') && readFileSync('.env', 'utf8') === 'KEY_SHAPE=1\\n', 'the copy lacks the working tree\\'s state');
+check((await import('dep')).dep === 'installed', 'the copy lacks the dependencies');
+const lib = fileURLToPath(import.meta.resolve('@local/lib'));
+check((await import('@local/lib')).lib === 'edited' && realpathSync(lib).startsWith(here + path.sep), 'the project\\'s own package comes from the working tree');
+process.stdout.write(JSON.stringify({ here, problems }) + '\\n');
+process.exit(problems.length ? 1 : 7);
+`;
+
+async function breakProject(t) {
+  const manifest = (name) => JSON.stringify({ name, type: 'module', exports: './index.js' });
+  const root = await testProject(t, { files: {
+    '.gitignore': 'node_modules/\n.env\n',
+    'src/access.js': SOURCE,
+    'src/gone.js': 'export const gone = true;\n',
+    'packages/lib/package.json': manifest('@local/lib'),
+    'packages/lib/index.js': 'export const lib = \'committed\';\n',
+    'node_modules/dep/package.json': manifest('dep'),
+    'node_modules/dep/index.js': 'export const dep = \'installed\';\n',
+    '.env': 'KEY_SHAPE=1\n',
+  } });
+  await mkdir(path.join(root, 'node_modules/@local'));
+  await symlink('../../packages/lib', path.join(root, 'node_modules/@local/lib'));
+  const git = (args) => promisify(execFile)('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
+  await git(['add', '-A']);
+  await git(['commit', '-q', '-m', 'Start']);
+  // The work a break's test needs, not committed yet: an edited file, a new test, a deleted file.
+  await writeFile(path.join(root, 'packages/lib/index.js'), 'export const lib = \'edited\';\n');
+  await mkdir(path.join(root, 'test'), { recursive: true });
+  await writeFile(path.join(root, 'test/new.test.js'), 'export {};\n');
+  await rm(path.join(root, 'src/gone.js'));
+  await writeFile(path.join(root, 'src/access.original'), SOURCE);
+  await writeFile(path.join(root, 'probe.mjs'), PROBE);
+  const worktrees = async () => (await git(['worktree', 'list', '--porcelain'])).stdout.split('\n').filter((line) => line.startsWith('worktree ')).length;
+  return { root, worktrees };
+}
+
+test('break run breaks a copy of the tree of its own, never the working tree, and deletes the copy whatever happens', async (t) => {
+  if (process.platform === 'win32') return;
+  const { root, worktrees } = await breakProject(t);
   const file = path.join(root, 'src/access.js');
   const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
-  // The command sees the break, then fails: the break is reverted and the status passes through.
-  const status = await runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap,
-    command: [process.execPath, '-e', `process.exit(require('fs').readFileSync(${JSON.stringify(file)}, 'utf8').includes('return true;') ? 7 : 0)`] });
-  assert.equal(status, 7);
-  assert.equal(await readFile(file, 'utf8'), SOURCE);
-  // The command is terminated: the break is still reverted.
-  assert.equal(await runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, command: [process.execPath, '-e', 'process.kill(process.pid, "SIGTERM")'] }), 1);
-  assert.equal(await readFile(file, 'utf8'), SOURCE);
-  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
+  const probe = (...args) => [process.execPath, 'probe.mjs', root, ...args];
 
-  // The command line: run passes the command's output and status on, status lists nothing afterwards.
-  const cli = await runCliInProcess(['break', 'run', 'test-pass', JSON.stringify(swap), '--project-root', root, '--', process.execPath, '-e',
-    'process.stdout.write("ran with the break"); process.exit(5)']);
-  assert.equal(cli.code, 5, cli.stderr);
-  assert.match(cli.stdout, /ran with the break/u);
+  // The command line: the command runs in the copy with the break, its output and status pass on, the copy goes.
+  const cli = await runCliInProcess(['break', 'run', 'test-pass', JSON.stringify(swap), '--project-root', root, '--', ...probe()]);
+  assert.equal(cli.code, 7, `${cli.stdout}\n${cli.stderr}`);
+  const { here, problems } = JSON.parse(cli.stdout.split('\n').find((line) => line.startsWith('{')));
+  assert.deepEqual(problems, []);
+  assert.equal(existsSync(here), false, 'the copy is deleted');
+  assert.equal(await worktrees(), 1);
+  // Deleting the copy never follows its links into the working tree's files.
+  assert.equal(await readFile(path.join(root, 'node_modules/dep/index.js'), 'utf8'), 'export const dep = \'installed\';\n');
+  assert.equal(await readFile(path.join(root, 'packages/lib/index.js'), 'utf8'), 'export const lib = \'edited\';\n');
   assert.equal(await readFile(file, 'utf8'), SOURCE);
   assert.match((await runCliInProcess(['break', 'status', '--project-root', root])).stdout, /No break applied\./u);
 
-  // `break run` itself is terminated: it passes the signal to its command and still reverts before it exits.
-  const killsItsRunner = `process.kill(process.ppid, 'SIGTERM'); setTimeout(() => {}, 3000);`;
+  // Several breaks at once, as one array.
+  const other = { id: 'other', file: 'src/access.js', find: 'other = 1', replace: 'other = 2' };
+  assert.equal(await runWithBreak({ projectRoot: root, pass: 'test-pass', breaks: [swap, other], command: probe('both') }), 7);
+  const both = await runCliInProcess(['break', 'run', 'test-pass', JSON.stringify([swap, other]), '--project-root', root, '--', ...probe('both')]);
+  assert.equal(both.code, 7, `${both.stdout}\n${both.stderr}`);
+
+  // The command is terminated, or a break cannot be made: nothing is left, in the tree or beside it.
+  assert.equal(await runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, command: [process.execPath, '-e', 'process.kill(process.pid, "SIGTERM")'] }), 1);
+  await assert.rejects(runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, find: 'missing text', command: probe() }), { code: 'BREAK_MATCH' });
+  assert.equal(await worktrees(), 1);
+  assert.equal(await readFile(file, 'utf8'), SOURCE);
+
+  // `break run` itself is terminated: it passes the signal to its command and still deletes the copy before it exits.
+  const killsItsRunner = `process.stdout.write(process.cwd() + '\\n'); process.kill(process.ppid, 'SIGTERM'); setTimeout(() => {}, 3000);`;
   const genesis = new URL('../bin/genesis.js', import.meta.url).pathname;
   const run = await promisify(execFile)(process.execPath, [genesis, 'break', 'run', 'test-pass', JSON.stringify(swap), '--project-root', root,
     '--', process.execPath, '-e', killsItsRunner], { timeout: 20_000 }).catch((error) => error);
   assert.equal(run.code, 1, run.stderr);
+  assert.equal(existsSync(run.stdout.split('\n')[0]), false, run.stdout);
+  assert.equal(await worktrees(), 1);
   assert.equal(await readFile(file, 'utf8'), SOURCE);
 });

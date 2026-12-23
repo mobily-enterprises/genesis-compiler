@@ -35,12 +35,17 @@ one run where they can: several breaks at once, or one revert of a fix for all
 its new tests, as the engineering approach's "Your own test loop" says.
 
 Make every deliberate break with the Genesis `break run` operation: one command
-that applies the break, runs the test and reverts the break whatever happens,
-or `break apply` and `break revert` with the revert in a `trap` or `finally`.
-A break swaps exact text that occurs once; never restore a whole file, since
-other work may have changed it. One pass holds breaks at a time, and Genesis
-records each one. Before any commit, at the start of a run and when resuming,
-run `break status` and revert every break still applied.
+that copies the working tree as it is, uncommitted and untracked work
+included, to a temporary copy of its own, applies the break there, runs the
+test there and deletes the copy whatever happens, so the working tree other
+agents read and test in never holds a break. Give the test command paths
+relative to the project, since it runs in the copy, and several breaks at once
+as one JSON array. Never break the working tree itself: `break apply` changes
+it, so never use it while other agents read or test in it. A break swaps exact
+text that occurs once; never restore a whole file, since other work may have
+changed it. Before any commit, at the start of a run and when resuming, run
+`break status` and revert with `break revert` every break still applied in the
+working tree.
 
 Nothing else is an ending: not "partial", "for later", "not run here", "worth
 knowing" or a follow-up left unchanged. A pass that runs out of room says what

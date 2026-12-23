@@ -31,8 +31,9 @@ const USAGE = `Usage:
   genesis passes done master-pass <pass...> [--at <commit> | --seen <pass>=<commit>...] [--commit]
   genesis passes done --request <run request> [--at <commit>] [--commit]
   genesis passes log <run> <event JSON>   Log one step of a pass or Master pass run
-  genesis break run <pass> '<JSON {id,file,find,replace}>' -- <command...>
-                             Break the product on purpose, run the command, revert
+  genesis break run <pass> '<JSON {id,file,find,replace} | [...]>' -- <command...>
+                             Break the product on purpose in a copy of the tree,
+                             run the command there, delete the copy
   genesis break apply <pass> '<JSON>' | revert <id> | status
   genesis shots path --screen <s> [--state <s>] --width <n> --theme <light|dark> [--role <r>]
                              Where a screenshot of the committed state goes
@@ -818,7 +819,7 @@ export async function runCli(argv = process.argv.slice(2)) {
     }
     // 3: `passes done --request` was given a request that is not a pass run, and recorded nothing.
     if (result?.status === 'not-a-pass') return 3;
-    // `break run` exits with its command's status, after the break was reverted.
+    // `break run` exits with its command's status, after its copy of the tree was deleted.
     if (Number.isInteger(result?.commandStatus)) return result.commandStatus;
     return ['blocked', 'failed', 'invalid'].includes(result?.status) ? 2 : 0;
   } catch (error) {

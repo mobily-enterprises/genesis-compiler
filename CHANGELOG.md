@@ -13,6 +13,13 @@
   which its run's one review of its diffs checks; `catch-up-start` is refused
   for a pass that has not settled or has only its own fixes since its
   seen-through commit.
+- `break run` makes its break in a temporary copy of the working tree of its
+  own (a worktree of HEAD with the tree's files as they are, uncommitted and
+  untracked work included, and its ignored ones linked, a workspace package in
+  `node_modules` linked to the copy's), runs the command there and deletes the
+  copy whatever happens: it applied the break in the shared working tree, where
+  other helpers read and tested broken code. It takes several breaks at once as
+  one JSON array; `PASS REPORT` tells passes never to break the working tree.
 - A pass no longer reads again the files its own commits change: one review
   of every change since the commit it started from, diff by diff, checks them
   (the host's, such as a plan's Review and Deslop, or else the run's own before

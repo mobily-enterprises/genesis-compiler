@@ -823,17 +823,33 @@ product on purpose, seeing the test fail, and putting it back. Genesis does the
 break safely:
 
 - `genesis break run <pass> '{"id":"…","file":"…","find":"…","replace":"…"}' -- <test command>`
-  applies the break, runs the command and reverts the break whatever happens,
-  and exits with the command's status.
-- `genesis break apply <pass> '<JSON>'` and `genesis break revert <id>` do the
-  same in two steps; keep the revert in a `trap` or `finally`.
-- `genesis break status` lists every break still applied, from the register in
-  `.git/genesis/passes/breaks.json`.
+  copies the working tree to a temporary copy of its own, applies the break
+  there, runs the command there and deletes the copy whatever happens, and exits
+  with the command's status. Several breaks at once are one JSON array.
+- `genesis break apply <pass> '<JSON>'` and `genesis break revert <id>` change
+  the working tree itself, in two steps.
+- `genesis break status` lists every break still applied in the working tree,
+  from the register in `.git/genesis/passes/breaks.json`.
+
+The working tree is shared: a pass's helper agents read and test in it at the
+same time, so a break applied there shows them broken code and failing tests
+that are not theirs. `break run` never touches it. Its copy is a worktree of
+HEAD in the temporary folder holding the working tree's tracked and untracked
+files as they are, uncommitted changes included, with links to its ignored
+ones (dependencies, `.env`, build output); in each `node_modules` folder, a
+package that links to one of the project's own packages, such as a workspace,
+links to the copy's instead, so the command runs the broken code. The command
+runs in the copy's folder that matches where it was started, so it names its
+files relative to the project; a build into an ignored folder writes through
+those links, so the command runs tests, not builds. Deleting the copy never
+follows its links. A pass never uses `break apply` while other agents read or
+test in the working tree.
 
 A break swaps exact text that occurs once (refused otherwise, before anything is
-written), and its revert swaps that text back, never restoring a whole file. One
-pass holds breaks at a time. Every pass runs `break status` before any commit,
-at the start of a run and when resuming, and reverts what is still applied.
+written), and its revert swaps that text back, never restoring a whole file. In
+the working tree, one pass holds breaks at a time. Every pass runs `break
+status` before any commit, at the start of a run and when resuming, and reverts
+what is still applied.
 
 `inspect run` also gives each pass its `checklist`, read from the pass's
 checklist file (`.git/genesis/passes/<pass>.md`), which stays the source:

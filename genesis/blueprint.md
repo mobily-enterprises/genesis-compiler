@@ -380,8 +380,10 @@ person when it runs the passes in another order than they named, and every
 pass keeps everything it and its helper agents write and read again in its own
 folder in Git's own directory, never in a shared temporary folder. A pass
 breaks the product on purpose only through Genesis's break operation, which
-swaps one exact text, records it, and reverts it even when the command fails or
-is stopped; a resumed Master pass first reverts leftover breaks and accounts for
+swaps one exact text in a temporary copy of the working tree of its own, never in
+the tree other agents read and test in, runs the command there and deletes the
+copy even when the command fails or is stopped; a resumed Master pass first
+reverts leftover breaks and accounts for
 uncommitted work. The run status shows each running pass's done and total items,
 an open catch-up round pass by pass, one plain line on where the run stands, and
 "behind" measured against the code now; every helper writes its report to a file
