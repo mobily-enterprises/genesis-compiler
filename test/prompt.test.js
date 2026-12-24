@@ -629,6 +629,17 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(metadata, /default_prompt: "Use \$genesis-deslop to Deslop your own changes for the current task\."/u);
 });
 
+// 24 Dec 2026 (review): Deslop's whole-app scope said to work one subsystem at a time, against PASS LEDGER, which
+// shares the ledger's files among agents working at once.
+test('no pass skill works through the whole app one subsystem at a time', async () => {
+  for (const name of PASSES.map(({ task }) => task)) {
+    const skill = (await readFile(new URL(`../skills/genesis-${name}/SKILL.md`, import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+    assert.doesNotMatch(skill, /one subsystem at a time/u, name);
+  }
+  const deslop = (await readFile(new URL('../skills/genesis-deslop/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.ok(deslop.includes('Work through it as `PASS LEDGER` says, its files shared along the Program\'s subsystem map.'));
+});
+
 test('ui-pass prompt composes Stack UI pass guidance and passes its scope as request text', async (t) => {
   const root = await testProject(t, { stack: ['vue'] });
   for (const [request, expected] of [

@@ -70,8 +70,8 @@ Resolve the user's scope as follows:
   output or build artifacts, vendored or copied third-party code, dependency
   directories or lockfiles, retained migration history, or Genesis-derived
   files under `.genesis/`. Ownership does not narrow this scope, but uncommitted
-  edits by the user or other agents stay as they are. Work through it one
-  subsystem at a time, using the Program's subsystem map.
+  edits by the user or other agents stay as they are. Work through it as
+  `PASS LEDGER` says, its files shared along the Program's subsystem map.
 - “The last commit” means `HEAD` against its first parent.
 - “The last N commits” means the net surviving change from the first parent
   before those N commits through `HEAD`.
