@@ -880,6 +880,52 @@ test('OpenCode forwards verified native parent ids for host command trust while 
   assert.deepEqual(JSON.parse(output.system[0]), { sessionId: 'grandchild', parentSessionIds: ['child', 'parent'] });
 });
 
+// 24 Dec 2026 (test pass): no test gave the plugin a session ancestry that loops or that the client cannot read, or
+// ended a session, so the loop guard, the refusal and the deleted session's cache could go without a failing test.
+test('OpenCode stops at a looping ancestry, refuses one it cannot read without caching it, and forgets a deleted session', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-ancestry-'));
+  const previous = process.env.PATH;
+  t.after(async () => { process.env.PATH = previous; await rm(root, { recursive: true, force: true }); });
+  const trace = path.join(root, 'trace');
+  await writeFile(path.join(root, 'genesis'), `#!${process.execPath}
+require('node:fs').appendFileSync(${JSON.stringify(trace)}, 'x');
+process.stdout.write(JSON.stringify({ ...JSON.parse(process.env.GENESIS_HOST_CONTEXT_INPUT), call: require('node:fs').readFileSync(${JSON.stringify(trace)}, 'utf8').length }));
+`);
+  await chmod(path.join(root, 'genesis'), 0o755);
+  process.env.PATH = root;
+  const parents = { self: 'self', child: 'parent', parent: 'grandparent', grandparent: 'parent' };
+  let readable = false;
+  const plugin = await GenesisProjectGuidance({ directory: root, client: { session: {
+    async get({ path: { id } }) { return id === 'unreadable' && !readable ? { error: { status: 500 } } : { data: { parentID: parents[id] } }; },
+  } } });
+  const render = async (sessionID) => {
+    const output = { system: [] };
+    await plugin['experimental.chat.system.transform']({ sessionID }, output);
+    return JSON.parse(output.system[0]);
+  };
+  // Each step is a subtest, so a break of one fails that step and the rest still run.
+  await t.test('a session that is its own parent has no parents', async () => {
+    assert.deepEqual((await render('self')).parentSessionIds, []);
+  });
+  await t.test('an ancestry that loops stops at the first parent seen again', async () => {
+    assert.deepEqual((await render('child')).parentSessionIds, ['parent', 'grandparent']);
+  });
+  await t.test('an ancestry the client cannot read is refused', async () => {
+    await assert.rejects(render('unreadable'), /^Error: Genesis could not read the native session ancestry\.$/u);
+  });
+  await t.test('a refused session is read again on its next turn', async () => {
+    readable = true;
+    assert.deepEqual((await render('unreadable')).parentSessionIds, []);
+  });
+  await t.test('a session renders once until it is deleted', async () => {
+    const { call } = await render('child');
+    assert.equal((await render('child')).call, call);
+    await plugin.event({ event: { type: 'session.deleted', properties: { info: { id: 'child' } } } });
+    assert.equal((await render('child')).call, (await readFile(trace, 'utf8')).length);
+    assert.notEqual((await readFile(trace, 'utf8')).length, call);
+  });
+});
+
 test('agent integration refresh installs missing adapters and is read-only until synchronized', async (t) => {
   const root = await testProject(t);
   await rm(path.join(root, '.claude/skills'), { recursive: true, force: true });
