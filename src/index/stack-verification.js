@@ -41,13 +41,17 @@ export function parseStackVerificationLines(lines, { path: stackPath } = {}) {
     }
 
     const command = argv[0];
-    if (argv.some((value) => value.includes('\0')) || !isSafeProcessExecutable(command)) {
+    if (!isSafeProcessExecutable(command)) {
       verificationDiagnostic(
         stackPath,
         'A verification executable must be a PATH name or project-relative path without traversal.',
         line,
         { command },
       );
+    }
+    // A NUL byte would cut the argument short where the command starts.
+    if (argv.some((value) => value.includes('\0'))) {
+      verificationDiagnostic(stackPath, 'A verification argument must not contain a NUL byte.', line, { command });
     }
 
     commands.push({ label: entry[1], argv, line });
