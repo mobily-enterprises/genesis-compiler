@@ -32,6 +32,7 @@ import {
   projectOwnedStackContracts,
   unadoptedVerificationLines,
   stackPieceContractNames,
+  verifyLine,
 } from './stack-project-contracts.js';
 import { parseStackVerificationLines, requireDistinctVerificationLabels } from './stack-verification.js';
 import {
@@ -218,7 +219,7 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
   // A Verification that declares none (empty, or `- Nothing.`) stays as the project wrote it.
   const verificationLines = verificationCommands === null ? null : verificationCommands.length === 0
     ? projectContracts.verificationLines
-    : verificationCommands.map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
+    : verificationCommands.map(verifyLine);
   const resourceLines = projectContracts.resourceLines;
   parseStackResourceLines(resourceLines === null ? undefined : resourceLines, { path: STACK_PATH });
   const environmentDefaultLines = projectContracts.environmentDefaultLines;
