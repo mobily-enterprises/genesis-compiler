@@ -174,6 +174,21 @@ test('verify with no declared commands is unconfigured, runs nothing and records
   await assert.rejects(access(path.join(root, '.genesis/verification.json')), { code: 'ENOENT' });
 });
 
+// 24 Dec 2026 (test pass): a failure after every section passed (here, recording the evidence) had no test; its
+// summary is the error alone, never a section that did not fail.
+test('a failure after every section passed names no section as failed', async (t) => {
+  const root = await testProject(t, { commands: ['- Verify `focused`: `node` `test.js`'] });
+  const genesis = path.join(root, '.genesis');
+  const result = await verify({
+    projectRoot: root,
+    processRunner: async () => { await rm(genesis, { recursive: true, force: true }); await writeFile(genesis, 'not a folder\n'); },
+  });
+  assert.equal(result.status, 'failed');
+  assert.deepEqual(result.commands, []);
+  assert.doesNotMatch(result.summary, /focused|failed after/u);
+  assert.equal(result.summary, result.diagnostics[0].message);
+});
+
 test('failed verification clears prior passing evidence', async (t) => {
   const root = await testProject(t, {
     commands: ['- Verify `focused`: `node` `test.js`'],
