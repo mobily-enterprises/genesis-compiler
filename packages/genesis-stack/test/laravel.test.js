@@ -20,6 +20,13 @@ test("laravel proposes exact run, readiness, verification and deployment lines, 
   // Laravel reads `.env` itself; the host writes the supplied values there.
   assert.deepEqual(entries(laravel, "Environment files"), ["- Dotenv `.env`"]);
 
+  assert.deepEqual(entries(laravel, "Workspace setup"), [
+    "- Prepare `Install PHP dependencies` from `composer.json` `composer.lock` with `php` when `composer.json` exists: `composer` `install` `--no-interaction`",
+    "- Prepare database `Migrate database` from `database/migrations` `config/database.php` `composer.lock` with `php` when `artisan` exists: `php` `artisan` `migrate` `--force` `--no-interaction`",
+    "- Prepare `Install frontend dependencies` from `package.json` `package-lock.json` `.npmrc` with `nodejs` when `package.json` exists: `npm` `install`",
+    "- Prepare `Build frontend assets` with `nodejs` when `package.json` exists: `npm` `run` `build`",
+  ]);
+
   const outputs = section(laravel, "Outputs");
   for (const line of [
     "### Target `app`: Run Laravel app",
