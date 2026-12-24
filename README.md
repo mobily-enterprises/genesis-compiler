@@ -532,7 +532,8 @@ as JSKIT's `testDatabase` (`TEST_DB_NAME`) and `browserTestDatabase`
 (`BROWSER_TEST_DB_NAME`). They stay the piece's, never copied into the
 project; `genesis check` reports `STACK_RESOURCE_BINDING_CHANGED`, with its
 fix, for each one the project's resource of the same id binds to another name
-or leaves unbound.
+or leaves unbound. A project that declares no resource of that id (for example
+`- Nothing.` under `## Resources`) chose so, and is not asked to add one.
 Genesis reports public defaults, resource declarations,
 value-free missing-input diagnostics, and paths. It never returns supplied
 environment values, writes files, stores secrets, or decides which resolved

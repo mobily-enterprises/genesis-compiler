@@ -693,6 +693,15 @@ test('genesis check names a project resource that binds a name its component rea
         + 'resource binds it to `WHS2_TEST_DB_NAME`: bind it to `TEST_DB_NAME` in genesis/stack.md `## Resources`.',
     ], piece);
     assert.match(checked.guidance, /reads `testDatabase` from exactly `TEST_DB_NAME`/u);
+
+    // A project that declares no `database` resource chose that: its components' fixed names are not asked for.
+    const stackPath = path.join(kept, 'genesis/stack.md');
+    const declared = await readFile(stackPath, 'utf8');
+    const without = declared.replace(/(\n## Resources\n)[\s\S]*?(?=\n## )/u, '$1\n- Nothing.\n');
+    assert.notEqual(without, declared, piece);
+    await writeFile(stackPath, without);
+    assert.deepEqual((await readStack(kept)).resources, [], piece);
+    assert.deepEqual(changed(await check({ projectRoot: kept })), [], piece);
   }
 });
 
