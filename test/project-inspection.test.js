@@ -8,13 +8,13 @@ import { promisify } from 'node:util';
 import { initialize, inspectProject } from '../src/index.js';
 import { checkProject } from '../src/index/check.js';
 import { inspectProjectContent } from '../src/index/project-inspection.js';
-import { testProject } from './helpers.js';
+import { initGitRepository, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 async function project(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-opening-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await exec('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
   return root;
 }
 
