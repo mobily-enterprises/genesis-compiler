@@ -422,3 +422,57 @@ test('a logged step measures behindBy only on settled, pass-end and end, and ins
   t.diagnostic(`Git processes per item-done step: ${JSON.stringify(work)}`);
   assert.equal(work[5], work[1], JSON.stringify(work));
 });
+
+
+// 24 Dec 2026 (test pass): no test refused a run Genesis does not know, an event before the run's start or a message
+// that is not text, or proved that a run's fixes add up per file and that a new start begins the run's files afresh.
+// Each step is a subtest, so a break of one fails that step and the rest still run.
+test('the run log refuses what it cannot place, adds a run\'s fixes up per file, and a new start begins afresh', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n', 'src/b.js': 'b\n' } });
+  const start = await commit(root, 'src/c.js', 'c\n', 'Start');
+  const eventsFile = path.join(root, '.git/genesis/passes/master-pass.events.jsonl');
+  const log = async (event, run = 'master-pass') => (await logPassRunEvent({ projectRoot: root, run, event })).status;
+  const refused = (event, message, run) => assert.rejects(log(event, run),
+    (error) => error.code === 'PASS_RUN_EVENT_INVALID' && message.test(error.message), JSON.stringify(event));
+
+  await t.test('a run Genesis does not know', () => refused({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review'] },
+    /^"nonsense" is not a run; use master-pass or a pass id\.$/u, 'nonsense'));
+  await t.test('an event before the run\'s start, writing nothing', async () => {
+    await refused({ kind: 'settled', pass: 'review', seenThrough: start }, /^The master-pass run has no start event yet; log start first\.$/u);
+    await assert.rejects(readFile(eventsFile, 'utf8'), { code: 'ENOENT' });
+  });
+  await t.test('an event that is no object', async () => {
+    for (const event of [null, [], 'settled']) await refused(event, /^An event is a JSON object with a kind\.$/u);
+  });
+
+  await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'deslop'] });
+  await log({ kind: 'pass-start', pass: 'review', runKind: 'full', from: start });
+  await t.test('a message that is not text, and one that is, kept', async () => {
+    await refused({ kind: 'item-done', pass: 'review', item: 'src/a.js', message: 3 }, /^An event's message is a string\.$/u);
+    const { event } = await logPassRunEvent({ projectRoot: root, run: 'master-pass', event: { kind: 'item-done', pass: 'review', item: 'src/a.js', message: 'Read in full.' } });
+    assert.equal(event.message, 'Read in full.');
+  });
+  await t.test('a bounce naming a pass not of the run', () => refused(
+    { kind: 'bounce', passes: ['review', 'ux-pass'], files: [{ path: 'src/a.js', lines: [1] }], question: 'Keep it?' },
+    /^ux-pass is not a pass of this run; its passes are review, deslop\.$/u));
+
+  const first = await commit(root, 'src/a.js', 'a fixed\nmore\n', 'First fix');
+  await log({ kind: 'fix', pass: 'review', commit: first, subject: 'First fix', files: [{ path: 'src/a.js', added: 2, removed: 1 }] });
+  const second = await commit(root, 'src/b.js', 'b fixed\n', 'Second fix');
+  const status = await log({ kind: 'fix', pass: 'review', commit: second, subject: 'Second fix',
+    files: [{ path: 'src/a.js', added: 1, removed: 0 }, { path: 'src/b.js', added: 1, removed: 1 }] });
+  await t.test('a run\'s fixes add up per file, and each change keeps its own files', () => {
+    const [run] = status.passes[0].runs;
+    assert.equal(run.fixes, 2);
+    assert.deepEqual(run.commits.map(({ id }) => id), [first, second]);
+    assert.deepEqual(run.files, [{ path: 'src/a.js', added: 3, removed: 1 }, { path: 'src/b.js', added: 1, removed: 1 }]);
+    assert.deepEqual(status.changes.map(({ files }) => files), [
+      [{ path: 'src/a.js', added: 2, removed: 1 }], [{ path: 'src/a.js', added: 1, removed: 0 }, { path: 'src/b.js', added: 1, removed: 1 }]]);
+  });
+
+  await t.test('a new start begins the run\'s files afresh', async () => {
+    const restarted = await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: second, passes: ['deslop'] });
+    assert.equal((await readFile(eventsFile, 'utf8')).split('\n').filter(Boolean).length, 1);
+    assert.deepEqual([restarted.startCommit.id, restarted.passes.map(({ id }) => id), restarted.changes], [second, ['deslop'], []]);
+  });
+});
