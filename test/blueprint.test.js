@@ -21,3 +21,10 @@ test('a Blueprint has exactly one title, with nothing but blank lines before it'
   }
   assert.equal(parseBlueprintSource('\n\n# Blueprint\n\nA\n').description, 'A');
 });
+
+// 24 Dec 2026 (review): a `# Blueprint` line inside fenced code is description text, as the collaboration and
+// engineering files already read fenced lines, never a second title.
+test('a Blueprint\'s fenced code may hold a `# Blueprint` line', () => {
+  const description = 'Notes start as Markdown:\n\n```markdown\n# Blueprint\n```';
+  assert.equal(parseBlueprintSource(`# Blueprint\n\n${description}\n`).description, description);
+});
