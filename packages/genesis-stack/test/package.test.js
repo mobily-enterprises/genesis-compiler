@@ -440,3 +440,10 @@ test("a Laravel app with a missing or unknown APP_ENV refuses to boot", async ()
   assert.match(laravel, /`config\('app\.declared_env'\)`, which `config\/app\.php` sets to `env\('APP_ENV'\)` without a fallback/u);
   assert.doesNotMatch(laravel, /`APP_ENV` falls back to `production`, `APP_DEBUG`/u);
 });
+
+// The interceptor is the Rails Action Mailer guide's example; the sanity checks guide, which "the guide" names
+// everywhere else in the catalogue, has none.
+test("rails names the guide its SandboxEmailInterceptor comes from", async () => {
+  const rails = (await readFile(path.join(root, "stacks/pieces/rails.md"), "utf8")).replace(/\s+/gu, " ");
+  assert.match(rails, /\(the Rails Action Mailer guide's `SandboxEmailInterceptor`\)/u);
+});
