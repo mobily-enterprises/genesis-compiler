@@ -1162,6 +1162,9 @@ test('a pass keeps a ledger of every file it reads, counts a file read only when
       'Open with the files read in full out of the ledger, for example "196 of 196 files read in full", and the checklist count',
     ]) assert.ok(text.includes(sentence), `${pass.id} lacks: ${sentence}`);
     assert.doesNotMatch(text, /Deep run|deep run|DEEP RUN|`Files:`|Files: `|inventory/u, pass.id);
+    // Kept from before the ledger: no chunks, and no file read again only because the run's own commits changed it.
+    assert.doesNotMatch(text, /chunk/iu, pass.id);
+    assert.doesNotMatch(text, /changed after it was read is read again/u, pass.id);
     assert.doesNotMatch(prompt, old, pass.id);
   }
   // No skill or prompt Genesis ships tells an agent to write the old checklist.
