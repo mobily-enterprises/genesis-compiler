@@ -51,8 +51,8 @@ the `files` bucket of JSKIT's `runtime.storage` (`JSKIT_STORAGE_DRIVER` and the
 `JSKIT_STORAGE_S3_*` settings, the endpoint allowed to stay empty). Neither
 proposes an Environment default: the environment supplies every value, and
 without a bucket's settings the application keeps its default storage.
-JSKIT also proposes an opaque `Resource estimates` section for its app output
-and preparation. Node and Vue provide adoption guidance without another competing
+JSKIT also proposes an opaque `Resource estimates` section for its `app` and
+`test-app` outputs and preparation. Node and Vue provide adoption guidance without another competing
 section. The consumer owns memory grammar and policy; Genesis continues to return
 only static text and its normal composition diagnostics.
 Each package-ecosystem language piece, and Laravel, separately proposes a

@@ -162,6 +162,16 @@ test("the README names each starter the catalogue offers and never says one is m
   assert.doesNotMatch(readme, /No starter templates exist/u);
 });
 
+test("the README names each output JSKIT proposes Resource estimates for", async () => {
+  const readme = await readFile(path.join(root, "README.md"), "utf8");
+  const jskit = await readFile(path.join(root, "stacks/pieces/jskit.md"), "utf8");
+  const estimates = jskit.match(/^## Resource estimates\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)[1];
+  const outputs = [...estimates.matchAll(/^### Output `([^`]+)`$/gmu)].map((match) => match[1]);
+  assert.deepEqual(outputs, ["app", "test-app"]);
+  const proposal = readme.match(/^## Resource-estimate proposals\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)[1];
+  for (const id of outputs) assert.ok(proposal.includes(`\`${id}\``), id);
+});
+
 test("no piece proposes a step that runs a program from a Python environment's bin other than its python", async () => {
   // A virtual environment's console scripts name its interpreter by the environment's absolute path in their first
   // line, so they stop starting once an app runs from another folder than the one it was built in, as a host may run
