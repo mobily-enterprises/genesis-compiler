@@ -171,3 +171,8 @@ test("django's test-database guidance says what a parallel run needs and why the
   assert.match(flat(section(await read("django-postgresql"), "Guidance")), /a parallel run, like any run without `TEST_DB_NAME`, needs a test role with `CREATEDB`/u);
   assert.match(flat(section(await read("django-mysql"), "Guidance")), /`mysqldump` and `mysql` clients/u);
 });
+
+test("the python piece sizes pytest-xdist from the machine's test budget, never -n auto alone", async () => {
+  const guidance = section(await read("python"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /`-n <budget>`, the machine's test budget the sanity checks guide's "Tests: time" section names, never `-n auto` alone/u);
+});

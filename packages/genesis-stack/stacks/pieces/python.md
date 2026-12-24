@@ -64,9 +64,11 @@ Python package, module, callable, dependency, and test conventions.
   apply the guide's "Environments" section.
 - Sanity checks with Python. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Python's
-  own tools: pytest runs tests one at a time, and the `pytest-xdist` plugin's
-  `-n auto` runs one worker per CPU, so give each worker its own database and
-  temporary directory. `--durations=10` lists the slowest tests. For Django,
+  own tools: pytest runs tests one at a time, and the `pytest-xdist` plugin
+  runs them in workers. Its `-n auto` starts one per CPU, ignoring a shared
+  machine, so run `-n <budget>`, the machine's test budget the sanity checks
+  guide's "Tests: time" section names, never `-n auto` alone. Give each
+  worker its own database and temporary directory. `--durations=10` lists the slowest tests. For Django,
   its piece names the test runner's flags.
 - Test time limits with Python. Apply the "Tests: time limits" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with pytest,

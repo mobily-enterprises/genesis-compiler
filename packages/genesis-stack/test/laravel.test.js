@@ -72,3 +72,8 @@ test("a Laravel app with a missing or unknown APP_ENV refuses to boot", async ()
   assert.match(laravel, /`config\('app\.declared_env'\)`, which `config\/app\.php` sets to `env\('APP_ENV'\)` without a fallback/u);
   assert.doesNotMatch(laravel, /`APP_ENV` falls back to `production`, `APP_DEBUG`/u);
 });
+
+test("the php piece sizes paratest from the machine's test budget", async () => {
+  const guidance = section(await read("php"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /`--processes <budget>`, the machine's test budget the sanity checks guide's "Tests: time" section names, never a fixed number/u);
+});

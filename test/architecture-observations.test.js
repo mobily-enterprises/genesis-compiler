@@ -58,7 +58,10 @@ test('controller matching uses protocol and scope for local, RPC, WebSocket and 
     const document = observations(protocol);
     const joined = connectArchitectureObservations(document, files);
     assert.equal(joined.connections[0].controllerFileId, files[1].id);
+    assert.equal(joined.connections[0].entryId, 'entry:save');
+    assert.deepEqual(joined.connections[0].evidence, [...document.operationUses[0].evidence, ...document.entryOperations[0].evidence]);
     assert.equal(joined.components[0].subsystemId, 'directory:ui');
+    assert.deepEqual([joined.pages[0].fileId, joined.pages[0].subsystemId], [files[0].id, 'directory:ui']);
     document.operationUses[0].key = { ...document.operationUses[0].key, scope: 'other-service' };
     assert.equal(connectArchitectureObservations(document, files).connections[0].resolution, 'unresolved');
   }
@@ -85,22 +88,60 @@ test('package components retain external ownership and cannot join a different p
   assert.throws(() => connectArchitectureObservations(document, files, packages), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID' });
 });
 
-test('invalid observations reject identity, evidence, scope, ranges and containment errors', () => {
-  const invalid = [
-    value => value.inputs[0].hash = 'old-hash',
-    value => value.inputs[0].path = '../outside.swift',
-    value => value.components[0].id = 'screen:save',
-    value => value.componentUses[0].componentId = 'missing',
-    value => value.pages[0].evidence[0].end.line = 100,
-    value => value.pages[0].evidence[0].end.column = 1,
-    value => delete value.operationUses[0].key.scope,
-    value => value.pages[0].parentId = 'screen:save',
-    value => value.entryOperations[0].controllerFile = 'external.ts',
-  ];
-  for (const change of invalid) {
-    const document = observations(); change(document);
-    assert.throws(() => validateArchitectureObservations(document, { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID' });
+// Each refusal names its own rule, so a case refused by another rule first proves nothing about its own.
+test('invalid observations reject identity, evidence, scope, ranges and containment errors', async t => {
+  const withImport = change => value => {
+    value.imports = [{ id: 'import:save', fromFile: files[0].path, targetFile: files[1].path, specifier: 'engine', names: ['save_game'], typeOnly: false, resolution: 'resolved', evidence: evidence(files[0]) }];
+    change(value.imports[0]);
+  };
+  const invalid = {
+    'stale input hash': [value => value.inputs[0].hash = 'old-hash', /^Input ui\/Screen\.swift does not match the indexed source/u],
+    'input outside the project': [value => value.inputs[0].path = '../outside.swift', /canonical project path and content hash/u],
+    'duplicate input': [value => value.inputs.push({ ...value.inputs[0] }), /^Duplicate input ui\/Screen\.swift\.$/u],
+    'no adapter': [value => value.adapter = '', /adapter identity is required/u],
+    'missing capability': [value => delete value.capabilities.pages, /Missing or invalid pages capability/u],
+    'diagnostic without a message': [value => value.diagnostics = [{ code: 'NOTE' }], /diagnostics must contain code and message/u],
+    'pages not an array': [value => delete value.pages, /^pages must be an array\.$/u],
+    'identity shared across collections': [value => value.components[0].id = 'screen:save', /Invalid or duplicate components identity/u],
+    'no resolution': [value => delete value.pages[0].resolution, /screen:save needs an explicit resolution/u],
+    'no evidence': [value => value.pages[0].evidence = [], /screen:save needs source evidence/u],
+    'evidence of another hash': [value => value.pages[0].evidence[0].hash = 'other-hash', /screen:save evidence must reference a declared input hash/u],
+    'range past the source': [value => value.pages[0].evidence[0].end.line = 100, /screen:save range exceeds its source/u],
+    'empty range': [value => value.pages[0].evidence[0].end.column = 1, /screen:save has an impossible source range/u],
+    'page without a title': [value => value.pages[0].title = '', /screen:save requires title, surface/u],
+    'page outside the inputs': [value => value.pages[0].file = 'other.swift', /screen:save must identify a declared input file/u],
+    'page its own parent': [value => value.pages[0].parentId = 'screen:save', /^Containment cycle at screen:save\.$/u],
+    'component without a title': [value => value.components[0].title = '', /component:save-button requires a title/u],
+    'registration without a surface': [value => value.registrations[0].surface = '', /registration:save requires scoped registration identity/u],
+    'registration of an unknown page': [value => value.registrations[0].pageId = 'screen:missing', /registration:save refers to an unknown definition/u],
+    'use of an unknown component': [value => value.componentUses[0].componentId = 'missing', /use:button refers to an unknown definition/u],
+    'use under an unknown parent': [value => value.componentUses[0].parentId = 'missing', /use:button refers to an unknown definition/u],
+    'key without a scope': [value => delete value.operationUses[0].key.scope, /requires protocol, scope and operation identity/u],
+    'key with an empty field': [value => value.entryOperations[0].key = { ...value.entryOperations[0].key, version: '' }, /entry:save fields must be non-empty strings/u],
+    'lowercase HTTP method': [value => value.entryOperations[0].key = { ...value.entryOperations[0].key, protocol: 'http', method: 'post' }, /entry:save requires an uppercase HTTP method/u],
+    'controller outside the inputs': [value => value.entryOperations[0].controllerFile = 'external.ts', /entry:save must identify a declared input file/u],
+    'empty controller symbol': [value => value.entryOperations[0].controllerSymbol = '', /entry:save has an invalid symbol/u],
+    'import without type-only classification': [withImport(use => delete use.typeOnly), /import:save requires imported names, a specifier and type-only classification/u],
+    'import evidenced only elsewhere': [withImport(use => use.evidence = evidence(files[1])), /import:save needs evidence in its importing file/u],
+    'import of an unknown target': [withImport(use => use.targetFile = 'other.swift'), /import:save must identify a declared input file/u],
+  };
+  const baseline = observations();
+  withImport(() => {})(baseline);
+  assert.equal(validateArchitectureObservations(baseline, { files }), baseline, 'the unchanged document, with an import, is valid');
+  for (const [label, [change, message]] of Object.entries(invalid)) {
+    await t.test(label, () => {
+      const document = observations(); change(document);
+      assert.throws(() => validateArchitectureObservations(document, { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID', message });
+    });
   }
+});
+
+test('evidence may end at the start of the line after its source', () => {
+  const document = observations();
+  document.pages[0].evidence[0].end = { line: files[0].lines + 1, column: 1 };
+  assert.equal(validateArchitectureObservations(document, { files }), document);
+  document.pages[0].evidence[0].end = { line: files[0].lines + 1, column: 2 };
+  assert.throws(() => validateArchitectureObservations(document, { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID', message: /range exceeds its source/u });
 });
 
 test('unselected languages still have directory ownership and honest unavailable symbols', async t => {
@@ -157,6 +198,11 @@ test('functions, calls and entry points validate with optional record fields', (
   assert.equal(joined.connections[0].fromFunctionId, document.functions[3].id);
   assert.equal(joined.connections[0].controllerFunctionId, document.functions[0].id);
   assert.equal(joined.connections[0].certainty, 'exact');
+  // An entry point may name its page, component, operation and action, and functions their container and export.
+  const linked = callDocument();
+  linked.functions[1] = { ...linked.functions[1], container: 'Backend', exported: true };
+  linked.entryPoints[0] = { ...linked.entryPoints[0], pageId: 'screen:save', componentId: 'component:save-button', operationKey: linked.entryOperations[0].key, actionId: 'game.save' };
+  assert.equal(validateArchitectureObservations(linked, { files }), linked);
 });
 
 test('exact calls come from a checker, injection, action route, self or argument-flow resolver', () => {
@@ -167,7 +213,7 @@ test('exact calls come from a checker, injection, action route, self or argument
   }
 });
 
-test('call-web contract violations are rejected', () => {
+test('call-web contract violations are rejected', async t => {
   const many = value => {
     const extra = Array.from({ length: 17 }, (_, index) => ({ ...fn(engine, 8, 'store'), id: `fn:${engine.path}#8:${index + 1}`, start: { line: 8, column: index + 1 }, end: { line: 8, column: index + 2 }, evidence: at(engine, 8, index + 1, 8, index + 2) }));
     value.functions.push(...extra);
@@ -205,10 +251,20 @@ test('call-web contract violations are rejected', () => {
     'entry with a dangling function': [value => value.entryPoints[0].functionIds = ['fn:engine/Command.rs#9:1'], /unknown definition/u],
     'dangling controller function': [value => value.entryOperations[0].controllerFunctionId = 'fn:engine/Command.rs#9:1', /unknown definition/u],
     'empty action id': [value => value.entryOperations[0].actionId = '', /invalid action identity/u],
+    'empty container': [value => value.functions[0].container = '', /has an invalid container/u],
+    'export flag not a boolean': [value => value.functions[0].exported = 'yes', /has an invalid export flag/u],
+    'callee with a NUL': [value => value.calls[2].callee = 'hooks\0name', /callee text must be at most 120 characters/u],
+    'entry without a title': [value => value.entryPoints[0].title = '', /entry:job:nightly needs a known kind and a title/u],
+    'entry on an unknown page': [value => value.entryPoints[0].pageId = 'component:save-button', /entry:job:nightly refers to an unknown page/u],
+    'entry on an unknown component': [value => value.entryPoints[0].componentId = 'screen:save', /entry:job:nightly refers to an unknown component/u],
+    'entry with an incomplete operation key': [value => value.entryPoints[0].operationKey = { protocol: 'http', scope: 'game' }, /entry:job:nightly requires protocol, scope and operation identity/u],
+    'entry with an empty action id': [value => value.entryPoints[0].actionId = '', /entry:job:nightly has an invalid action identity/u],
   };
   for (const [label, [change, message]] of Object.entries(invalid)) {
-    const document = callDocument(); change(document);
-    assert.throws(() => validateArchitectureObservations(document, { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID', message }, label);
+    await t.test(label, () => {
+      const document = callDocument(); change(document);
+      assert.throws(() => validateArchitectureObservations(document, { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID', message }, label);
+    });
   }
 });
 
@@ -295,6 +351,27 @@ test('merging rejects an invalid optional coverage that one document alone would
     second.capabilities = { ...second.capabilities, [capability]: 'bogus' };
     assert.throws(() => validateArchitectureObservations(second, { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID' }, capability);
     assert.throws(() => mergeArchitectureObservations([callDocument(), second], { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID', message: new RegExp(`Invalid ${capability} coverage`, 'u') }, capability);
+  }
+});
+
+test('merging keeps an identical record once, names every inspector and refuses conflicting or unnamed ones', async t => {
+  const first = observations();
+  await t.test('identical records', () => {
+    const merged = mergeArchitectureObservations([{ ...observations(), adapter: 'fixture-second' }, first], { files });
+    assert.deepEqual(merged.pages.map(({ id }) => id), ['screen:save']);
+    assert.deepEqual(merged.inputs.map(({ path }) => path), files.map(({ path }) => path));
+    assert.equal(merged.capabilities.pages, 'complete');
+    assert.equal(merged.adapter, 'fixture-native+fixture-second');
+  });
+  const refused = {
+    'no documents': [[], /At least one observation document is required/u],
+    'one inspector twice': [[first, observations()], /unique adapter identity/u],
+    'conflicting page': [[first, { ...observations(), adapter: 'fixture-second', pages: [{ ...first.pages[0], title: 'Save' }] }], /^Conflicting pages identity screen:save\.$/u],
+  };
+  for (const [label, [documents, message]] of Object.entries(refused)) {
+    await t.test(label, () => {
+      assert.throws(() => mergeArchitectureObservations(documents, { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID', message });
+    });
   }
 });
 
