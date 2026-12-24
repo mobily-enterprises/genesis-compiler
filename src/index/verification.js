@@ -1,7 +1,7 @@
 import { runProcess } from './process.js';
 import { asDiagnostic } from './errors.js';
 import { inspectionRoot } from './git.js';
-import { clearVerification, writeVerification } from './project-state.js';
+import { clearVerification, codebaseHash, writeVerification } from './project-state.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { missingStackResources } from './stack-preflight.js';
 import { readStack } from './stack.js';
@@ -61,6 +61,8 @@ export async function verifyProject({
   }
 
   await clearVerification(root);
+  // The code the commands run on: an edit made while they run (by another agent in this worktree) is never verified.
+  const codeHash = await codebaseHash(root);
   // Each section's wall time, reported as it passes, in the summary, and for the section that fails.
   const commands = [];
   let running = null;
@@ -93,13 +95,28 @@ export async function verifyProject({
       });
       commands.push({ label: command.label, argv: command.argv, durationMs });
     }
-    const evidence = await writeVerification({ projectRoot: root, stack });
     const total = commands.reduce((sum, { durationMs }) => sum + durationMs, 0);
+    const summary = `Passed ${commands.length} declared verification command${commands.length === 1 ? '' : 's'} in `
+      + `${wallTime(total)}: ${commands.map(({ label, durationMs }) => `${label} ${wallTime(durationMs)}`).join(', ')}.`;
+    if (await codebaseHash(root) !== codeHash) {
+      const changed = {
+        code: 'VERIFICATION_CODE_CHANGED',
+        message: 'The code changed while verification ran, so no evidence was recorded; run genesis verify again once '
+          + 'nothing edits the project (or the commands themselves write files Git sees).',
+      };
+      return {
+        contract: GENESIS_CONTRACTS.verification,
+        status: 'passed',
+        summary: `${summary} ${changed.message}`,
+        commands,
+        diagnostics: [changed],
+      };
+    }
+    const evidence = await writeVerification({ projectRoot: root, stack, codeHash });
     return {
       contract: GENESIS_CONTRACTS.verification,
       status: 'passed',
-      summary: `Passed ${commands.length} declared verification command${commands.length === 1 ? '' : 's'} in `
-        + `${wallTime(total)}: ${commands.map(({ label, durationMs }) => `${label} ${wallTime(durationMs)}`).join(', ')}.`,
+      summary,
       commands,
       evidence,
       diagnostics: [],

@@ -17,7 +17,7 @@ function commandRecords(stack) {
 
 // The project's own files by their Git identities: Git answers for every file it knows unchanged without reading it,
 // so checking the evidence reads only the files changed since the last commit or staging, however large the codebase.
-async function codebaseHash(projectRoot) {
+export async function codebaseHash(projectRoot) {
   const identities = await gitVisibleFileIdentities(projectRoot, { includePath: isProjectContentPath });
   return sha256(stableJson([...identities].map(([file, { oid, mode }]) => ({ path: file, oid, mode }))));
 }
@@ -76,11 +76,12 @@ export async function clearVerification(projectRoot) {
   await rm(path.join(projectRoot, VERIFICATION_PATH), { force: true });
 }
 
-export async function writeVerification({ projectRoot, stack }) {
+/** Evidence for `codeHash`, the code the commands ran on (the code as it is now by default). */
+export async function writeVerification({ projectRoot, stack, codeHash = null }) {
   const location = path.join(projectRoot, VERIFICATION_PATH);
   const evidence = {
     schemaVersion: SCHEMA_VERSION,
-    codeHash: await codebaseHash(projectRoot),
+    codeHash: codeHash ?? await codebaseHash(projectRoot),
     stackHash: stack.identityHash,
     commands: commandRecords(stack),
   };
