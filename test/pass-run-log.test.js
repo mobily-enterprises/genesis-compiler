@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { inspectPassRun, logPassRunEvent, PASS_RUN_SCHEMA } from '../src/index.js';
-import { runCliInProcess, testProject } from './helpers.js';
+import { MASTER_PASS } from '../src/index/passes.js';
+import { countedWork, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const git = async (root, args) => (await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root })).stdout.trim();
@@ -287,4 +288,38 @@ test('the run log refuses catch-up records, and still reads a run logged with th
   assert.deepEqual(review.runs.map(({ kind, endedAt, itemsDone }) => [kind, endedAt !== null, itemsDone]), [['full', true, 0], ['catch-up', true, 2]]);
   assert.deepEqual(status.running, []);
   assert.equal(status.current, 'between passes');
+});
+
+// 24 Dec 2026 (review): every logged step measured each settled pass against HEAD again, two Git processes a pass,
+// though passes that found nothing settle at the commit the one before them did. A step and a read of the run measure
+// each distinct seen-through commit once, and never grow with the events logged: the same Git processes after 2 events
+// as after 200, and with one settled pass as with ten settled at one commit.
+test('logging a step and inspecting the run cost the same Git processes after 2 events as after 200, and for one settled pass as for ten at one commit', async (t) => {
+  const passes = MASTER_PASS.order;
+  const running = passes.at(-1);
+  const work = {};
+  for (const events of [2, 200]) {
+    for (const settled of [passes.slice(0, 1), passes.slice(0, -1)]) {
+      const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+      const start = await commit(root, 'src/b.js', 'b\n', 'Start');
+      const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+      await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes });
+      for (const pass of settled) await log({ kind: 'settled', pass, seenThrough: start });
+      await log({ kind: 'pass-start', pass: running, runKind: 'full', from: start, itemsTotal: events + 1 });
+      // The rest of the run's steps, as logging them stores them, written at once.
+      const { event: stored } = await log({ kind: 'item-done', pass: running, item: 'src/a.js' });
+      const lines = Array.from({ length: events - 1 }, (_, index) => `${JSON.stringify({ ...stored, seq: stored.seq + index + 1 })}\n`);
+      await appendFile(path.join(root, '.git/genesis/passes/master-pass.events.jsonl'), lines.join(''));
+      await commit(root, 'src/a.js', 'a changed\n', 'Later work');
+      const step = await countedWork(() => log({ kind: 'item-done', pass: running, item: 'src/b.js' }));
+      const read = await countedWork(() => inspectPassRun({ projectRoot: root }));
+      const pass = read.result.passes.find(({ id }) => id === running);
+      assert.deepEqual([pass.runs[0].itemsDone, read.result.counts.passes, read.result.passes[0].behindBy.commits], [events + 1, passes.length, 1]);
+      work[`${events} events, ${settled.length} settled`] = { step: step.git, read: read.git };
+    }
+  }
+  t.diagnostic(`Git processes: ${JSON.stringify(work)}`);
+  const counts = Object.values(work);
+  assert.ok(counts[0].step > 0 && counts[0].read > 0, JSON.stringify(counts[0]));
+  assert.deepEqual(counts.slice(1), counts.slice(1).map(() => counts[0]), JSON.stringify(work));
 });

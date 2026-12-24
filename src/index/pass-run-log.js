@@ -261,19 +261,28 @@ function derived(status) {
 }
 
 // HEAD's commit, and, for each pass with a seen-through commit, the commits and changed lines since it, measured
-// against HEAD now; and the counts of passes whose own run is done and of those settled at HEAD.
+// against HEAD now, once for each distinct commit: passes that found nothing settle where the one before them did; and
+// the counts of passes whose own run is done and of those settled at HEAD.
 async function withHead(root, status) {
   if (!status) return status;
   const head = await runGitText(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).catch(() => '');
   status.headCommit = head ? { id: head, short: await runGitText(root, ['rev-parse', '--short', head]) } : null;
+  const behind = new Map();
+  const behindBy = (commit) => {
+    if (!behind.has(commit)) {
+      behind.set(commit, Promise.all([
+        runGitText(root, ['rev-list', '--count', `${commit}..HEAD`]),
+        runGitText(root, ['diff', '--shortstat', commit, 'HEAD', '--']),
+      ]).then(([count, stat]) => ({
+        commits: Number(count),
+        lines: [...stat.matchAll(/(\d+) (?:insertion|deletion)/gu)].reduce((total, [, n]) => total + Number(n), 0),
+      })));
+    }
+    return behind.get(commit);
+  };
   await Promise.all(status.passes.map(async (pass) => {
     if (!pass.seenThrough || !head) return;
-    const [count, stat] = await Promise.all([
-      runGitText(root, ['rev-list', '--count', `${pass.seenThrough.id}..HEAD`]),
-      runGitText(root, ['diff', '--shortstat', pass.seenThrough.id, 'HEAD', '--']),
-    ]);
-    const changed = [...stat.matchAll(/(\d+) (?:insertion|deletion)/gu)].reduce((total, [, n]) => total + Number(n), 0);
-    pass.behindBy = { commits: Number(count), lines: changed };
+    pass.behindBy = { ...await behindBy(pass.seenThrough.id) };
   }));
   status.counts = {
     passes: status.passes.length,
