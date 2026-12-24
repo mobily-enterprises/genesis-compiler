@@ -19,9 +19,9 @@ function testLocations(stack) {
   if (lines.length === 1 && lines[0] === '- Nothing.') return [];
   return lines.map((line) => {
     const location = LOCATION_LINE.exec(line)?.[1];
-    // Only a canonical path can match the paths Git lists: no `./`, `//`, `.` or `..` segment, nothing absolute.
-    if (!location || location.startsWith('/') || location.split('/').includes('..') || location === '.'
-      || canonical(location.replace(/\/$/u, '')) !== location.replace(/\/$/u, '')) {
+    // Only a canonical path can match the paths Git lists: no `./`, `//`, `.` or `..` segment, nothing absolute, and a
+    // folder's one trailing `/` (normalizing keeps it, and folds a doubled one).
+    if (!location || canonical(location) !== location) {
       throw new GenesisError('TEST_LOCATIONS_INVALID', `genesis/stack.md \`## Test locations\`: "${line}" is not an entry; write each as - \`path/to/file\` or - \`path/to/folder/\`, or the one line - Nothing.`);
     }
     return location;

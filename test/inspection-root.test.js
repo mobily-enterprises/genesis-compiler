@@ -192,7 +192,8 @@ test('inspect tests lists the files under the declared test locations, and nothi
 
   // Entries that would silently match nothing are refused: a `./` or `//` path, and a folder without its `/`.
   const declared2 = await readFile(stack, 'utf8');
-  for (const [entry, phrase] of [['./test/', 'is not an entry'], ['test//fixtures/', 'is not an entry'], ['test', 'add its trailing `/`']]) {
+  for (const [entry, phrase] of [['./test/', 'is not an entry'], ['test//fixtures/', 'is not an entry'], ['test//', 'is not an entry'],
+    ['test', 'add its trailing `/`']]) {
     await writeFile(stack, declared2.replace('- `test/`', `- \`${entry}\``));
     await assert.rejects(inspectTests({ projectRoot: root }), (error) => error.code === 'TEST_LOCATIONS_INVALID'
       && error.message.includes(phrase), entry);
