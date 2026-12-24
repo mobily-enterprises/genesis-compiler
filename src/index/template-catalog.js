@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
-import { TEMPLATE_FOLDER, readGitSnapshot } from './template-source.js';
+import { TEMPLATE_FOLDER, readGitFile } from './template-source.js';
 import { readStack } from './stack.js';
 import { stackPackageDirectory } from './stack-catalog.js';
 
@@ -81,10 +81,11 @@ export async function listTemplates({ projectRoot = process.cwd(), stackPackages
     namespaces.add(source.namespace);
     let catalog = source.catalog;
     if (!catalog) {
-      const snapshot = await readGitSnapshot({ repository: source.repository, branch: source.branch || 'main', scratchRoot });
-      const file = snapshot.files.find(({ path: name }) => name === 'genesis.templates.json');
-      if (!file) throw templateCatalogError(`${source.namespace} does not contain genesis.templates.json.`);
-      try { catalog = JSON.parse(file.contents.toString('utf8')); }
+      const contents = await readGitFile({
+        repository: source.repository, branch: source.branch || 'main', file: 'genesis.templates.json', scratchRoot,
+      });
+      if (!contents) throw templateCatalogError(`${source.namespace} does not contain genesis.templates.json.`);
+      try { catalog = JSON.parse(contents.toString('utf8')); }
       catch { throw templateCatalogError(`${source.namespace}/genesis.templates.json is not valid JSON.`); }
     }
     templates.push(...parseTemplateCatalog(catalog, source.namespace));
