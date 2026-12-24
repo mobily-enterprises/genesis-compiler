@@ -172,6 +172,17 @@ test("the README names each output JSKIT proposes Resource estimates for", async
   for (const id of outputs) assert.ok(proposal.includes(`\`${id}\``), id);
 });
 
+// A backslash does not escape a backtick inside a Markdown code span: the text renders mangled, and an agent that copies
+// it writes a heading or line its parser refuses. A span that holds backticks is delimited with double backticks.
+test("no piece or README escapes a backtick with a backslash", async () => {
+  const directory = path.join(root, "stacks/pieces");
+  for (const name of (await readdir(directory)).filter((file) => file.endsWith(".md"))) {
+    assert.doesNotMatch(await readFile(path.join(directory, name), "utf8"), /\\`/u, name);
+  }
+  assert.doesNotMatch(await readFile(path.join(root, "README.md"), "utf8"), /\\`/u, "README.md");
+  assert.ok((await readFile(path.join(directory, "nodejs.md"), "utf8")).includes("`` ### Discovery `npm`: Direct dependencies ``"));
+});
+
 test("no piece proposes a step that runs a program from a Python environment's bin other than its python", async () => {
   // A virtual environment's console scripts name its interpreter by the environment's absolute path in their first
   // line, so they stop starting once an app runs from another folder than the one it was built in, as a host may run

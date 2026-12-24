@@ -130,7 +130,7 @@ policy. Neither the catalog nor the project stores host observations or limits.
 
 Each package-ecosystem language piece proposes a host's opaque
 `Connected development` section containing only
-`- Default package type: \`<type>\``:
+`` - Default package type: `<type>` ``:
 
 | Piece | Default |
 | --- | --- |
