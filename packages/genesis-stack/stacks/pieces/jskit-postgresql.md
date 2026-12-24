@@ -84,7 +84,7 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
   proves that every migration still builds, from empty on PostgreSQL, the schema
   the tests run on; it fails, naming what differs, when a migration builds
   something else on each replay. An older `@jskit-ai/jskit-catalog` without the
-  command prints its usage and fails: run `jskit update`.
+  command prints its usage and fails: run `npm run jskit:update`.
 
 ## Verification
 

@@ -167,6 +167,15 @@ test("each JSKIT database piece declares the full-history migration check, which
   assert.match(flat(section("Guidance")), /`npm run verify` runs exactly these sections, in the same order, browser included, and with a database piece `jskit migration-history` last/u);
 });
 
+// A bare `jskit` is not on a project's PATH; JSKIT apps move to a newer release with their own script.
+test("each JSKIT database piece names the one update command the jskit piece names", async () => {
+  for (const id of ["jskit-mysql", "jskit-postgresql"]) {
+    const guidance = flat((await piece(id)).section("Guidance"));
+    assert.match(guidance, /prints its usage and fails: run `npm run jskit:update`/u, id);
+    assert.doesNotMatch(guidance, /run `jskit update`/u, id);
+  }
+});
+
 // The piece is copied into every JSKIT project's session, where a bare `#241` reads as that project's own issue.
 test("the JSKIT pieces cite no bare issue number", async () => {
   for (const id of ["jskit", "jskit-mysql", "jskit-postgresql", "jskit-redis", "jskit-bucket"]) {
