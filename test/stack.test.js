@@ -1420,3 +1420,40 @@ ${cityRegions}
     );
   }
 });
+
+// One selection of two components that declare the same resource id follows the rule two selections follow: a
+// same-kind id is written once, and another kind refuses naming both components.
+test('one selection of components sharing a resource id writes it once, or refuses another kind naming both', async (t) => {
+  const root = await testProject(t, { stack: [], syncSkills: false });
+  const added = await addStackPieces({ pieces: ['jskit-mysql', 'laravel-mysql'], projectRoot: root });
+  const resources = parseStackResourceLines(
+    resourcesSection(await readFile(path.join(root, 'genesis/stack.md'), 'utf8')).split('\n'),
+    { path: 'genesis/stack.md' },
+  );
+  assert.deepEqual(resources.map(({ id, kind }) => [id, kind]), [['database', 'mysql']]);
+  assert.deepEqual(added.addedResources.map(({ component, id }) => [component, id]), [['jskit-mysql', 'database']]);
+
+  const other = await testProject(t, { stack: [], syncSkills: false });
+  await assert.rejects(
+    addStackPieces({ pieces: ['jskit-mysql', 'django-postgresql'], projectRoot: other }),
+    (error) => error.code === 'STACK_RESOURCE_CONFLICT'
+      && /`jskit-mysql`/u.test(error.message) && /`django-postgresql`/u.test(error.message),
+  );
+});
+
+// A catalogue release can give two selected components conflicting defaults; the project adopted neither, so reading
+// its Stack goes on, with the proposal pending, and only adopting it refuses.
+test('conflicting Environment defaults a project has not adopted stay a pending proposal on read', async () => {
+  const { projectOwnedStackContracts } = await import('../src/index/stack-project-contracts.js');
+  const component = (id, value) => ({
+    id, requires: [], resources: [], environmentFiles: [], verificationCommands: [], extensions: [],
+    environmentDefaults: [{ name: 'DB_CLIENT', value }],
+  });
+  const read = projectOwnedStackContracts({
+    components: [component('first', 'mysql2'), component('second', 'pg')],
+    knownSectionNames: new Set(['Components']),
+    sections: new Map([['Components', []]]),
+  });
+  assert.equal(read.environmentDefaultLines, null);
+  assert.deepEqual(read.pendingSections.map(({ name }) => name), ['Environment defaults']);
+});
