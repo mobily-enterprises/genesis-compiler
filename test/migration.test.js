@@ -112,7 +112,7 @@ test('a legacy project whose Program cannot be read is not migrated', async (t) 
     migrate({ projectRoot: root }),
     (error) => error.code === 'PROJECT_FORMAT_MIGRATION_UNAVAILABLE' && error.details?.cause?.code === 'PROGRAM_INVALID',
   );
-  await assert.rejects(access(path.join(root, 'genesis/version')));
+  await assert.rejects(access(path.join(root, 'genesis/version')), { code: 'ENOENT' });
 });
 
 test('format 1 migration snapshots effective component operations as project contracts', async (t) => {

@@ -79,8 +79,8 @@ test('a pass run logs one event line per step and keeps a status a host reads, i
   // The text a person reads: the run's state and step, then each pass with the commit it saw through and how far behind.
   const reviewShort = await git(root, ['rev-parse', '--short', reviewFix]);
   const running = await runCliInProcess(['inspect', 'run', '--project-root', root]);
-  assert.equal(running.stdout, `master-pass: running, deslop (full)\n  review: settled, seen through ${reviewShort}, behind 1 commits\n`
-    + `  security-pass: settled, seen through ${reviewShort}, behind 1 commits\n  deslop: running\n`, running.stderr);
+  assert.equal(running.stdout, `master-pass: running, deslop (full)\n  review: settled, seen through ${reviewShort}, behind 1 commit\n`
+    + `  security-pass: settled, seen through ${reviewShort}, behind 1 commit\n  deslop: running\n`, running.stderr);
   status = await log({ kind: 'settled', pass: 'deslop', seenThrough: deslopFix });
   assert.deepEqual(status.passes.find(({ id }) => id === 'review').behindBy, { commits: 1, lines: 2 });
   assert.ok(status.passes.every(({ state }) => state === 'settled'));
@@ -430,7 +430,6 @@ test('a logged step measures behindBy only on settled, pass-end and end, and ins
   assert.equal(work[5], work[1], JSON.stringify(work));
 });
 
-
 // 24 Dec 2026 (test pass): no test refused a run Genesis does not know, an event before the run's start or a message
 // that is not text, or proved that a run's fixes add up per file and that a new start begins the run's files afresh.
 // Each step is a subtest, so a break of one fails that step and the rest still run.
@@ -475,6 +474,11 @@ test('the run log refuses what it cannot place, adds a run\'s fixes up per file,
     assert.deepEqual(run.files, [{ path: 'src/a.js', added: 3, removed: 1 }, { path: 'src/b.js', added: 1, removed: 1 }]);
     assert.deepEqual(status.changes.map(({ files }) => files), [
       [{ path: 'src/a.js', added: 2, removed: 1 }], [{ path: 'src/a.js', added: 1, removed: 0 }, { path: 'src/b.js', added: 1, removed: 1 }]]);
+  });
+  await t.test('a pass behind by more than one commit reads in the plural', async () => {
+    await log({ kind: 'settled', pass: 'review', seenThrough: start });
+    const shown = await runCliInProcess(['inspect', 'run', '--project-root', root]);
+    assert.match(shown.stdout, /^ {2}review: settled, seen through [0-9a-f]+, behind 2 commits$/mu, shown.stderr);
   });
 
   await t.test('a new start begins the run\'s files afresh', async () => {
