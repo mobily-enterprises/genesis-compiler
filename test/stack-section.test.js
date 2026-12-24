@@ -54,19 +54,21 @@ test('batch inspection preserves explicit directory scope and rejects invalid na
     code: 'GIT_REPOSITORY_REQUIRED',
   });
   const nonempty = { name: 'TypeError', message: 'Stack section inspection requires a nonempty names array.' };
+  const distinct = { name: 'TypeError', message: 'Stack section inspection requires distinct names.' };
+  const singleLine = { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' };
   for (const [names, refusal] of [
     [undefined, nonempty],
     [[], nonempty],
     ['Consumer operation', nonempty],
-    [['Consumer operation', 'Consumer operation'], { name: 'TypeError', message: 'Stack section inspection requires distinct names.' }],
-    [[''], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
-    [['  '], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
-    [['Consumer\noperation'], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
-    [['Consumer\roperation'], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
-    [['Consumer\0operation'], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
-    [['## Consumer operation'], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
+    [['Consumer operation', 'Consumer operation'], distinct],
+    [[''], singleLine],
+    [['  '], singleLine],
+    [['Consumer\noperation'], singleLine],
+    [['Consumer\roperation'], singleLine],
+    [['Consumer\0operation'], singleLine],
+    [['## Consumer operation'], singleLine],
     // Names are compared once trimmed, so the same name with spaces around it is the same name twice.
-    [['Consumer operation', ' Consumer operation '], { name: 'TypeError', message: 'Stack section inspection requires distinct names.' }],
+    [['Consumer operation', ' Consumer operation '], distinct],
   ]) {
     await assert.rejects(inspectStackSections({ names, projectRoot, rootMode: 'directory' }), refusal, JSON.stringify(names));
   }
