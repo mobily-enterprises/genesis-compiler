@@ -718,10 +718,21 @@ function writeResult(command, result) {
   line(process.stdout, `${command}: ${result.status}`);
 }
 
-async function hookSessionInput(environment = process.env) {
-  if (!environment[HOST_CONTEXT_RESOLVER_ENV]) return {};
-  let source = environment[HOST_CONTEXT_INPUT_ENV];
-  if (source === undefined && !process.stdin.isTTY) {
+// How long a Claude part with no host resolver waits for its input: Claude writes it at once and closes it, and a caller
+// that never closes standard input still gets the guide, rendered by each part.
+const CLAUDE_INPUT_WAIT_MS = 1_000;
+
+// The host's native hook input. Without a host resolver only a Claude part reads it, for the session id its parts share
+// one render under, and input that does not read or arrive in time gives no id rather than failing the hook.
+async function hookSessionInput({ claudePart = false } = {}, environment = process.env) {
+  if (environment[HOST_CONTEXT_RESOLVER_ENV]) return hostHookInput(environment);
+  if (!claudePart) return {};
+  try { return await hostHookInput(environment, CLAUDE_INPUT_WAIT_MS); } catch { return {}; }
+}
+
+// Standard input, at most 16 KiB, or null when `waitMs` passes before it ends.
+async function standardInput(waitMs) {
+  const reading = (async () => {
     const chunks = [];
     let bytes = 0;
     for await (const chunk of process.stdin) {
@@ -731,8 +742,26 @@ async function hookSessionInput(environment = process.env) {
       }
       chunks.push(chunk);
     }
-    source = Buffer.concat(chunks).toString('utf8');
+    return Buffer.concat(chunks).toString('utf8');
+  })();
+  if (waitMs === undefined) return reading;
+  let timer;
+  const expired = new Promise((resolve) => { timer = setTimeout(resolve, waitMs, null); });
+  try {
+    const source = await Promise.race([reading, expired]);
+    if (source === null) {
+      reading.catch(() => {});
+      process.stdin.destroy();
+    }
+    return source;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+async function hostHookInput(environment, waitMs) {
+  let source = environment[HOST_CONTEXT_INPUT_ENV];
+  if (source === undefined && !process.stdin.isTTY) source = await standardInput(waitMs);
   if (!String(source || '').trim()) return {};
   let input;
   try {
@@ -798,6 +827,21 @@ function withProjectFormatWarning(result, projectFormat, diagnostic) {
   };
 }
 
+// Part 1's render of this session start, for a later Claude part, or null once stderr says why the part renders the
+// guide itself.
+async function sharedClaudeRender(file, part, startedAt) {
+  const shared = await readClaudeSessionRender(file, { since: startedAt - CLAUDE_SESSION_FRESH_MS })
+    .catch((error) => ({ status: 'failed', error }));
+  if (shared.status === 'read') return shared;
+  const reason = {
+    timeout: `did not arrive within ${CLAUDE_SESSION_WAIT_MS / 1000} seconds`,
+    mismatch: 'does not match its hash',
+    failed: `could not be read: ${shared.error?.message}`,
+  }[shared.status];
+  line(process.stderr, `WARNING: CLAUDE_SESSION_RENDER_UNAVAILABLE: Part 1's render for this session ${reason}. Part ${part} rendered the guide itself.`);
+  return null;
+}
+
 // 128 + SIGTERM: a run told to stop never reads as a full answer, even when the work it stopped then completes.
 const TERMINATED_STATUS = 143;
 
@@ -846,23 +890,14 @@ async function runCommandLine(argv, signal, listen) {
           (scope === 'session' && process.env[SESSION_CONTEXT_INSTALLED_ENV] === '1')) {
         hookResult = { kind: scope, status: 'ready', output: '' };
       } else {
-        const nativeSession = await hookSessionInput();
+        const nativeSession = await hookSessionInput({ claudePart: options.claudePart !== undefined });
         if (options.claudePart !== undefined) {
           claudeRender = await claudeSessionRenderFile(projectRoot, nativeSession.providerSessionId);
-          if (claudeRender && options.claudePart !== '1') {
-            const shared = await readClaudeSessionRender(claudeRender, { since: startedAt - CLAUDE_SESSION_FRESH_MS })
-              .catch((error) => ({ status: 'failed', error }));
-            if (shared.status === 'read') {
-              hookResult = { kind: 'session', status: 'ready', output: shared.text };
-              sharedHostCharacters = shared.hostCharacters;
-            } else {
-              const reason = {
-                timeout: `did not arrive within ${CLAUDE_SESSION_WAIT_MS / 1000} seconds`,
-                mismatch: 'does not match its hash',
-                failed: `could not be read: ${shared.error?.message}`,
-              }[shared.status];
-              line(process.stderr, `WARNING: CLAUDE_SESSION_RENDER_UNAVAILABLE: Part 1's render for this session ${reason}. Part ${options.claudePart} rendered the guide itself.`);
-            }
+          const shared = claudeRender && options.claudePart !== '1'
+            ? await sharedClaudeRender(claudeRender, options.claudePart, startedAt) : null;
+          if (shared) {
+            hookResult = { kind: 'session', status: 'ready', output: shared.text };
+            sharedHostCharacters = shared.hostCharacters;
           }
         }
         if (!hookResult) {

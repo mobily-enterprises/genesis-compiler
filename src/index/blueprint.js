@@ -3,15 +3,17 @@ import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { BLUEPRINT_PATH } from './paths.js';
-import { normalizeSource } from './utils.js';
+import { normalizeSource, outsideFences } from './utils.js';
 
 export const BLUEPRINT_SKELETON_SOURCE = '# Blueprint\n\n';
 
 export function parseBlueprintSource(value, { requireDescription = false } = {}) {
   const source = normalizeSource(value);
-  // Exactly one title, with nothing but blank lines before it.
-  if (source.match(/^# Blueprint[ \t]*$/gmu)?.length !== 1
-      || source.slice(0, source.search(/^# Blueprint[ \t]*$/mu)).trim()) {
+  // Exactly one title, with nothing but blank lines before it; a line inside fenced code is description text.
+  const lines = source.split('\n');
+  const structural = outsideFences(lines);
+  const titles = lines.flatMap((line, index) => (structural[index] && /^# Blueprint[ \t]*$/u.test(line) ? [index] : []));
+  if (titles.length !== 1 || lines.slice(0, titles[0]).join('').trim()) {
     throw new GenesisError('BLUEPRINT_INVALID', 'Blueprint needs one `# Blueprint` title.', {
       path: BLUEPRINT_PATH,
     });

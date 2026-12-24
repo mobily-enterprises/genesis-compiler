@@ -208,7 +208,11 @@ test('session start regenerates ignored copies that are missing or outdated, wit
 
   // Claude starts its session hooks at once; on a fresh clone each writes whole files, and they deliver one guide.
   await removeCopies(root);
-  const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GENESIS_')));
+  // No session id, as no input arrives: each part renders the guide itself.
+  const environment = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GENESIS_'))),
+    GENESIS_HOST_CONTEXT_INPUT: '',
+  };
   const parts = await Promise.all(Array.from({ length: CLAUDE_SESSION_PARTS }, (_, index) => index + 1).map((part) => exec(
     process.execPath,
     [cli, 'hook', 'session', '--claude-part', String(part), '--project-root', root],
@@ -224,9 +228,8 @@ test('session start regenerates ignored copies that are missing or outdated, wit
   assert.equal(await status(root), '');
 });
 
-// A newer Genesis's OpenCode plugin is one of its copies: an older Genesis neither counts it stale nor rewrites it, so
-// two machines on different releases do not undo each other's plugin at every session start.
-test('an older Genesis leaves the OpenCode plugin a newer Genesis wrote, at session start and at sync', async (t) => {
+// A project whose copies Git ignores, with an OpenCode plugin that a newer Genesis (99.0.0) recorded writing.
+async function newerPluginProject(t) {
   const root = await testProject(t, { stack: [] });
   await writeFile(path.join(root, '.gitignore'), 'node_modules/\n');
   await syncSkills({ projectRoot: root });
@@ -236,6 +239,13 @@ test('an older Genesis leaves the OpenCode plugin a newer Genesis wrote, at sess
   const plugin = path.join(root, '.opencode/plugins/genesis-project-guidance.js');
   const newer = `${await own('plugins/opencode/project-guidance.js')}\n// Only the newer Genesis has this.\n`;
   await writeFile(plugin, newer);
+  return { root, manifestPath, manifest, plugin, newer };
+}
+
+// A newer Genesis's OpenCode plugin is one of its copies: an older Genesis neither counts it stale nor rewrites it, so
+// two machines on different releases do not undo each other's plugin at every session start.
+test('an older Genesis leaves the OpenCode plugin a newer Genesis wrote, at session start and at sync', async (t) => {
+  const { root, plugin, newer } = await newerPluginProject(t);
 
   assert.equal((await inspectSkills({ projectRoot: root })).ignored, 'current');
   await projectSessionContext({ projectRoot: root });
@@ -248,15 +258,7 @@ test('an older Genesis leaves the OpenCode plugin a newer Genesis wrote, at sess
 // 24 Dec 2026 (review, owner's answer to question 13): init and the hosts' adapter refresh are explicit, but they
 // still never replace a plugin a newer Genesis recorded writing; inspection does not compare it with this one's.
 test('init and the agent integrations sync leave the OpenCode plugin a newer Genesis wrote', async (t) => {
-  const root = await testProject(t, { stack: [] });
-  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n');
-  await syncSkills({ projectRoot: root });
-  const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
-  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  await writeFile(manifestPath, JSON.stringify({ ...manifest, genesisVersion: '99.0.0' }));
-  const plugin = path.join(root, '.opencode/plugins/genesis-project-guidance.js');
-  const newer = `${await own('plugins/opencode/project-guidance.js')}\n// Only the newer Genesis has this.\n`;
-  await writeFile(plugin, newer);
+  const { root, manifestPath, manifest, plugin, newer } = await newerPluginProject(t);
 
   assert.equal((await inspectAgentIntegrations({ projectRoot: root })).integrations.opencode.status, 'current');
   assert.equal((await syncAgentIntegrations({ projectRoot: root })).changedFiles.includes('.opencode/plugins/genesis-project-guidance.js'), false);
