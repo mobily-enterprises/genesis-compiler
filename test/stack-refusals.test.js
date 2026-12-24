@@ -141,7 +141,7 @@ test('a Stack package name that is not an ordinary npm package name is refused b
   }
 });
 
-test("a Stack catalogue read gives every reader the same pieces, which no reader can change", async (t) => {
+test('a Stack catalogue read gives every reader the same pieces, which no reader can change', async (t) => {
   const root = await scratch(t, 'genesis-stack-frozen-');
   await stackPackage(root, 'refusal-stack', { pieces: { 'alpha.md': piece('alpha'), 'beta.md': piece('beta').replace('- Nothing.', '- `alpha`') } });
   const first = (await readStackCatalog({ projectRoot: root, stackPackages: ['refusal-stack'] })).get('beta');
