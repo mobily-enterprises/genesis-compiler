@@ -127,3 +127,13 @@ test('context indexes only the requested paths, so it reads no file elsewhere ho
   }
   assert.deepEqual(outside, { 3: 0, 300: 0 });
 });
+
+test('context lists the first 100 functions of its paths and points at the index for the rest', async (t) => {
+  const source = Array.from({ length: 105 }, (_, index) => `export function step${String(index).padStart(3, '0')}() {}\n`).join('');
+  const root = await testProject(t, { stack: ['nodejs'], files: { 'src/steps.js': source } });
+  const result = await getContext({ projectRoot: root, paths: ['src/steps.js'] });
+  assert.equal(result.functions.length, 105);
+  const listed = result.context.split('\n').filter((line) => /^- \S+ `[^`]*step\d{3}\(\)`/u.test(line));
+  assert.equal(listed.length, 100);
+  assert.match(result.context, /\n- \.\.\. and 5 more; run the Genesis `index src\/steps\.js` operation\.\n/u);
+});

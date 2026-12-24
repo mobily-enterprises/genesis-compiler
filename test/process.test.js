@@ -88,3 +88,15 @@ test('AbortSignal cancels a finite command', async (t) => {
   setTimeout(() => controller.abort(), 50);
   await assert.rejects(promise, (error) => error?.code === 'PROCESS_ABORTED');
 });
+
+test('a command whose output passes its limit is stopped and refused, naming the limit', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-process-limit-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const command = ['-e', 'process.stdout.write("x".repeat(64 * 1024))'];
+  assert.equal((await runProcess(process.execPath, command, { cwd: root })).status, 0);
+  await assert.rejects(
+    runProcess(process.execPath, command, { cwd: root, maxBytes: 1024, code: 'LIMITED_EXEC_FAILED' }),
+    (error) => error?.code === 'LIMITED_EXEC_FAILED' && error.details.cause === 'GENESIS_PROCESS_OUTPUT_LIMIT'
+      && error.message.includes('exceeded its diagnostic output limit'),
+  );
+});
