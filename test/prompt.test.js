@@ -2898,8 +2898,10 @@ test('the docs\' task lists name deslop and review as passes, and list exactly t
   assert.deepEqual([...tasks.matchAll(/`([a-z-]+)`/gu)].map(([, task]) => task).sort(),
     genesis.PROMPT_TASKS.filter((task) => !passTasks.has(task)).sort());
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
-  const list = readme.slice(readme.lastIndexOf('\n\n', readme.indexOf('\n- `start` opens')), readme.indexOf('\n\nPrompt generation is read-only.'));
+  const first = readme.indexOf('\n\n- `start` opens');
+  const list = readme.slice(readme.lastIndexOf('\n\n', first - 1), readme.indexOf('\n\nPrompt generation is read-only.'));
   const intro = list.slice(0, list.indexOf('\n- `start` opens')).replace(/\s+/gu, ' ');
+  assert.match(intro, /task types/u, 'README introduces its task list');
   const listed = [...list.matchAll(/^- `([a-z-]+)`/gmu)].map(([, task]) => task);
   assert.deepEqual(listed, ['start', 'adopt', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
   assert.doesNotMatch(intro, /non-pass/u);
