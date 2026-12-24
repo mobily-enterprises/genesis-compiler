@@ -241,7 +241,10 @@ The Stack guidance gives the design system's own values for each of these.
   once, each in its own git worktree sharing the installed dependencies (never
   reinstall per worktree; remove the worktree when its work lands). Each step
   lands and is committed on its own as soon as it is done. Never shrink steps
-  to tiny nibbles.
+  to tiny nibbles. Genesis pass operations (`shots`, `break`, `passes log`)
+  run only in the main worktree, where the coordinator works: a linked
+  worktree has pass folders of its own, so they would read another ledger,
+  other breaks and other screenshots.
 - **Proof per step:** lint on the changed files, the framework's own UI/design
   checks, and the focused unit, component and database tests for what changed;
   every fix proven by a test that fails without it; never weaken or skip a

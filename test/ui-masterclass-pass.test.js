@@ -101,6 +101,13 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
   assert.equal((await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === ID).lastRun, '2026-03-01T10:00:00Z');
 });
 
+// 24 Dec 2026 (review): Genesis finds a pass's folder through `git rev-parse --git-path`, which in a linked worktree is
+// that worktree's own, so `shots`, `break` and `passes log` run in a step's worktree used another ledger and breaks.
+test('the UI masterclass pass runs Genesis pass operations only in the main worktree', async () => {
+  const skill = flat(await readFile(new URL(`../skills/genesis-${ID}/SKILL.md`, import.meta.url), 'utf8'));
+  assert.ok(skill.includes('Genesis pass operations (`shots`, `break`, `passes log`) run only in the main worktree, where the coordinator works: a linked worktree has pass folders of its own, so they would read another ledger, other breaks and other screenshots.'));
+});
+
 test('the UI masterclass pass runs only when a person names it: never recommended, never over a base a host chose, and never in a Master pass that names no passes', async (t) => {
   const root = await testProject(t, { stack: [] });
   await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
