@@ -224,6 +224,7 @@ export function buildCallWeb({ architecture, extractions, machineFunctions = [],
     if (!name) return language === 'shell' ? null : unresolved;
     if (receiver && PARENT_RECEIVERS.has(rootName(receiver))) return unresolved;
     const self = receiver !== null && SELF_RECEIVERS[language]?.includes(receiver);
+    const boundExternal = value => value && (entry.named.get(value)?.external || entry.namespaces.get(value)?.external);
     if (!receiver) {
       const binding = entry.named.get(name);
       if (binding?.target) {
@@ -233,6 +234,9 @@ export function buildCallWeb({ architecture, extractions, machineFunctions = [],
         const owners = entry.wildcards.map(wildcard => exportedFunctions(wildcard.target, name)).filter(targets => targets.length);
         if (owners.length === 1 && owners[0].length === 1) return found(owners[0], 'import-scope');
       }
+      // A package-bound name never reaches a project function, so name
+      // matching (rules 4 and 5) does not apply to it, as for receivers below.
+      if (boundExternal(name)) return null;
     } else if (!self) {
       const namespace = namespaceTarget(entry, receiver);
       if (namespace?.target) {
@@ -249,14 +253,12 @@ export function buildCallWeb({ architecture, extractions, machineFunctions = [],
     // literal, imported-package or builtin receiver never reaches a project
     // function, so name matching (rules 4 and 5) does not apply to it.
     const root = rootName(receiver);
-    const boundExternal = value => value && (entry.named.get(value)?.external || entry.namespaces.get(value)?.external);
     if (receiver && !self && (call.literal || boundExternal(root) || boundExternal(receiver) || BUILTIN_GLOBALS[language]?.has(root))) return null;
     const same = entry.byName.get(name) || [];
     if (same.length === 1) return found(same, 'same-file-name');
     const candidates = [...entry.imports].flatMap(file => generic.get(file)?.byName.get(name) || []);
     if (candidates.length >= 2 && candidates.length <= MAX_CALL_TARGETS) return found(candidates, 'receiver-name');
     if (language === 'shell') return null;
-    if (!receiver && boundExternal(name)) return null;
     if (!projectNames.has(name)) {
       if (!receiver && BUILTIN_GLOBALS[language]?.has(name)) return null;
       if (receiver && BUILTIN_MEMBERS[language]?.has(name)) return null;

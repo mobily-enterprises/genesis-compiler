@@ -196,6 +196,19 @@ test('adapter functions replace the generic baseline per file and calls into tho
   assert.deepEqual(probable.callWeb.bridges.map(bridge => bridge.certainty), ['probable']);
 });
 
+test('a bare call to a package-bound name is dropped even when the file declares a function of that name', async t => {
+  const cases = {
+    javascript: ['config.js', 'import { parse } from "yaml";\nexport class Config {\n  parse(text) { return parse(text); }\n}\n', 'parse'],
+    python: ['pkg/codec.py', 'from json import loads\n\nclass Codec:\n    def loads(self, text):\n        return loads(text)\n', 'loads'],
+  };
+  for (const [language, [file, source, callee]] of Object.entries(cases)) {
+    const root = await usageWebProject(t, language, { files: { [file]: source } });
+    const web = (await indexCodebase({ projectRoot: root, callWeb: true })).callWeb;
+    const fromFile = web.calls.filter(call => web.files[web.functions[call.from].file].path === file);
+    assert.deepEqual(fromFile.map(call => call.callee), [], language);
+  }
+});
+
 test('the call web is written with Machine City and read back by its identity', async t => {
   const root = await usageWebProject(t, 'python');
   const result = await indexCodebase({ projectRoot: root, callWeb: true });
