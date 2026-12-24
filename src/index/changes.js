@@ -3,7 +3,7 @@ import { inspectionRoot } from './git.js';
 import { runGit, runGitText } from './process.js';
 import { ownSource, projectSourceLines, sourceSize, stackPackageRoots, untrackedFiles } from './source-size.js';
 import { readStack } from './stack.js';
-import { inspectProjectTests } from './test-locations.js';
+import { atTestLocation, inspectProjectTests } from './test-locations.js';
 
 /** The lines of context a changed range is read with on each side, beyond the lines the change itself touched. */
 export const CHANGE_CONTEXT_LINES = 10;
@@ -128,8 +128,9 @@ export async function inspectProjectChanges({ projectRoot, rootMode = 'repositor
     sinceShort: await runGitText(root, ['rev-parse', '--short', commit]),
     head,
     files,
-    // A removed file is listed when it was the project's own source, as the files the run reads are.
-    deleted: changed.removed.filter((file) => own(file) && !left.has(file)).sort(),
+    // A removed file is listed when it was the project's own source, as the files the run reads are; the review leaves
+    // out a removed test file by its declared location, since it is no longer on disk.
+    deleted: changed.removed.filter((file) => own(file) && !atTestLocation(tests?.locations ?? [], file)).sort(),
     changedLines,
     sourceLines,
     share,
