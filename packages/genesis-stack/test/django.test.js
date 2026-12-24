@@ -57,8 +57,9 @@ test("django proposes exact setup, run, verification and deployment lines", asyn
     "- Preferred port: `8000`",
     "- URL path: `/`",
     "- Ready when: `GET` `/admin/login/` returns `200`",
-    // Django runs one test at a time unless asked, and Genesis runs the project's Verification.
-    "- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--keepdb` `--parallel` `auto`",
+    // Django runs one test at a time unless asked, and Genesis runs the project's Verification. `--keepdb` would reuse
+    // each per-process clone as first copied, without the migrations added since.
+    "- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--parallel` `auto`",
     "- Recreate on restore: `.venv`",
     "- Prepare `Create virtual environment`: `python3` `-m` `venv` `.venv`",
     "- Prepare `Install dependencies`: `.venv/bin/python` `-m` `pip` `install` `-r` `requirements.txt`",
@@ -153,15 +154,18 @@ test("django database pieces declare framework names without password defaults",
 });
 
 // `--parallel` clones the supplied test database once per process, so it does not spare the permission to create
-// databases; and `--keepdb` is in the Verification every host runs, not a local convenience.
-test("django's test-database guidance says what a parallel run needs and why the Verification keeps its databases", async () => {
+// databases; and `--keepdb` keeps those clones as first copied, so a parallel Verification with it tests a stale schema
+// after every new migration.
+test("django's test-database guidance says what a parallel run needs and why the Verification recreates its databases", async () => {
   const flat = (text) => text.replace(/\s+/gu, " ");
   const django = flat(section(await read("django"), "Guidance"));
-  assert.match(django, /`--keepdb`, which the proposed Verification passes, keeps the migrated test database and its per-process clones between runs under the same names/u);
+  assert.match(django, /`--keepdb` keeps the test database between runs and migrates it, but reuses each per-process clone as it was first copied, without the migrations added since, so the proposed Verification, which runs `--parallel`, leaves it out/u);
   assert.doesNotMatch(django, /Locally, `--keepdb`/u);
+  assert.doesNotMatch(django, /which the proposed Verification passes/u);
   for (const id of ["django-postgresql", "django-mysql"]) {
     const guidance = flat(section(await read(id), "Guidance"));
     assert.match(guidance, /so a serial run needs no permission to create one\. `--parallel` clones it once per process \(`<name>_1`, `<name>_2`, \.\.\.\)/u, id);
+    assert.match(guidance, /the proposed Verification runs it without `--keepdb`, which would reuse stale clones, so Django recreates the database each run/u, id);
     assert.doesNotMatch(guidance, /instead of needing permission to create one/u, id);
   }
   assert.match(flat(section(await read("django-postgresql"), "Guidance")), /a parallel run, like any run without `TEST_DB_NAME`, needs a test role with `CREATEDB`/u);

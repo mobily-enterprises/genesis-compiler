@@ -63,10 +63,12 @@ https://docs.djangoproject.com/en/stable/ref/databases/
   parser (for example `dj-database-url`) when it is set. Keep one source of
   truth; do not merge partial values from both.
 - When `TEST_DB_NAME` is supplied, set `DATABASES["default"]["TEST"]["NAME"]`
-  to it and run tests with `--keepdb`: Django then reuses the existing
-  database, so a serial run needs no permission to create one. `--parallel`
-  clones it once per process (`<name>_1`, `<name>_2`, ...), so a parallel run,
-  like any run without `TEST_DB_NAME`, needs a test role with `CREATEDB`.
+  to it. With `--keepdb` Django reuses the existing database, so a serial run
+  needs no permission to create one. `--parallel` clones it once per process
+  (`<name>_1`, `<name>_2`, ...), and the proposed Verification runs it without
+  `--keepdb`, which would reuse stale clones, so Django recreates the database
+  each run: a parallel run, like any run without `TEST_DB_NAME`, needs a test
+  role with `CREATEDB`.
 - Keep schema changes in Django migrations; avoid raw SQL schema edits
   outside `RunSQL` operations committed with the app.
 - Sanity checks with Django and PostgreSQL: the django and postgresql pieces'
