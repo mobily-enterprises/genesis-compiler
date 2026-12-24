@@ -30,9 +30,9 @@ declared finished (see [The pass record](#the-pass-record)). The
 [Master pass](#the-master-pass) runs them one after another.
 
 The review was a task before it was a pass, and its prompt carries all its
-instructions (`selfContained` in `src/index/passes.js`). A project whose own
-Genesis predates the Review pass still runs the review task and its runs over a
-base; it has no Review run of its own or record until it updates.
+instructions (`selfContained` in `src/index/passes.js`). Genesis's own source
+repository, when it predates the Review pass, still runs the review task and its
+runs over a base; it has no Review run of its own or record until it updates.
 
 The visual identity pass and the UI masterclass pass run only when a person
 asks for them by name (`onlyWhenNamed` in `src/index/passes.js`): their
@@ -81,9 +81,10 @@ A pass offers up to two runs, each with a request Genesis writes:
   never part of it.
 - **Since last completed**, once a commit in `HEAD`'s history marks where the
   pass was last finished (see [The pass record](#the-pass-record)): `<Title>: the changes since commit
-  <commit>, judged against the whole app.` The agent reads every file changed
-  or added since that commit and every file those changes call, are called by
-  or replace, and checks each change against the whole app for what elsewhere
+  <commit>, judged against the whole app.` The agent reads every range changed
+  or added since that commit, as `genesis inspect changes --since` lists it, with
+  its context, and the code those changes call, are called by or replace, and
+  checks each change against the whole app for what elsewhere
   already does what it adds and for older code it should have reused or now
   leaves dead. A [Master pass](#the-master-pass) since its own last completed
   run gives each pass a request of this same form.
@@ -103,9 +104,9 @@ prompt's request is one of these requests, alone or as the last paragraph after
 a host's own framing, Genesis adds a `PASS RUN` section stating the run's scope
 and a `PASS LEDGER` section. Genesis recognises the exact text it wrote and reads
 nothing into other wording: a bare `Deslop`, a Deslop of one commit or of the
-agent's own changes, a narrowed pass, or the pass request alone (`Deslop the
-whole app.`, which would leave how much to read to the agent) gets neither
-and is never the pass.
+agent's own changes, a narrowed pass, or other wording of a run request
+(`Deslop the whole app` without its full stop, or inside a longer paragraph)
+gets neither and is never the pass.
 
 ```bash
 genesis prompt --task deslop "Deslop the whole app."
@@ -352,8 +353,9 @@ end, only with the person's OK. It is explicit, like every pass.
   record themselves. When the person, or the host on their behalf, declares the
   Master pass finished, `genesis passes done master-pass security-pass data-pass
   deslop`, or `genesis passes done --request "<its request>"`, records it with
-  the passes it ran, and each of those passes, all counting from the same
-  commit.
+  the passes it ran, and each of those passes, each counting from the commit
+  its run's log shows it seen through, or all from one commit when no run was
+  logged.
 - **One combined report:** the ending reached; for each pass, its checklist
   count and kinds of evidence, what changed (what now behaves differently, or,
   for Deslop, that behaviour is unchanged and how that was proven), its commits
@@ -365,10 +367,12 @@ end, only with the person's OK. It is explicit, like every pass.
 Once a Master pass is committed, it also offers **Since last completed**:
 `Master pass: the changes since commit <commit>, judged against the whole
 app.`, or `Master pass (<names>): …` for chosen passes. Each pass then runs
-over those changes, with the request `<Title>: the changes since commit
-<commit>, judged against the whole app.`, the form of the pass's own run since
-its last completed one, which that pass's prompt recognises as its own run. Its checklist holds every changed or
-added file; every file those changes call, are called by or replace; and, for
+over the changes since the commit it was recorded at (the Master pass's where it
+has none), with the request `<Title>: the changes since commit <commit>, judged
+against the whole app.`, the form of the pass's own run since its last completed
+one, which that pass's prompt recognises as its own run. Its ledger holds every
+changed or added range; its checklist adds the code those changes call, are
+called by or replace; and, for
 each change, a cross-check against the whole app for what elsewhere already
 does what it adds and for older code it should have reused or now leaves dead,
 with evidence like any other item. Its report says which files were read in
@@ -429,6 +433,7 @@ genesis inspect passes --json
       "request": "Quality pass the whole app.",
       "skill": "genesis-quality-pass",
       "stackGuidance": true,
+      "screenshots": true,
       "lastRun": "2026-03-01T10:20:30Z",
       "unavailable": null,
       "runs": [
@@ -518,14 +523,13 @@ over the whole app names them in its PASS RUN scope (from the project's root,
   host decides when to suggest a pass.
 - `request` is the pass request, naming the whole app, which is also its whole
   run's request.
-- `skill` is the pass's workflow skill, installed in every project whose own
-  Genesis has the pass.
+- `skill` is the pass's workflow skill, installed in every project.
 - `stackGuidance` is true when a selected Stack component, or a project
   customization, adds its own guidance to the pass.
 - `screenshots` is true for a pass that proves its work with screenshots
   (quality, user experience, visual identity, UI masterclass and UI): its
-  prompt carries the shared [screenshot rules](#screenshots), and a Master
-  pass runs neighbouring ones as one group.
+  prompt carries the shared [screenshot rules](#screenshots), and the Master
+  order keeps them next to each other.
 - `lastRun` is the UTC time the pass was last declared finished, from the
   project's pass record, or `null` when it never has been. A host compares it with
   `recommend.when` to show which passes have not run for too long; it never
@@ -615,7 +619,7 @@ base a host names) reads what changed, not every file the changes touched.
 `inspectChanges({ projectRoot, rootMode, since, pass, stackPackages })`) lists
 it: each changed file of the project's own source with its ranges, the changed
 lines widened by 10 lines on each side and merged, named `path:start-end`;
-removed files (a new file not yet committed is listed whole, from line 1);
+each new file not yet committed listed whole, from line 1; removed files;
 the lines changed; their share of the project's source lines;
 and `fallback`, true when that share reaches 50%, where the run covers the
 whole app instead. `--pass review` leaves out the declared test files. The
@@ -682,8 +686,8 @@ both afresh. Neither file is committed. A host reads the status with
 `genesis inspect run [--run <id>] --json` (library `inspectPassRun()`), which
 gives `{ schema, run, state: "none" }` where no run was logged.
 
-Events, each `{ kind, ...fields, message? }`, commits by any id Git resolves
-(stored as `{ id, short }`):
+Events, each `{ kind, ...fields, message? }`, commits by a hash of 7 to 64 hex
+digits this repository resolves (stored as `{ id, short }`):
 
 - `start` { request, startCommit, passes: [ids in order], recorded?: { id: commit | null } }
 - `pass-start` { pass, runKind: full | since, from?, itemsTotal? }
@@ -715,8 +719,8 @@ latest of them, kept for older readers; and `current`, one plain line: `pass N
 of M: <pass>, X of Y items` while a pass runs, or `waiting for the person`,
 `between passes`, `finished` or `stopped`. A pass's item total can arrive with `pass-start`
 (`itemsTotal`) or any time after with `items-total` { pass, itemsTotal }, so a
-running pass shows done of total. Each pass says whether its own full run is
-done (`fullRunDone`), and `counts` gives `{ passes, fullRunDone, settledAtHead }`:
+running pass shows done of total. Each pass says whether a run of its own (full
+or since) has ended (`fullRunDone`, named before runs since a commit existed), and `counts` gives `{ passes, fullRunDone, settledAtHead }`:
 "settled" means a pass has seen the code through some commit; settled at HEAD
 means it has seen the code as it is now. `behindBy` is measured against HEAD
 each time the status is read, never kept from when it was written. A run
@@ -744,12 +748,32 @@ While the data pass runs, `inspect run` reads, in part:
 The review stays behind until the next Master pass, whose run over the changes
 reads the review's diff since `b2c3d4e`.
 
+`inspect run` also gives each pass its `checklist`, read from the pass's
+checklist file (`.git/genesis/passes/<pass>.md`), which stays the source:
+`{ request, items: [{ text, mark: to-do | built | done, done }], done, total }`, one
+item per `- [ ]`, `- [~]` or `- [x]` line, or `null` where the pass keeps no
+such file (as when its checklist is the host's own plan). A single pass's run
+(`--run <pass>`) carries its own `checklist` at the top level, logged or not.
+`request` is the checklist file's `Request:` line (or the `Deep run:` line a file
+written before the ledger has), or `null`: the file holds a
+pass's latest run until the next one rewrites it, so a host compares it with the request of the run going on now before showing its
+ticks.
+
+Recording a Master pass (`genesis passes done master-pass <passes...>`) takes
+each settled pass's seen-through commit from this status, so each pass counts
+from what it saw; a pass that never settled keeps its old entry, and the
+Master entry is recorded only once every pass settled. `--seen <pass>=<commit>`
+names them by hand, instead of `--at`. Records written before this change read
+as they always did.
+
 ## Screenshots
 
 A pass that proves its work with screenshots (quality, user experience, visual
 identity, UI masterclass and UI) keeps them in one shared folder,
-`.git/genesis/passes/screens/`, and every such pass shoots the same set: 390,
-768 and 1280 pixels wide, each in light and dark. A screenshot is valid only
+`.git/genesis/passes/screens/`, and every such pass shoots the same set there:
+390, 768 and 1280 pixels wide, each in light and dark. The UI masterclass pass
+also keeps its experts' own captures, at 390, 768, 1024 and 1280, in its pass
+folder, as its skill says. A screenshot is valid only
 for the commit it shows, with nothing uncommitted, and is named after what it
 shows: `<commit>__<screen>__<state>__<width>__<theme>__<role>.png`, for example
 `a1b2c3d__orders-list__empty__390__dark__admin.png`.
@@ -827,24 +851,6 @@ the working tree, one pass holds breaks at a time. Every pass runs `break
 status` before any commit, at the start of a run and when resuming, and reverts
 what is still applied.
 
-`inspect run` also gives each pass its `checklist`, read from the pass's
-checklist file (`.git/genesis/passes/<pass>.md`), which stays the source:
-`{ request, items: [{ text, mark: to-do | built | done, done }], done, total }`, one
-item per `- [ ]`, `- [~]` or `- [x]` line, or `null` where the pass keeps no
-such file (as when its checklist is the host's own plan). A single pass's run
-(`--run <pass>`) carries its own `checklist` at the top level, logged or not.
-`request` is the checklist file's `Request:` line (or the `Deep run:` line a file
-written before the ledger has), or `null`: the file holds a
-pass's latest run until the next one rewrites it, so a host compares it with the request of the run going on now before showing its
-ticks.
-
-Recording a Master pass (`genesis passes done master-pass <passes...>`) takes
-each settled pass's seen-through commit from this status, so each pass counts
-from what it saw; a pass that never settled keeps its old entry, and the
-Master entry is recorded only once every pass settled. `--seen <pass>=<commit>`
-names them by hand, instead of `--at`. Records written before this change read
-as they always did.
-
 ## The pass record
 
 A pass is finished only when it is declared finished, by the person or by the
@@ -865,8 +871,8 @@ too. `--request` takes the request a run was given instead, as written,
 host framing included, and records the passes it ran, recognised as its prompt
 recognises them: one of a pass's own runs records that pass, and one of the
 Master pass's runs records the Master pass with the passes its request selects.
-Any other request, such as the pass request alone, a narrowed pass or a run
-over a base, is not a pass run: it records nothing, prints `Not a pass run:
+Any other request, such as other wording of a run request, a narrowed pass or
+a run over a base, is not a pass run: it records nothing, prints `Not a pass run:
 nothing recorded.`, and exits with status 3, apart from 1 for an error.
 
 Two committed files hold the record, so every clone and every host sees the
@@ -928,7 +934,9 @@ which records it in a commit of its own, right after the work, which the next
 run since it counts from.
 
 `--json` prints `{ "status": "recorded", "recorded": [<pass ids, the Master
-pass first>], "lastRun", "commit", "committed", "changedFiles" }`: `commit` is
+pass first>], "lastRun", "commit", "committed", "notRecorded"?, "changedFiles" }`:
+`notRecorded`, when present, names the passes it ran that never settled in the
+run's log, which keep their old entries (and the Master pass, when any did); `commit` is
 the commit the passes count from where it is known (the `--at` commit, or the
 commit `--commit` made), otherwise null; `committed` is the commit `--commit`
 made, or null. A request that is not a pass run prints `{ "status":
@@ -953,7 +961,9 @@ genesis passes done review --at <commit>
 
 which writes the entry in the current shape and ends the warning. Those
 releases wrote the Master pass's entry with its time and passes alone, which
-is the shape Genesis writes now: it counts from the commit that carries it.
+is a shape Genesis still writes when no run was logged: it counts from the
+commit that carries it. With a logged run, the entry also names the last pass's
+seen-through commit.
 
 ### Older Genesis releases
 
@@ -1121,7 +1131,8 @@ authority, the official values, numbered design-system and UX checks, what zero
 findings means, and the project's rules checked against the official
 guidance) and two expert briefs, builds the screen inventory, then has two
 fresh expert agents review every screen, shared and generated screens first,
-at 390, 768, 1024 and 1280 wide in light and dark, fixing every finding
+at 390, 768, 1024 and 1280 wide in light and dark (its own captures, kept in
+its pass folder, beside the shared screenshots), fixing every finding
 between rounds until a brand-new pair finds zero. It commits screen by screen,
 in parallel worktrees, and keeps a decision ledger and progress notes with the
 plan. Rare, long and costly, it runs only when a person names it. The method is
