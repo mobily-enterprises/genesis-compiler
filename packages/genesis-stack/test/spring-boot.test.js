@@ -139,3 +139,9 @@ test("spring-boot says how parallel test classes share the one supplied test dat
   assert.doesNotMatch(guidance, /in parallel with a database each/u);
   assert.match(guidance, /On the one supplied `TEST_DB_NAME`, which the database user may not be allowed to copy, each parallel test runs in a transaction it rolls back/u);
 });
+
+// A Gradle app replaces java's Maven proposals, its connected-package default included.
+test("spring-boot's Gradle replacement names the inherited Connected development default", async () => {
+  const guidance = section(await piece("spring-boot"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /A Gradle project replaces the proposals[\s\S]*?`build\/libs\/app\.jar`; the host-owned `## Connected development` default it inherits from `java` becomes `gradle`/u);
+});

@@ -96,7 +96,9 @@ https://docs.spring.io/spring-boot/
 - A Gradle project replaces the proposals with the wrapper equivalents:
   `./gradlew` `bootRun` `--args=--server.address={host} --server.port={port}`,
   `./gradlew` `test`, and `./gradlew` `bootJar` with
-  `bootJar { archiveFileName = 'app.jar' }` serving `build/libs/app.jar`.
+  `bootJar { archiveFileName = 'app.jar' }` serving `build/libs/app.jar`; the
+  host-owned `## Connected development` default it inherits from `java`
+  becomes `gradle`.
 - Sanity checks with Spring Boot. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Spring's
   and the persistence layer's own tools, as their official documentation
