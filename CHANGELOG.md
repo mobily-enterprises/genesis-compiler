@@ -64,6 +64,9 @@
 - A template source's `git fetch` into Genesis's scratch repository no longer
   starts Git's detached background maintenance, which could still be writing
   there while Genesis removed the folder.
+- `passes done` and `inspect run` word a single pass or commit in the singular
+  ("it keeps its entry", "behind 1 commit"); a Verification argument holding a
+  NUL byte is refused with its own message, no longer the executable's.
 
 ## 1.10.69
 
