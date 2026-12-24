@@ -1361,6 +1361,26 @@ Broken City regions.
   );
 });
 
+test('City regions need distinct ids and prefixes and exactly one fallback, declared last, and one component owns them', async () => {
+  const { composeStackCityPresentation, parseStackCityPresentationLines } = await import('../src/index/stack-city-presentation.js');
+  const parse = (...lines) => parseStackCityPresentationLines(lines, { path: 'stack piece' });
+  assert.deepEqual(parse('- Match `source` as `Source`: `src/**`', '- Fallback `other` as `Other`').regions.map(({ id, fallback }) => [id, fallback]), [['source', false], ['other', true]]);
+  for (const [lines, message] of [
+    [['- Fallback `other` as `Other`', '- Match `source` as `Source`: `src/**`'], '## City regions fallback must be the final declaration.'],
+    [['- Fallback `other` as `Other`', '- Fallback `rest` as `Rest`'], '## City regions fallback must be the final declaration.'],
+    [['- Match `source` as `Source`: `src/**`'], '## City regions requires exactly one final fallback.'],
+    [['- Match `source` as `Source`: `src/**`', '- Match `source` as `Library`: `lib/**`', '- Fallback `other` as `Other`'], '## City regions contains a duplicate region id.'],
+    [['- Match `source` as `Source`: `src/**`', '- Fallback `source` as `Other`'], '## City regions contains a duplicate region id.'],
+    [['- Match `source` as `Source`: `src/**`', '- Match `library` as `Library`: `src/**`', '- Fallback `other` as `Other`'], '## City regions contains a duplicate path prefix.'],
+  ]) {
+    assert.throws(() => parse(...lines), { code: 'STACK_PIECE_INVALID', message }, lines.join(' / '));
+  }
+  const component = (id, regions) => ({ id, cityExclusions: [], cityRegions: regions ? parse('- Fallback `other` as `Other`').regions : [] });
+  assert.deepEqual(composeStackCityPresentation([component('plain'), component('owner', true)]).regions.map(({ id, component: owner }) => [id, owner]), [['other', 'owner']]);
+  assert.throws(() => composeStackCityPresentation([component('first', true), component('plain'), component('second', true)]),
+    { code: 'STACK_CITY_PRESENTATION_AMBIGUOUS', message: 'Stack components first, second declare competing City presentation contracts.' });
+});
+
 test('City presentation rejects ambiguous or unsafe exclusion declarations', async () => {
   const { parseStackPieceSource } = await import('../src/index/stack-piece.js');
   const source = (cityRegions) => `# Stack piece: broken
