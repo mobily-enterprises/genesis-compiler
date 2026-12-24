@@ -253,6 +253,13 @@ test("the UI masterclass pass's skill is the portable method, whole: authority, 
   assert.match(bare.prompt, /PASS REPORT/u);
 });
 
+// 24 Dec 2026 (review): the skill's four-width expert shots never said the shared screenshot flow still applies, so a
+// run following only its skill skipped `shots handover`, the gate that checks a Master pass's ledger.
+test('the UI masterclass pass keeps its expert shots in its own folder and hands over through the shared screenshots', async () => {
+  const skill = flat(await readFile(new URL(`../skills/genesis-${ID}/SKILL.md`, import.meta.url), 'utf8'));
+  assert.ok(skill.includes('The expert shots at four widths stay in this pass\'s own folder, as the SCREENSHOTS section allows; the shared screenshots, at the widths and themes that section names, are taken, viewed and handed over with `shots handover` as it says.'));
+});
+
 test('a Vue application on Vuetify gets the same Material 3 values, and a JSKIT application the jskit guidance', async (t) => {
   const vue = await testProject(t, { stack: ['vue'] });
   const guidance = flat(passSection((await generatePrompt({ projectRoot: vue, task: ID })).prompt, HEADING));

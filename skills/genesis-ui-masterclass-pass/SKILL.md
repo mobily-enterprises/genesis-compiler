@@ -228,7 +228,10 @@ The Stack guidance gives the design system's own values for each of these.
   390/768/1024/1280. If there is one browser, captures queue one after another
   and nothing else uses it meanwhile. Take each screen's pictures when its
   review starts, not all up front. Use the host's managed browser where it has
-  one, and close every browser you start.
+  one, and close every browser you start. The expert shots at four widths stay
+  in this pass's own folder, as the SCREENSHOTS section allows; the shared
+  screenshots, at the widths and themes that section names, are taken, viewed
+  and handed over with `shots handover` as it says.
 - **Discrete steps:** work in steps that each finish one screen or a small
   group of screens (expert rounds, fixes, focused checks), then commit. The app
   may be half-converted between steps but never broken, so the person can say
