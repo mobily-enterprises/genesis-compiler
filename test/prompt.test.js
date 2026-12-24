@@ -2886,3 +2886,22 @@ test('the review, Master pass, Program and project skills install the Codex meta
     );
   }
 });
+
+// 24 Dec 2026 (review): README and the prompt integration doc called `deslop` and `review` non-pass tasks, though
+// both are passes (PASSES). Each doc's task list names its pass tasks as passes, and the integration doc's tasks that
+// are not passes are exactly PROMPT_TASKS without the passes' and the Master pass's.
+test('the docs\' task lists name deslop and review as passes, and list exactly the tasks that are not', async () => {
+  const passTasks = new Set([...PASSES.map(({ task }) => task), MASTER_PASS.task]);
+  const integration = (await readFile(new URL('../docs/prompt-integration.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  const tasks = integration.slice(integration.indexOf('Tasks are '), integration.indexOf(', one per pass'));
+  assert.ok(integration.includes('Tasks are ') && tasks.length > 0, 'the integration doc lists its tasks');
+  assert.deepEqual([...tasks.matchAll(/`([a-z-]+)`/gu)].map(([, task]) => task).sort(),
+    genesis.PROMPT_TASKS.filter((task) => !passTasks.has(task)).sort());
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const list = readme.slice(readme.lastIndexOf('\n\n', readme.indexOf('\n- `start` opens')), readme.indexOf('\n\nPrompt generation is read-only.'));
+  const intro = list.slice(0, list.indexOf('\n- `start` opens')).replace(/\s+/gu, ' ');
+  const listed = [...list.matchAll(/^- `([a-z-]+)`/gmu)].map(([, task]) => task);
+  assert.deepEqual(listed, ['start', 'adopt', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
+  assert.doesNotMatch(intro, /non-pass/u);
+  for (const task of listed.filter((name) => passTasks.has(name))) assert.ok(intro.includes(`\`${task}\``), `README names ${task} as a pass`);
+});
