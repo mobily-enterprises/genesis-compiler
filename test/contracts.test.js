@@ -44,6 +44,27 @@ test('operational inspectors expose exact stable contract identities', async (t)
   assert.equal(GENESIS_CONTRACTS.sessionContext, 'genesis.session-context.v1');
   assert.equal(GENESIS_CONTRACTS.stackSection, 'genesis.stack-section.v1');
   assert.equal(GENESIS_CONTRACTS.turnContext, 'genesis.turn-context.v1');
+  // Every identity hosts read, so a renamed, added or dropped one is a change this test names.
+  assert.deepEqual(GENESIS_CONTRACTS, {
+    subsystems: 'genesis.subsystems.v0',
+    projectInspection: 'genesis.project-inspection.v1',
+    promptTasks: 'genesis.prompt-tasks.v1',
+    passes: 'genesis.passes.v1',
+    passRuns: 'genesis.pass-runs.v1',
+    deepRuns: 'genesis.deep-runs.v2',
+    templates: 'genesis.templates.v1',
+    templateApplication: 'genesis.template-application.v1',
+    collaboration: 'genesis.collaboration.v1',
+    derivedArtifacts: 'genesis.derived-artifacts.v1',
+    engineering: 'genesis.engineering.v1',
+    environment: 'genesis.environment.v2',
+    sessionContext: 'genesis.session-context.v1',
+    stackSection: 'genesis.stack-section.v1',
+    turnContext: 'genesis.turn-context.v1',
+    verification: 'genesis.verification.v1',
+    verificationInspection: 'genesis.verification-inspection.v1',
+  });
+  assert.equal(Object.isFrozen(GENESIS_CONTRACTS), true);
   assert.equal((await verify({
     processRunner: async () => {},
     projectRoot: root,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -11,14 +11,15 @@ import { runCliInProcess } from './helpers.js';
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 
 // A fake `codex` on PATH that answers like the real one from a state file the test seeds, and records each command.
-async function fakeCodex(t, { marketplaces = [], installed = [] } = {}) {
+// `answers` replaces its answer to a command (its arguments joined by spaces) with this output and exit status.
+async function fakeCodex(t, { marketplaces = [], installed = [], answers = {} } = {}) {
   const packageManifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-codex-plugin-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const bin = path.join(root, 'bin');
   const statePath = path.join(root, 'state.json');
   await mkdir(bin, { recursive: true });
-  await writeFile(statePath, JSON.stringify({ marketplaces, installed, commands: [] }));
+  await writeFile(statePath, JSON.stringify({ marketplaces, installed, answers, commands: [] }));
   const executable = path.join(bin, process.platform === 'win32' ? 'codex.cmd' : 'codex');
   const script = `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -26,7 +27,12 @@ const statePath = process.env.FAKE_CODEX_STATE;
 const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
 const args = process.argv.slice(2);
 state.commands.push(args);
-if (args.join(' ') === 'plugin marketplace list --json') {
+const answer = state.answers[args.join(' ')];
+if (answer) {
+  process.stdout.write(answer.stdout || '');
+  process.stderr.write(answer.stderr || '');
+  process.exitCode = answer.status || 0;
+} else if (args.join(' ') === 'plugin marketplace list --json') {
   process.stdout.write(JSON.stringify({ marketplaces: state.marketplaces }));
 } else if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'add') {
   state.marketplaces.push({ name: 'genesis', root: args[3] });
@@ -45,7 +51,8 @@ fs.writeFileSync(statePath, JSON.stringify(state));
   await writeFile(executable, script);
   if (process.platform !== 'win32') await chmod(executable, 0o755);
   return {
-    environment: { ...process.env, FAKE_CODEX_STATE: statePath, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+    // Only what the fake needs: never the shell's own environment, which may hold a real Codex's settings.
+    environment: { FAKE_CODEX_STATE: statePath, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
     version: packageManifest.version,
     state: async () => JSON.parse(await readFile(statePath, 'utf8')),
   };
@@ -60,7 +67,7 @@ test('Codex plugin installer adds the Genesis marketplace and plugin idempotentl
 
   // The first install through the command line, which hands its own environment to the installer.
   const installed = await runCliInProcess(['codex', 'install', '--project-root', packageRoot, '--json'], {
-    environment: { FAKE_CODEX_STATE: codex.environment.FAKE_CODEX_STATE, PATH: codex.environment.PATH },
+    environment: codex.environment,
   });
   assert.equal(installed.code, 0, installed.stderr);
   const first = JSON.parse(installed.stdout);
@@ -103,6 +110,44 @@ test('Codex plugin installer reinstalls the plugin when its installed version di
     assert.equal(adds(commands, 'plugin'), 1, JSON.stringify(installed));
     assert.deepEqual(after, [{ pluginId: 'genesis@genesis', version, enabled: true }]);
   }
+});
+
+test('Codex plugin installer accepts a genesis marketplace whose root links to this Genesis', async (t) => {
+  const links = await mkdtemp(path.join(os.tmpdir(), 'genesis-linked-marketplace-'));
+  t.after(() => rm(links, { recursive: true, force: true }));
+  const linked = path.join(links, 'genesis');
+  await symlink(packageRoot, linked, 'dir');
+  const codex = await fakeCodex(t, { marketplaces: [{ name: 'genesis', root: linked }] });
+
+  const result = await installCodex({ environment: codex.environment });
+  const { commands } = await codex.state();
+
+  assert.equal(result.status, 'updated');
+  assert.equal(adds(commands, 'marketplace'), 0);
+  assert.equal(adds(commands, 'plugin'), 1);
+});
+
+test('Codex plugin installer fails, naming the step, when Codex answers with invalid JSON or fails', async (t) => {
+  const current = [{ name: 'genesis', root: packageRoot }];
+  const cases = [
+    ['marketplaces not JSON', { marketplaces: current, answers: { 'plugin marketplace list --json': { stdout: 'Marketplaces:' } } },
+      /^Codex returned invalid JSON while listing plugin marketplaces: /u],
+    ['plugins not JSON', { marketplaces: current, answers: { 'plugin list --json': { stdout: 'Plugins:' } } },
+      /^Codex returned invalid JSON while listing installed plugins: /u],
+    ['marketplace add fails', { answers: { [`plugin marketplace add ${await realpath(packageRoot)} --json`]: { stderr: 'denied', status: 1 } } },
+      /^codex failed: /u],
+    ['plugin add fails', { marketplaces: current, answers: { 'plugin add genesis@genesis --json': { stderr: 'denied', status: 1 } } },
+      /^codex failed: /u],
+  ];
+  const outcomes = [];
+  for (const [label, seeded, message] of cases) {
+    const codex = await fakeCodex(t, seeded);
+    outcomes.push([label, await installCodex({ environment: codex.environment }).then(
+      (result) => `resolved ${result.status}`,
+      (error) => (message.test(error.message) ? error.code : `${error.code}: ${error.message}`),
+    )]);
+  }
+  assert.deepEqual(outcomes, cases.map(([label]) => [label, 'CODEX_PLUGIN_INSTALL_FAILED']));
 });
 
 test('packaged Genesis plugin contains the pre-prompt discovery hook', async () => {

@@ -6,7 +6,7 @@ import { inspectionRoot } from './git.js';
 import { classifyProjectKind } from './project-files.js';
 import { writeFileAtomic } from './utils.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
-import { genesisHookCommand as hookCommand } from './hook-command.js';
+import { genesisHookCommand as hookCommand, genesisHookWindowsCommand } from './hook-command.js';
 
 const HOOKS_PATH = '.codex/hooks.json';
 const LEGACY_GENESIS_HOOKS_DESCRIPTION = 'Genesis project hooks.';
@@ -19,7 +19,7 @@ const SESSION_HOOK = {
     hooks: [{
       type: 'command',
       command: hookCommand('session'),
-      commandWindows: 'genesis hook session',
+      commandWindows: genesisHookWindowsCommand('session'),
       timeout: 30,
       statusMessage: 'Loading Genesis guidance',
       additionalContextLimit: 0,
@@ -33,7 +33,7 @@ const TURN_HOOK = {
     hooks: [{
       type: 'command',
       command: hookCommand('turn'),
-      commandWindows: 'genesis hook turn',
+      commandWindows: genesisHookWindowsCommand('turn'),
       timeout: 30,
       additionalContextLimit: 512,
     }],
