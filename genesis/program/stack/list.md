@@ -31,7 +31,9 @@ alternatives (the Env names each one binds, which may stay empty, which is
 preferred) and any optional bindings. A host can therefore offer a resource of
 a given kind, and name the Env names an application will receive, before
 anything is selected. The CLI renders the same catalog through
-`genesis stack list`, naming each piece's resources with their kinds. Before
+`genesis stack list`, naming each piece's resources with their kinds. The
+project whose recorded packages it reads is found as every project operation
+finds it (`rootMode`); outside any Git worktree the given folder is read. Before
 the first selection, the CLI reads the
 explicitly installed first-party catalog if available; it does not scan npm or
 hard-code component ids. Every Stack package, the first-party catalog included,

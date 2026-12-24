@@ -55,22 +55,25 @@ import {
 import { engineeringProfile, readEngineeringBaseline } from './index/engineering.js';
 import { fail } from './index/errors.js';
 import { projectSessionContext } from './index/session-context.js';
-import { installedFirstPartyStackPackages } from './index/stack-catalog.js';
+import { installedFirstPartyStackPackages, stackCatalogRoot } from './index/stack-catalog.js';
 import { readStack } from './index/stack.js';
 import { withParserCancellation } from './index/code-indexers/parsers.js';
 
 // The CLI's commands, which load every project operation. cli.js imports this module for every command except
 // `genesis hook turn`, which runs on every agent turn and composes only the host's context.
 
-async function cliStackPackages(projectRoot, supplied) {
+// The project's own Stack, found as `rootMode` finds the project, decides whether the first-party catalogue bootstraps.
+async function cliStackPackages(projectRoot, rootMode, supplied) {
   if (supplied.length > 0) return supplied;
+  let root;
   try {
-    const stack = await readStack(projectRoot);
+    root = await stackCatalogRoot({ projectRoot, rootMode });
+    const stack = await readStack(root);
     if (stack.stackPackages.length > 0) return [];
   } catch (error) {
     if (error?.code !== 'STACK_REQUIRED') return [];
   }
-  return installedFirstPartyStackPackages({ projectRoot });
+  return installedFirstPartyStackPackages({ projectRoot: root });
 }
 
 async function execute({ command, operands, options }, { signal, hostContext = null, progress }) {
@@ -84,7 +87,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   const projectRoot = options.projectRoot || process.cwd();
   // `directory` takes projectRoot itself as the project, such as one nested inside another's repository.
   const rootMode = options.rootMode;
-  const stackPackages = await cliStackPackages(projectRoot, options.stackPackages || []);
+  const stackPackages = await cliStackPackages(projectRoot, rootMode, options.stackPackages || []);
   if (command === 'init') return initialize({ projectRoot, rootMode, stackPackages });
   if (command === 'templates') {
     const templateOptions = { projectRoot, rootMode, stackPackages, templateSources: options.templateSources };
@@ -199,7 +202,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     if (operands[0] === 'list') {
       return { status: 'ok', pieces: await listStackPieces({ projectRoot, rootMode, stackPackages }) };
     }
-    return addStack({ pieces: operands.slice(1), projectRoot, stackPackages });
+    return addStack({ pieces: operands.slice(1), projectRoot, rootMode, stackPackages });
   }
   if (command === 'prompt') {
     return generatePrompt({
@@ -268,7 +271,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
       },
     });
   }
-  if (command === 'check') return check({ environment: process.env, projectRoot, stackPackages });
+  if (command === 'check') return check({ environment: process.env, projectRoot, rootMode, stackPackages });
   fail('CLI_UNKNOWN_COMMAND', `Unknown command: ${command}`);
 }
 

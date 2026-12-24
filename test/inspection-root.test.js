@@ -122,6 +122,50 @@ test('a project nested inside another project\'s repository is its own project i
   assert.deepEqual(await changedSince(nested, base), ['src/value.js', '.gitignore']);
 });
 
+// 24 Dec 2026: `genesis check` dropped --root-mode and checked the outer project, and `genesis stack add` wrote the
+// nested Stack, then rebuilt and wrote the outer project's City files.
+test('check and stack add on the command line take the directory root mode of a nested project', async (t) => {
+  const outer = await testProject(t, { blueprint: 'The outer application.' });
+  const made = await testProject(t, { blueprint: 'The nested application.', files: { 'src/value.js': 'export const value = 1;\n' } });
+  const nested = path.join(outer, 'public');
+  await cp(made, nested, { recursive: true, filter: (source) => path.basename(source) !== '.git' });
+  // The outer project's Blueprint describes nothing, so a check of the outer project is invalid.
+  await writeFile(path.join(outer, 'genesis/blueprint.md'), '# Blueprint\n');
+  await git(outer, ['add', '-A']);
+  await git(outer, ['commit', '-q', '-m', 'Nest a project']);
+  const scope = { projectRoot: nested, rootMode: 'directory' };
+  const exists = (file) => access(file).then(() => true, () => false);
+
+  const checked = await runCliInProcess(['check', '--root-mode', 'directory', '--project-root', nested, '--json']);
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.equal(JSON.parse(checked.stdout).blueprint, 'valid');
+  assert.deepEqual(JSON.parse(checked.stdout), JSON.parse(JSON.stringify(await check(scope))));
+
+  const added = await runCliInProcess(['stack', 'add', 'python', '--root-mode', 'directory', '--project-root', nested, '--json']);
+  assert.equal(added.code, 0, added.stderr);
+  assert.match(await readFile(path.join(nested, 'genesis/stack.md'), 'utf8'), /- `python`/u);
+  assert.ok(await exists(path.join(nested, '.genesis/machine-city.json')));
+  assert.equal(await exists(path.join(outer, '.genesis')), false);
+  assert.doesNotMatch(await readFile(path.join(outer, 'genesis/stack.md'), 'utf8'), /python/u);
+});
+
+// 24 Dec 2026: from a subdirectory, `genesis stack list` missed the project's recorded Stack package and listed the
+// installed first-party catalogue, and `genesis stack add` wrote a second Stack in the subdirectory.
+test('stack list and stack add from a subdirectory use the project of the Git worktree around it', async (t) => {
+  const root = await testProject(t, { stackPackages: ['editable-stack'], files: { 'src/value.js': 'export const value = 1;\n' } });
+  const sub = path.join(root, 'src');
+
+  const listed = await runCliInProcess(['stack', 'list', '--project-root', sub, '--json']);
+  assert.equal(listed.code, 0, listed.stderr);
+  const packages = new Set(JSON.parse(listed.stdout).pieces.map(({ stackPackage }) => stackPackage));
+  assert.deepEqual([...packages], ['editable-stack']);
+
+  const added = await runCliInProcess(['stack', 'add', 'python', '--project-root', sub, '--json']);
+  assert.equal(added.code, 0, added.stderr);
+  await assert.rejects(access(path.join(sub, 'genesis/stack.md')), { code: 'ENOENT' });
+  assert.match(await readFile(path.join(root, 'genesis/stack.md'), 'utf8'), /- `python`/u);
+});
+
 // 17 Dec 2026: Review leaves the project's test files out of its ledger, and a host proving that
 // ledger must leave out exactly the same files, so it asks Genesis instead of guessing tests from names.
 test('inspect tests lists the files under the declared test locations, and nothing when none are declared', async (t) => {

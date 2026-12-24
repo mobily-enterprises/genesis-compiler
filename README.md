@@ -1406,8 +1406,8 @@ once per call.
 
 Every other operation that takes a `projectRoot` (initialization, adoption,
 migration, Skills sync and inspection, agent integrations, session context,
-prompts, context, the index, checks, verification, the pass record and
-templates) accepts the same `rootMode`, and the command line takes it as
+prompts, context, the index, checks, verification, the pass record,
+templates, and Stack selection and listing) accepts the same `rootMode`, and the command line takes it as
 `--root-mode directory`. `"directory"` is how a project nested inside another
 project's repository, such as `public/` of a repository with its own Genesis
 files at its root, is its own project: Genesis reads and writes only that folder,
