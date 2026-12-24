@@ -10,6 +10,8 @@ import { promisify } from 'node:util';
 import { initialize, inspectAgentIntegrations, setProcessStarter, syncAgentIntegrations } from '../src/index.js';
 import {
   codexAdoptionRecommendation,
+  inspectCodexHooks,
+  installCodexHooks,
 } from '../src/index/codex-hooks.js';
 import { projectSessionContext } from '../src/index/session-context.js';
 import { inspectClaudeHooks, installClaudeHooks } from '../src/index/claude-hooks.js';
@@ -706,6 +708,45 @@ test('global discovery recommends adoption only for existing uninitialized proje
   assert.match(cliResult.stdout, /IMPORTANT GENESIS RECOMMENDATION/u);
   await initialize({ projectRoot: root });
   assert.equal((await codexAdoptionRecommendation({ projectRoot: root })).output, '');
+
+  // Discovery runs in whatever folder Codex starts in: outside any Git worktree it recommends nothing and never fails.
+  const loose = await mkdtemp(path.join(os.tmpdir(), 'genesis-discovery-loose-'));
+  t.after(() => rm(loose, { recursive: true, force: true }));
+  await writeFile(path.join(loose, 'value.js'), 'export const value = 1;\n');
+  assert.deepEqual(await codexAdoptionRecommendation({ projectRoot: loose }), { status: 'not-applicable', output: '' });
+});
+
+test('Codex hooks report missing, outdated and current, and refuse a hooks file Genesis cannot read without writing it', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-codex-hooks-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const options = { projectRoot: root, rootMode: 'directory' };
+  const location = path.join(root, '.codex/hooks.json');
+  assert.deepEqual(await inspectCodexHooks(options), { status: 'missing' });
+  assert.deepEqual(await installCodexHooks(options), { status: 'updated', changedFiles: ['.codex/hooks.json'] });
+  assert.deepEqual(await inspectCodexHooks(options), { status: 'current' });
+  assert.deepEqual(await installCodexHooks(options), { status: 'unchanged', changedFiles: [] });
+  const current = await readFile(location, 'utf8');
+  await writeFile(location, `${JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'user-stop' }] }] } }, null, 2)}\n`);
+  assert.deepEqual(await inspectCodexHooks(options), { status: 'outdated' });
+  await installCodexHooks(options);
+  const merged = JSON.parse(await readFile(location, 'utf8'));
+  assert.deepEqual(Object.keys(merged.hooks), ['Stop', 'SessionStart', 'UserPromptSubmit']);
+  assert.deepEqual(merged.hooks.Stop, [{ hooks: [{ type: 'command', command: 'user-stop' }] }]);
+  for (const event of ['SessionStart', 'UserPromptSubmit']) assert.deepEqual(merged.hooks[event], JSON.parse(current).hooks[event]);
+
+  for (const [source, reason] of [
+    ['{ "hooks": ', 'is not valid hook configuration: '],
+    ['[]', 'is not valid hook configuration: expected an object.'],
+    ['{"hooks":[]}', 'is not valid hook configuration: hooks must be an object.'],
+    ['{"hooks":{"Stop":{}}}', 'hooks.Stop must be an array.'],
+  ]) {
+    await writeFile(location, source);
+    for (const operation of [inspectCodexHooks, installCodexHooks]) {
+      await assert.rejects(operation(options), (error) => error.code === 'CODEX_HOOKS_INVALID'
+        && error.message.startsWith('.codex/hooks.json ') && error.message.includes(reason), `${operation.name}: ${source}`);
+    }
+    assert.equal(await readFile(location, 'utf8'), source, source);
+  }
 });
 
 test('OpenCode skips host-disabled turn hooks, caches empty results, and reports bounded hook diagnostics', async (t) => {
