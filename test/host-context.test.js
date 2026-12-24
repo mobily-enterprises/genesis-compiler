@@ -165,6 +165,26 @@ test('session context names the file, line and text Genesis cannot read so the a
   assert.match(output, /Selected Stack components: unavailable; run the Genesis `check` operation\./u);
 });
 
+test('session context gives a new, an adopting and a ready project each its own opening instructions', async (t) => {
+  const source = { 'src/value.js': 'export const value = 1;\n' };
+  const opening = async (options) => (await projectSessionContext({ projectRoot: await testProject(t, options) })).output;
+  const fresh = await opening({});
+  const adopting = await opening({ blueprint: '', files: source });
+  const ready = await opening({ files: source });
+  const newLine = /^- This directory contains only bootstrap files\. Offer a ready-made template \(`genesis templates list`\)/mu;
+  const adoptionLine = /^- Existing project content needs description and configuration\..* Run `genesis adopt` and follow its prompt;/mu;
+  assert.match(fresh, /^Project opening state: new\.$/mu);
+  assert.match(fresh, newLine);
+  assert.doesNotMatch(fresh, adoptionLine);
+  assert.match(adopting, /^Project opening state: adoption\.$/mu);
+  assert.match(adopting, adoptionLine);
+  assert.doesNotMatch(adopting, newLine);
+  assert.match(ready, /^Project opening state: ready\.$/mu);
+  assert.doesNotMatch(ready, newLine);
+  assert.doesNotMatch(ready, adoptionLine);
+  assert.doesNotMatch(ready, /Genesis needs attention/u);
+});
+
 test("session context names an unreadable Blueprint, and a project's unreadable package.json is the project's own", async (t) => {
   const root = await testProject(t);
   await writeFile(path.join(root, 'genesis/blueprint.md'), 'A product without its title.\n');

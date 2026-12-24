@@ -18,7 +18,10 @@ test('owned public barrels resolve named, aliased and wildcard exports to exact 
   const root = await testProject(t, { sections: [discovery], files: {
     'package.json': '{"dependencies":{"voice":"file:packages/voice","external":"*"}}',
     'packages/voice/package.json': '{"name":"voice","exports":{"./client":"./index.js"}}',
-    'packages/voice/index.js': 'export { useVoice } from "./voice.js"; export { createBinding as bind } from "./binding.js"; export { default as VoiceHost } from "./VoiceHost.vue"; export { default as load } from "./default.js"; export * from "./barrel.js"; export * as internals from "./voice.js";',
+    'packages/voice/index.js': 'export { useVoice } from "./voice.js"; export { createBinding as bind } from "./binding.js"; export { default as VoiceHost } from "./VoiceHost.vue"; export { default as load } from "./default.js"; export * from "./barrel.js"; export * as internals from "./voice.js"; export * from "./clash-a.js"; export * from "./clash-b.js";',
+    // Two files declare `clash`: the name is ambiguous, so neither declaration is the package's `clash`; `onlyA` stays.
+    'packages/voice/clash-a.js': 'export function clash() { return "a"; } export function onlyA() {}',
+    'packages/voice/clash-b.js': 'export function clash() { return "b"; }',
     'packages/voice/voice.js': 'export const INTERNAL_KEY = "voice"; export function useVoice(runtime) { return runtime; }',
     'packages/voice/binding.js': 'export function createBinding(runtime, view = {}) { return view; } export function helper() {}',
     'packages/voice/VoiceHost.vue': '<template><button>Voice</button></template>',
@@ -32,7 +35,8 @@ test('owned public barrels resolve named, aliased and wildcard exports to exact 
   const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
   validateArchitectureFacts(facts);
   const surface = facts.packages.find(entry => entry.name === 'voice').entryPoints[0].symbols;
-  assert.deepEqual(surface.map(symbol => symbol.name).sort(), ['VoiceHost', 'bind', 'load', 'ready', 'useVoice']);
+  assert.deepEqual(surface.map(symbol => symbol.name).sort(), ['VoiceHost', 'bind', 'load', 'onlyA', 'ready', 'useVoice']);
+  assert.equal(surface.some(symbol => symbol.name === 'clash'), false, 'a name two files export is left out');
   const bind = surface.find(symbol => symbol.name === 'bind');
   assert.deepEqual(bind.parameters, ['runtime', 'view = {}']);
   assert.equal(bind.sourceFile, 'packages/voice/binding.js');
@@ -304,4 +308,45 @@ test('unreadable, invalid and ambiguous npm declarations and oversized exports a
   ]);
   // The inspected part of the declaration is kept.
   assert.equal(packages.find(entry => entry.name === 'wide').entryPoints.length, 512);
+});
+
+test('npm entry points come from main and typings, or array fallbacks, and declarations are read only as indexed', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-npm-entries-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const manifest = JSON.stringify({ dependencies: { plain: '2.0.0', bare: '1.0.0', listed: '1.0.0' } });
+  const huge = JSON.stringify({ description: 'x'.repeat(4 * 1024 * 1024) });
+  const sources = {
+    'package.json': manifest,
+    'huge/package.json': huge,
+    'node_modules/plain/package.json': JSON.stringify({ name: 'plain', version: '2.0.0', main: 'lib/main.js', typings: 'types/index.d.ts' }),
+    'node_modules/bare/package.json': JSON.stringify({ name: 'bare', version: '1.0.0' }),
+    'node_modules/listed/package.json': JSON.stringify({ name: 'listed', version: '1.0.0', exports: { '.': [{ import: './a.mjs' }, './b.js'] } }),
+  };
+  for (const [name, source] of Object.entries(sources)) {
+    await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+    await writeFile(path.join(root, name), source);
+  }
+  const files = ['package.json', 'huge/package.json'].map(name => ({ path: name, hash: sha256(sources[name]), mode: 0o100644 }));
+  const discovery = { adapter: 'npm', packageRoot: 'node_modules', manifests: ['package.json', 'huge/package.json'] };
+  const { packages, diagnostics } = await inspectNpmPackages({ projectRoot: root, discovery, files });
+  const entries = name => packages.find(entry => entry.name === name).entryPoints.map(({ importPath, target, conditions }) => [importPath, target, conditions]);
+  assert.deepEqual(entries('plain'), [['.', 'lib/main.js', ['default']], ['.', 'types/index.d.ts', ['types']]]);
+  assert.deepEqual(entries('bare'), [['.', './index.js', ['default']]]);
+  assert.deepEqual(entries('listed'), [['.', './a.mjs', ['fallback:0', 'import']], ['.', './b.js', ['fallback:1']]]);
+  assert.equal(packages.find(entry => entry.name === 'plain').version, '2.0.0');
+  // A manifest over 4 MiB is not read.
+  assert.deepEqual(diagnostics.map(entry => [entry.code, entry.path]), [['NPM_MANIFEST_UNAVAILABLE', 'huge/package.json']]);
+
+  // A declaration that no longer matches the indexed inventory stops the inspection instead of describing other text.
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies: { plain: '3.0.0' } }));
+  await assert.rejects(inspectNpmPackages({ projectRoot: root, discovery, files }), /^Error: Package declaration changed: package\.json$/u);
+
+  // An input now reached through a link is a change too, though its text is the same.
+  await rm(path.join(root, 'node_modules/bare'), { recursive: true });
+  await mkdir(path.join(root, 'elsewhere'));
+  await writeFile(path.join(root, 'elsewhere/package.json'), sources['node_modules/bare/package.json']);
+  await symlink('../elsewhere', path.join(root, 'node_modules/bare'));
+  const input = { path: 'node_modules/bare/package.json', hash: sha256(sources['node_modules/bare/package.json']) };
+  await assert.rejects(recheckNpmInputs(root, [input]), error => /changed during architecture analysis: node_modules\/bare\/package\.json$/u.test(error.message)
+    && error.cause.message === 'Symbolic link');
 });
