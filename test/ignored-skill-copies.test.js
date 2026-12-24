@@ -268,7 +268,9 @@ test('init and the agent integrations sync leave the OpenCode plugin a newer Gen
 
   // A recorded release no newer than this one's is replaced as always.
   await writeFile(manifestPath, JSON.stringify({ ...manifest, genesisVersion: '1.0.0' }));
-  assert.equal((await inspectAgentIntegrations({ projectRoot: root })).integrations.opencode.status, 'outdated');
+  const outdated = await inspectAgentIntegrations({ projectRoot: root });
+  assert.equal(outdated.integrations.opencode.status, 'outdated');
+  assert.equal(outdated.status, 'outdated', 'one outdated adapter, none missing, makes the integrations outdated');
   assert.deepEqual((await syncAgentIntegrations({ projectRoot: root })).changedFiles, ['.opencode/plugins/genesis-project-guidance.js']);
   assert.equal(await readFile(plugin, 'utf8'), await own('plugins/opencode/project-guidance.js'));
 });
