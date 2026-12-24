@@ -2709,3 +2709,93 @@ test('source explanation guidance explains a file or a selection, and its refusa
     }, JSON.stringify(options));
   }
 });
+
+// 24 Dec 2026 (review): the subsystem map rules four prompts carry, and the Program skill modes three of them name,
+// had no test; a mode a prompt names that the skill's Task boundaries do not list leaves the agent guessing.
+test('the prompts that edit the explanation carry the subsystem map rules, and each names a mode the Program skill lists', async (t) => {
+  const root = await testProject(t, {
+    blueprint: 'People can list notes.',
+    stack: ['vue'],
+    files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
+  });
+  const flat = (text) => text.replace(/\s+/gu, ' ');
+  const promptOf = async (task, request) => flat((await generatePrompt({ environment: {}, projectRoot: root, task, request })).prompt);
+  for (const task of ['adopt', 'describe', 'program', 'work']) {
+    const prompt = await promptOf(task, 'Keep the notes list.');
+    for (const rule of [
+      'Maintain `genesis/subsystems.md` in the same implementation turn when a change adds, removes, or changes a subsystem responsibility, Program membership, or data ownership/use.',
+      'Declare each Program module exactly once; folders do not determine membership.',
+      'If `genesis/subsystems.md` is missing, or is empty in an existing explained application, create it from the actual source, schema, and existing Program before implementation.',
+      'Initialization can create the empty file, but only the agent authors its meaning.',
+    ]) assert.ok(prompt.includes(rule), `${task}: ${rule}`);
+  }
+  const skill = flat(await readFile(path.join(root, '.agents/skills/genesis-program/SKILL.md'), 'utf8'));
+  const boundaries = skill.slice(skill.indexOf('## Task boundaries'), skill.indexOf('## Subsystems'));
+  for (const [task, mode, listed] of [
+    ['describe', 'initial-description', 'initial description'],
+    ['program', 'complete Program-refresh', 'complete Program refresh'],
+    ['blueprint', 'Blueprint-only', 'Blueprint-only work'],
+  ]) {
+    assert.ok((await promptOf(task, 'Keep the notes list.')).includes(`Read and follow \`.agents/skills/genesis-program/SKILL.md\` completely, operating in ${mode} mode.`), task);
+    assert.ok(boundaries.includes(listed), `the Program skill lists ${listed}`);
+  }
+});
+
+// 24 Dec 2026 (review): the start prompt of a project that needs repair had no test.
+test('start over a project that needs attention explains the issue, offers no seed and runs no verification', async (t) => {
+  const root = await testProject(t, { files: { 'src/notes.js': 'export function listNotes() { return []; }\n' } });
+  await rm(path.join(root, 'genesis/stack.md'));
+  const result = await generatePrompt({ projectRoot: root, task: 'start', request: 'Carry on.' });
+  assert.equal(result.status, 'ready');
+  assert.equal(result.task, 'start');
+  assert.deepEqual(result.verificationCommands, []);
+  const opening = 'This existing Genesis project needs attention. Preserve source and history; never offer a seed. Explain the reported issue and the exact next action. Do not run application verification on startup.\n\n';
+  assert.ok(result.prompt.startsWith(opening), result.prompt.slice(0, 300));
+  assert.ok(result.prompt.endsWith('\n\nUSER REQUEST\nCarry on.\n'));
+  const inspection = JSON.parse(result.prompt.slice(opening.length, result.prompt.indexOf('\n\nUSER REQUEST')));
+  assert.equal(inspection.state, 'attention');
+  assert.equal(inspection.templateEligible, false);
+  assert.deepEqual(result.warnings, inspection.diagnostics);
+});
+
+// 24 Dec 2026 (review): the request bound had no test; it counts bytes, so a request of few but wide characters is
+// held to it too.
+test('a prompt request up to 64 KiB arrives whole, and a longer one is refused', async (t) => {
+  const root = await testProject(t, { blueprint: 'People can list notes.', stack: ['vue'] });
+  const largest = 'a'.repeat(64 * 1024);
+  const accepted = await generatePrompt({ projectRoot: root, task: 'work', request: largest });
+  assert.equal(requestOf(accepted.prompt), largest);
+  for (const request of [`${largest}a`, 'é'.repeat(32 * 1024 + 1)]) {
+    await assert.rejects(
+      generatePrompt({ projectRoot: root, task: 'work', request }),
+      { code: 'PROMPT_REQUEST_INVALID', message: 'Prompt request exceeds 64 KiB.' },
+      `${request.length} characters`,
+    );
+  }
+});
+
+// 24 Dec 2026 (review): the Test pass's rule that keeps the declared test locations, which the review and the host
+// read, had no test.
+test('the Test pass keeps the Stack\'s test locations matching its map of the tests', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-test-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.ok(skill.includes('Keep the Stack\'s `## Test locations` (in `genesis/stack.md`) matching this map: one entry per folder or file that holds tests, each `` - `test/` `` or `` - `path/to/file.test.js` ``, or `- Nothing.`. It is how the review and the host know which files are tests; the Genesis `inspect tests` operation lists them.'));
+});
+
+// 24 Dec 2026 (review): the Codex metadata of the review, Master pass, Program and project skills had no test; a pass's
+// default prompt is its whole-app request, which the passes listing offers too.
+test('the review, Master pass, Program and project skills install the Codex metadata that names and asks for them', async (t) => {
+  const root = await testProject(t);
+  const review = PASSES.find(({ task }) => task === 'review');
+  for (const [name, displayName, description, defaultPrompt] of [
+    ['genesis-review', 'Genesis review', 'Review the work and its tests against what the app should do', `Use $genesis-review to ${review.request}`],
+    ['genesis-master-pass', 'Genesis Master pass', 'Run the passes one after another, testing and committing after each', `Use $genesis-master-pass to ${MASTER_PASS.request}`],
+    ['genesis-program', 'Genesis Program', 'Explain product intent and public operations', 'Use $genesis-program to reconcile the Blueprint and subsystem Program with this codebase.'],
+    ['genesis-project', 'Genesis Project', 'Work safely in a Genesis project', 'Use $genesis-project to make this change with the project Blueprint, Program, Stack, and verification context.'],
+  ]) {
+    assert.equal(
+      await readFile(path.join(root, `.agents/skills/${name}/agents/openai.yaml`), 'utf8'),
+      `interface:\n  display_name: "${displayName}"\n  short_description: "${description}"\n  default_prompt: "${defaultPrompt}"\n`,
+      name,
+    );
+  }
+});
