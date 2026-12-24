@@ -153,7 +153,9 @@ OpenCode hook failures carry `GENESIS_HOOK_FAILURE` followed by JSON containing
 `scope`, `outcome` (`timeout`, `unavailable`, or `failed`), `elapsedMs`,
 `timeoutMs`, `code`, `signal`, and bounded `stderr`. Known secret values from the
 environment are redacted. The adapter's five-second deadline is independent of
-Codex hook settings. A host can render these fields as an actionable failure
+Codex hook settings. A hook stopped at that deadline is a `timeout` even when it
+handles the signal and exits 0: its output was cut off, so it never reads as an
+empty answer. A host can render these fields as an actionable failure
 instead of displaying the runtime stack.
 
 The OpenCode session adapter also includes verified native `parentSessionIds`

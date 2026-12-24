@@ -271,36 +271,38 @@ test('session guidance refreshes project context without turn coordination', asy
   assert.doesNotMatch(result.output, /Public contract/u);
 });
 
+// 24 Dec 2026 (review): this test ran the real `genesis hook session` four times under OpenCode's five-second hook
+// deadline; on a loaded test machine one run passed it, and the guide read as empty. What renders the guide is the CLI's
+// tests' (the hook CLI and Codex tests here); this one proves the plugin's own part with a `genesis` that answers at once
+// from what it was given: the directory it runs in, the project root, the session and the project's files then.
 test('OpenCode uses the request directory and rerenders only for new or compacted sessions', async (t) => {
   const root = await testProject(t, { stack: [] });
   const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-opencode-bin-'));
   const previousPath = process.env.PATH;
-  const previousResolver = process.env.GENESIS_HOST_CONTEXT_RESOLVER;
-  const previousResolverData = process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA;
-  const previousSessionContextInstalled = process.env.GENESIS_SESSION_CONTEXT_INSTALLED;
   t.after(async () => {
     process.env.PATH = previousPath;
-    if (previousResolver === undefined) delete process.env.GENESIS_HOST_CONTEXT_RESOLVER;
-    else process.env.GENESIS_HOST_CONTEXT_RESOLVER = previousResolver;
-    if (previousResolverData === undefined) delete process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA;
-    else process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA = previousResolverData;
-    if (previousSessionContextInstalled === undefined) delete process.env.GENESIS_SESSION_CONTEXT_INSTALLED;
-    else process.env.GENESIS_SESSION_CONTEXT_INSTALLED = previousSessionContextInstalled;
+    delete process.env.GENESIS_SESSION_CONTEXT_INSTALLED;
     await rm(executableRoot, { recursive: true, force: true });
   });
-  await symlink(cli, path.join(executableRoot, 'genesis'));
+  // As the CLI does, nothing when the host installed the session context, and only its own text for a turn.
+  await writeFile(path.join(executableRoot, 'genesis'), `#!${process.execPath}
+const { readFileSync } = require('node:fs');
+const [, scope, , projectRoot] = process.argv.slice(2);
+const { sessionId } = JSON.parse(process.env.GENESIS_HOST_CONTEXT_INPUT);
+if (scope === 'session' && process.env.GENESIS_SESSION_CONTEXT_INSTALLED === '1') process.exit(0);
+const profile = readFileSync(projectRoot + '/genesis/engineering.md', 'utf8').match(/\`([a-z]+\\.v1)\`/u)[1];
+process.stdout.write(scope === 'turn' ? 'Turn context for ' + sessionId : 'Engineering profile: ' + profile
+  + '; session ' + sessionId + '; in ' + process.cwd() + '; root ' + projectRoot + '\\n');
+`);
+  await chmod(path.join(executableRoot, 'genesis'), 0o755);
   process.env.PATH = [executableRoot, previousPath].filter(Boolean).join(path.delimiter);
-  process.env.GENESIS_HOST_CONTEXT_RESOLVER = await writeHostContextResolver(executableRoot);
-  process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA = JSON.stringify({ conversationKind: 'main' });
   const plugin = await GenesisProjectGuidance({
     directory: root,
     worktree: path.parse(root).root,
   });
   const first = Object.freeze({ system: [] });
   await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' }, first);
-  assert.equal(first.system.length, 1);
-  assert.match(first.system[0], /Engineering profile: focused\.v1/u);
-  assert.match(first.system[0], /Host session context for session-1; kind=main/u);
+  assert.deepEqual(first.system, [`Engineering profile: focused.v1; session session-1; in ${root}; root ${root}`]);
 
   const turn = {
     messages: [{
@@ -322,7 +324,7 @@ test('OpenCode uses the request directory and rerenders only for new or compacte
     messageID: 'message-1',
     sessionID: 'session-1',
     synthetic: true,
-    text: 'Host turn context for session-1; kind=main',
+    text: 'Turn context for session-1',
     type: 'text',
   });
 
@@ -597,6 +599,14 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
     assert.equal(diagnostic.signal, 'SIGTERM');
     assert.equal(diagnostic.timeoutMs, 300);
     assert.ok(diagnostic.elapsedMs >= 300);
+    return true;
+  });
+  // 24 Dec 2026 (review): a hook that handles SIGTERM and exits 0 at the deadline read as an empty answer, since
+  // execFile stops reading its output when it kills it; under load the session guide then silently went missing.
+  await script("process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);");
+  await assert.rejects(bounded['experimental.chat.messages.transform']({}, turn('graceful-timeout')), error => {
+    diagnostic = JSON.parse(error.message.slice('GENESIS_HOOK_FAILURE '.length));
+    assert.equal(diagnostic.outcome, 'timeout');
     return true;
   });
   await rm(executable);
