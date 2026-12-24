@@ -1878,6 +1878,10 @@ test('a recorded Master pass offers a run since it that runs each pass over thos
     const pass = (await generatePrompt({ projectRoot: root, task, request })).prompt;
     const from = ['deslop', 'security-pass'].includes(task) ? 'the commit of its last completed run' : 'the commit of the last completed Master pass';
     assert.match(pass, new RegExp(`PASS RUN\n\nThis request is a ${title} run over the changes since commit ${commit}, ${from}, judged against the whole app`, 'u'), task);
+    // 24 Dec 2026 (review): the review's ranges leave out the declared test files, as its PASS LEDGER says, so its
+    // PASS RUN names the same listing, with `--pass review`.
+    const listing = `\`inspect changes --since ${commit}${task === 'review' ? ' --pass review' : ''}\` operation lists`;
+    assert.ok(pass.includes(`Start from those changes: the ranges the Genesis ${listing}`), task);
     assert.match(pass, /\nPASS LEDGER\n/u, task);
     assert.doesNotMatch(pass, PASS_RECORD, task);
   }
