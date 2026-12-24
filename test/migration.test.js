@@ -253,6 +253,9 @@ test('migration completes and reports competing Stack sections as a project deci
   assert.equal(ambiguities.length, 1);
   assert.deepEqual(ambiguities[0].details.sources, ['component:nodejs', 'component:python']);
   assert.match(result.prompt, /1\. Decide `## Connected development` first\./u);
+  // Migration selected nothing and made nothing project-owned in this read: the prompt opens with the decision.
+  assert.doesNotMatch(result.prompt, /Genesis selected/u);
+  assert.match(result.prompt, /^# Prepare the selected Stack\n\nThe selected Stack \(`nodejs`, `python`\) needs a project decision/u);
   assert.match(result.prompt, /## Project decisions required[\s\S]*Proposal from `component:python`:\n\n~~~markdown\n- Default package type: `pip`\n~~~/u);
   await assert.rejects(readStack(root), { code: 'STACK_SECTION_AMBIGUOUS' });
   const checked = await check({ projectRoot: root });

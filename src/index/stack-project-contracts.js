@@ -343,10 +343,15 @@ export function renderStackPreparationPrompt({
     'Run `genesis check`, resolve structural or incomplete-contract diagnostics, and run `genesis verify` only after the declared verification commands exist. Passing verification is evidence for those commands, not proof of every consumer operation.',
   ];
   const selected = components.map(({ id }) => `\`${id}\``).join(', ');
+  // Only a selection that chose or wrote something says it did; a read that found decisions (init, migration) opens
+  // with them.
+  const changed = newlySelected.length > 0 || materializedSections.length > 0;
   return [
     '# Prepare the selected Stack',
     '',
-    `Genesis selected ${selected} and made its concrete operation proposals project-owned in \`genesis/stack.md\`. That file is now the durable contract for this application; future catalog releases must not silently change it.`,
+    changed
+      ? `Genesis selected ${selected} and made their concrete operation proposals project-owned in \`genesis/stack.md\`. That file is now the durable contract for this application; future catalog releases must not silently change it.`
+      : `The selected Stack (${selected}) needs a project decision in \`genesis/stack.md\`, the durable contract for this application: its components propose competing sections Genesis will not choose between.`,
     ...(materializedSections.length > 0 ? [
       '',
       `Materialized contract headings: ${materializedSections.map((name) => `\`## ${name}\``).join(', ')}.`,
