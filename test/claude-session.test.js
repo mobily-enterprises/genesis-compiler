@@ -43,6 +43,22 @@ test('the other parts read the render part 1 wrote, whole and fresh, and wait fo
   assert.deepEqual(await readClaudeSessionRender(file, { since, waitMs: 20_000 }), { status: 'mismatch' });
 });
 
+test('a render with no whole count of host characters is refused at once', async (t) => {
+  const { file } = await renderFolder(t);
+  const since = Date.now() - 1000;
+  await writeClaudeSessionRender(file, { text: 'The guide', hostCharacters: 3 });
+  const record = JSON.parse(await readFile(file, 'utf8'));
+  await writeFile(file, JSON.stringify({ ...record, hostCharacters: '3' }));
+  assert.deepEqual(await readClaudeSessionRender(file, { since, waitMs: 20_000 }), { status: 'mismatch' });
+});
+
+test('a file that is not a render yet is waited for like a missing one, never an error', async (t) => {
+  const { file } = await renderFolder(t);
+  await writeClaudeSessionRender(file, { text: 'The guide', hostCharacters: 0 });
+  await writeFile(file, '{"hash":');
+  assert.deepEqual(await readClaudeSessionRender(file, { since: Date.now() - 1000, waitMs: 0 }), { status: 'timeout' });
+});
+
 test('writing a render removes the session renders older than a day', async (t) => {
   const { file } = await renderFolder(t);
   await writeClaudeSessionRender(file, { text: 'old', hostCharacters: 0 });

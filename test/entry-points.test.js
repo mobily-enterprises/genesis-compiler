@@ -161,6 +161,60 @@ test('Rust functions public only within the crate or a parent module are no libr
   assert.deepEqual(ids(fallback), ['entry:library-export:src/util.rs#open']);
 });
 
+test('manifest shorthand forms, default paths and executable scripts name their commands', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-entry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sources = {
+    // A string `bin` is named by the package's own name, else by its file.
+    'named/package.json': '{ "name": "@scope/tool", "bin": "./run.js" }\n',
+    'named/run.js': 'export {};\n',
+    'unnamed/package.json': '{ "bin": "bin/start.js" }\n',
+    'unnamed/bin/start.js': 'export {};\n',
+    // `%w[...]` executables in the default `bin` folder.
+    'gem/demo.gemspec': "Gem::Specification.new do |spec|\n  spec.executables = %w[one two]\nend\n",
+    'gem/bin/one': 'puts 1\n', 'gem/bin/two': 'puts 2\n',
+    // A `[[bin]]` without a path, and a crate named by its folder.
+    'crate/Cargo.toml': '[[bin]]\nname = "extra"\n',
+    'crate/src/bin/extra.rs': 'fn main() {}\n', 'crate/src/main.rs': 'fn main() {}\n',
+    // A script's module in the `src/` layout.
+    'py/pyproject.toml': '[project.scripts]\nrun = "app.cli:main"\n',
+    'py/src/app/cli.py': 'def main(): pass\n',
+    // A manifest that changed since it was indexed is not read.
+    'stale/package.json': '{ "bin": { "stale": "./x.js" } }\n',
+    'stale/x.js': 'export {};\n',
+    // An executable is a command only with a shebang.
+    'tools/run': '#!/bin/sh\necho run\n', 'tools/data': 'echo data\n',
+    // `main` is an entry only as a Go `package main` function and a static Java method.
+    'lib/lib.go': 'package lib\n\nfunc main() {}\n',
+    'java/App.java': 'class App { void main() {} }\n',
+  };
+  for (const [filePath, source] of Object.entries(sources)) {
+    await mkdir(path.dirname(path.join(root, filePath)), { recursive: true });
+    await writeFile(path.join(root, filePath), source);
+  }
+  const language = filePath => ({ '.go': 'go', '.java': 'java', '.js': 'javascript', '.py': 'python', '.rs': 'rust' })[path.extname(filePath)] || 'unknown';
+  const files = Object.entries(sources).map(([filePath, source]) => ({
+    path: filePath, hash: filePath === 'stale/package.json' ? sha256('{}\n') : sha256(source), language: language(filePath),
+    mode: filePath.startsWith('tools/') ? 0o100755 : 0o100644,
+  }));
+  const range = { start: { line: 1, column: 1 }, end: { line: 1, column: 20 } };
+  const functions = [
+    { path: 'lib/lib.go', name: 'main', language: 'go', visibility: 'internal', container: null, role: 'source', ...range },
+    { path: 'java/App.java', name: 'main', language: 'java', visibility: 'internal', container: 'App', static: false, role: 'source', ...range },
+  ];
+  const discovered = await discoverEntryPoints({ projectRoot: root, architecture: { files, packages: [], ui: null }, functions });
+  assert.deepEqual(discovered.entries.map(entry => [entry.id, entry.title, entry.file]), [
+    ['entry:cli-command:crate/Cargo.toml#bin/extra', 'extra', 'crate/src/bin/extra.rs'],
+    ['entry:cli-command:crate/Cargo.toml#main', 'crate', 'crate/src/main.rs'],
+    ['entry:cli-command:gem/demo.gemspec#executables/one', 'one', 'gem/bin/one'],
+    ['entry:cli-command:gem/demo.gemspec#executables/two', 'two', 'gem/bin/two'],
+    ['entry:cli-command:named/package.json#bin/tool', 'tool', 'named/run.js'],
+    ['entry:cli-command:py/pyproject.toml#scripts/run', 'run', 'py/src/app/cli.py'],
+    ['entry:cli-command:tools/run', 'run', 'tools/run'],
+    ['entry:cli-command:unnamed/package.json#bin/start.js', 'start.js', 'unnamed/bin/start.js'],
+  ]);
+});
+
 test('a Go main package is read from its package clause whatever the file size', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-entry-'));
   t.after(() => rm(root, { recursive: true, force: true }));
