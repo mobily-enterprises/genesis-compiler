@@ -182,7 +182,10 @@ with no matching source does not trigger a download.
 to hosts. Install and verify smoke-test the native parser in a child process.
 Preparation keeps the host-platform binary and removes generated build source
 and other-platform binaries from the cache. Concurrent installers stage privately
-and atomically publish a complete version; failed staging is removed.
+and atomically publish a complete version; failed staging is removed. A damaged
+installed version is replaced only by explicit installation, which reports where
+it moved the damaged copy (beside the fresh one, as `<platform>.damaged-…`);
+verification and first-use preparation report it and leave it in place.
 
 The cache defaults to `$XDG_CACHE_HOME/genesis/parsers` or
 `~/.cache/genesis/parsers`. `--directory` or `GENESIS_PARSER_ROOT` selects an

@@ -497,6 +497,7 @@ function writeResult(command, result) {
     line(process.stdout, `Parser directory: ${result.directory}`);
     if (result.parsers) for (const parser of result.parsers) line(process.stdout, `${parser.language}: ${parser.status}${parser.message ? ` — ${parser.message}` : ''}`);
     else line(process.stdout, `Parsers verified: ${result.languages.join(', ')}`);
+    for (const { language, damaged } of result.replaced || []) line(process.stdout, `${language}: replaced a damaged installation, kept at ${damaged}`);
     return;
   }
   if (command === 'inspect' && result.inspection === 'passes') {

@@ -183,20 +183,30 @@ test('on Windows, parsers install with npm itself even when pnpm or Yarn started
   assert.equal(npmCliPath({ npm_execpath: 'C:\\pnpm\\bin\\pnpm.cjs' }, 'linux', '/usr/bin/node'), null);
 });
 
-test('a damaged installation is kept and refused with the folder to remove and the install to rerun', async (t) => {
+// 24 Dec 2026: a damaged installation could only be removed by hand. An explicit install now replaces it with a fresh,
+// verified copy and keeps the damaged one beside it; verification and first-use indexing still only report it.
+test('an explicit install replaces a damaged installation and keeps it aside; automatic installs refuse it', async (t) => {
   const f = await fixture(t);
   const options = { directory: f.directory, languages: ['python'], environment: f.environment };
   await installParsers(options);
   const installed = path.join(f.directory, 'python/0.0.6', `${process.platform}-${process.arch}`);
   await rm(path.join(installed, 'node_modules/@ast-grep/lang-python/index.js'));
-  const fix = `Remove ${installed}, then run genesis parsers install python.`;
-  for (const operation of [verifyParsers, installParsers]) {
-    await assert.rejects(operation(options), error => error.code === 'PARSER_INSTALL_INVALID' && error.message.endsWith(fix), operation.name);
-  }
-  await access(installed);
-  await rm(installed, { recursive: true });
-  await installParsers(options);
+  const fix = 'Run genesis parsers install python to replace it; the damaged copy is kept beside it.';
+  await assert.rejects(verifyParsers(options), error => error.code === 'PARSER_INSTALL_INVALID' && error.message.endsWith(fix));
+  const { prepareCodeParsers } = await import('../src/index/code-indexers/parsers.js');
+  const automatic = await prepareCodeParsers(['python'], { environment: f.environment });
+  assert.equal(automatic.errors.python.code, 'PARSER_INSTALL_INVALID');
+  assert.equal((await readFile(f.calls, 'utf8')).trim().split('\n').length, 1, 'an automatic install does not replace it');
+  const progress = [];
+  const result = await installParsers({ ...options, onProgress: message => progress.push(message) });
+  assert.equal(result.replaced.length, 1);
+  const aside = result.replaced[0].damaged;
+  assert.equal(path.dirname(aside), path.dirname(installed));
+  assert.ok(path.basename(aside).startsWith(`${path.basename(installed)}.damaged-`), aside);
+  await assert.rejects(access(path.join(aside, 'node_modules/@ast-grep/lang-python/index.js')), { code: 'ENOENT' });
+  assert.ok(progress.some(message => message.includes(aside)), progress.join('\n'));
   await verifyParsers(options);
+  assert.equal((await listParsers(options)).parsers.find(parser => parser.language === 'python').status, 'installed');
 });
 
 test('an extensionless executable whose shebang is not a shell prepares no shell parser', async (t) => {

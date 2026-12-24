@@ -76,8 +76,8 @@ async function installedParser(definition, directory) {
     await access(entry);
     return { entry, packageRoot };
   } catch (error) {
-    // A damaged version is kept for inspection, so the message names the deliberate fix.
-    throw new GenesisError('PARSER_INSTALL_INVALID', `Parser installation is invalid at ${directory}: ${error.message} Remove ${directory}, then run genesis parsers install ${definition.language}.`, { directory });
+    // Only an explicit install replaces a damaged version, keeping it beside the fresh one for inspection.
+    throw new GenesisError('PARSER_INSTALL_INVALID', `Parser installation is invalid at ${directory}: ${error.message} Run genesis parsers install ${definition.language} to replace it; the damaged copy is kept beside it.`, { directory });
   }
 }
 
@@ -113,10 +113,21 @@ export function npmCliPath(environment = process.env, platform = process.platfor
   return declared && path.win32.basename(declared) === 'npm-cli.js' ? declared : path.win32.join(path.win32.dirname(execPath), 'node_modules/npm/bin/npm-cli.js');
 }
 
-async function installParser(definition, root, { signal, onProgress, environment = process.env }) {
+// An installed version, or null when absent; a damaged one is 'damaged' when the caller may replace it.
+async function currentParser(definition, destination, replaceDamaged) {
+  try {
+    return await installedParser(definition, destination);
+  } catch (error) {
+    if (replaceDamaged && error.code === 'PARSER_INSTALL_INVALID') return 'damaged';
+    throw error;
+  }
+}
+
+async function installParser(definition, root, { signal, onProgress, environment = process.env, replaceDamaged = false }) {
   const destination = parserLocation(definition, root);
-  const existing = await installedParser(definition, destination);
-  if (existing) return existing;
+  const existing = await currentParser(definition, destination, replaceDamaged);
+  if (existing && existing !== 'damaged') return existing;
+  let damaged = null;
   onProgress?.(`Preparing ${definition.language} code indexing (${definition.package}@${definition.version})…`);
   await mkdir(path.dirname(destination), { recursive: true });
   const staging = await mkdtemp(`${destination}.install-`);
@@ -151,6 +162,17 @@ async function installParser(definition, root, { signal, onProgress, environment
     // prepared by root for service users) needs the mode an ordinary directory
     // beside it would have, or other users cannot load the parser.
     await chmod(staging, (await stat(path.dirname(destination))).mode & 0o7777);
+    // Re-read: a concurrent install may have replaced the damaged version meanwhile.
+    if (await currentParser(definition, destination, replaceDamaged) === 'damaged') {
+      damaged = `${destination}.damaged-${new Date().toISOString().replace(/[:.]/gu, '-')}-${process.pid}`;
+      try {
+        await rename(destination, damaged);
+        onProgress?.(`Replacing the damaged ${definition.language} parser; the damaged copy is kept at ${damaged}.`);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        damaged = null;
+      }
+    }
     try {
       await rename(staging, destination);
     } catch (error) {
@@ -159,7 +181,7 @@ async function installParser(definition, root, { signal, onProgress, environment
       if (!['EEXIST', 'ENOTEMPTY'].includes(error.code)) throw error;
       await installedParser(definition, destination);
     }
-    return await installedParser(definition, destination);
+    return { ...await installedParser(definition, destination), damaged };
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
@@ -198,11 +220,14 @@ export async function listParsers({ directory, environment = process.env } = {})
 export async function installParsers({ languages = [], all = false, directory, environment = process.env, signal, onProgress } = {}) {
   const definitions = selectedParsers(languages, all);
   const root = parserRoot(directory, environment);
+  const replaced = [];
   for (const definition of definitions) {
-    const installation = await ensureInstalled(definition, root, { signal, onProgress, environment });
+    // The explicit command replaces a damaged version; first-use indexing only reports it.
+    const installation = await ensureInstalled(definition, root, { signal, onProgress, environment, replaceDamaged: true });
+    if (installation.damaged) replaced.push({ language: definition.language, damaged: installation.damaged });
     await verifyParser(definition, installation, signal);
   }
-  return { status: 'ready', directory: root, languages: definitions.map(({ language }) => language) };
+  return { status: 'ready', directory: root, languages: definitions.map(({ language }) => language), replaced };
 }
 
 export async function verifyParsers({ languages = [], all = false, directory, environment = process.env, signal } = {}) {

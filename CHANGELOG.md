@@ -4,6 +4,9 @@
 
 - The root `npm test` (Verify and the Stack's Verification) also runs the
   genesis-stack catalog's tests; Publish no longer runs the suite a second time.
+- An explicit `genesis parsers install <language>` replaces a damaged parser
+  installation with a fresh verified copy and keeps the damaged one beside it;
+  verification and first-use indexing still only report it.
 
 ## 1.10.69
 
