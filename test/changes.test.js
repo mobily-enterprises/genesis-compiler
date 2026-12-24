@@ -6,7 +6,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { inspectChanges } from '../src/index.js';
-import { runCliInProcess, testProject } from './helpers.js';
+import { countedWork, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const git = (root, args) => exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
@@ -199,4 +199,32 @@ test('inspect changes lists only removed files of the project\'s own source', as
   await git(root, ['rm', '-q', 'src/gone.js', 'genesis/notes.md', 'package-lock.json']);
   await commitAll(root);
   assert.deepEqual((await inspectChanges({ projectRoot: root, since: base })).deleted, ['src/gone.js']);
+});
+
+// 24 Dec 2026 (review): inspect changes' processes and reads at a few changed files and at a realistic number. It
+// takes one Git diff and one walk of the source whatever the files changed, and reads a file only when its content
+// was never counted or it changed since Git's index: once counted, only the uncommitted change.
+test('inspect changes starts the same Git processes for 3 changed files as for 300, and reads only what is uncommitted once counted', async (t) => {
+  const work = {};
+  for (const count of [3, 300]) {
+    const files = {};
+    for (let index = 0; index < count; index += 1) files[`src/part${index}.js`] = lines(20, `part ${index}`);
+    const root = await testProject(t, { files });
+    const base = await commitAll(root);
+    for (let index = 0; index < count; index += 1) await writeFile(path.join(root, `src/part${index}.js`), lines(20, `part ${index}`).replace(' 10\n', ' ten\n'));
+    await commitAll(root);
+    await writeFile(path.join(root, 'src/part0.js'), lines(21, 'part 0'));
+    const inspect = () => countedWork(() => inspectChanges({ projectRoot: root, since: base, pass: 'review' }), { under: path.join(root, 'src') });
+    const first = await inspect();
+    const warm = await inspect();
+    assert.equal(warm.result.files.length, count);
+    assert.deepEqual(warm.result.files[1].ranges, [{ start: 1, end: 20 }]);
+    work[count] = { git: [first.git, warm.git], read: [new Set(first.reads).size, warm.reads] };
+  }
+  t.diagnostic(`inspect changes at 3 and 300 changed files: ${JSON.stringify(work)}`);
+  assert.ok(work[3].git[0] > 0, JSON.stringify(work[3]));
+  assert.deepEqual(work[300].git, work[3].git);
+  // Each file is counted once; then only the uncommitted change is read.
+  assert.deepEqual([work[3].read[0], work[300].read[0]], [3, 300]);
+  assert.deepEqual([work[3].read[1], work[300].read[1]], [['part0.js'], ['part0.js']]);
 });

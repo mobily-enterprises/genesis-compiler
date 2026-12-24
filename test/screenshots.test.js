@@ -11,7 +11,7 @@ import {
   screenshotPath, takeScreenshots,
 } from '../src/index.js';
 import { SHOT_THEMES, SHOT_WIDTHS } from '../src/index/screenshots.js';
-import { runCliInProcess, testProject } from './helpers.js';
+import { countedWork, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const git = (root, args) => exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
@@ -344,4 +344,38 @@ test('shots changed reads no more history than the commits its pictures were tak
   // A full commit id is 41 bytes a line: far fewer than the 300 old commits' were read, though some were.
   assert.ok(cost.processes > 0 && cost.bytes > 0, `${cost.processes} Git processes printed ${cost.bytes} bytes`);
   assert.ok(cost.bytes < 41 * 30, `${cost.bytes} bytes read from Git`);
+});
+
+// 24 Dec 2026 (review): take, changed and hand-over at a few screens and commits and at a realistic number. Each reads
+// the commit, the tree and the index in the same Git processes however many screens are listed or commits are behind,
+// and take starts one camera per picture, the pictures it must take.
+test('shots take, changed and handover start the same Git processes for 1 screen over 2 commits as for 8 over 6', async (t) => {
+  if (process.platform === 'win32') return;
+  const work = {};
+  for (const [screens, commits] of [[1, 2], [8, 6]]) {
+    const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+    // Every picture is the same, so each is unchanged from the commit before.
+    const camera = ['cp', path.join(root, 'content.txt'), '{output}'];
+    const take = () => countedWork(() => takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera }));
+    let taken;
+    for (let index = 0; index < commits; index += 1) {
+      await writeFile(path.join(root, 'work.txt'), `${index}\n`);
+      await commitAll(root);
+      if (index === 0) for (let screen = 0; screen < screens; screen += 1) await addScreen({ projectRoot: root, name: `screen-${screen}`, path: `/screen-${screen}` });
+      taken = await take();
+    }
+    const changed = await countedWork(() => changedScreenshots({ projectRoot: root, pass: 'ui-pass' }));
+    const handed = await countedWork(() => handoverScreenshots({ projectRoot: root, pass: 'ui-pass' }));
+    const pictures = screens * SHOT_WIDTHS.length * SHOT_THEMES.length;
+    assert.deepEqual([taken.result.taken.length, changed.result.unchanged.length, handed.result.unchanged], [pictures, pictures, pictures]);
+    work[`${screens} screens, ${commits} commits`] = {
+      take: taken.git, cameras: taken.processes.filter(({ command }) => command === 'cp').length, changed: changed.git, handover: handed.git,
+    };
+  }
+  t.diagnostic(`processes: ${JSON.stringify(work)}`);
+  const [few, many] = Object.values(work);
+  assert.ok(few.take > 0 && few.changed > 0 && few.handover > 0, JSON.stringify(few));
+  assert.deepEqual([many.take, many.changed, many.handover], [few.take, few.changed, few.handover]);
+  // One camera per picture taken: 6 for one screen, 48 for eight.
+  assert.deepEqual([few.cameras, many.cameras], [6, 48]);
 });

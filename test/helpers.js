@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { execFile, spawn } from 'node:child_process';
+import { ChildProcess, execFile, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { rmSync } from 'node:fs';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import fsPromises, { chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -240,4 +241,37 @@ export async function withoutParsers(t, operation) {
   Object.assign(process.env, { GENESIS_PARSER_ROOT: empty, GENESIS_PARSER_AUTO_INSTALL: '0' });
   try { return await operation(); }
   finally { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
+}
+
+/**
+ * What `work` costs in processes and file reads: each child process it starts, as `{ command, args }`, and each file
+ * under `under` (an absolute folder) it opens or reads, by its path from there. A sanity check compares these at a few
+ * items and at a realistic number, never against a fixed ceiling. Only one counted work runs at a time.
+ * @returns {Promise<{ result: unknown, processes: { command: string, args: string[] }[], git: number, reads: string[] }>}
+ */
+export async function countedWork(work, { under = null } = {}) {
+  const processes = [];
+  const reads = [];
+  const { spawn: start } = ChildProcess.prototype;
+  const { open, readFile: read } = fsPromises;
+  const record = (file) => {
+    const relative = under === null ? null : path.relative(under, String(file));
+    if (relative !== null && relative && !relative.startsWith('..') && !path.isAbsolute(relative)) reads.push(relative.split(path.sep).join('/'));
+  };
+  ChildProcess.prototype.spawn = function countedSpawn(options, ...rest) {
+    processes.push({ command: path.basename(String(options?.file ?? '')), args: (options?.args ?? []).slice(1) });
+    return start.call(this, options, ...rest);
+  };
+  fsPromises.open = function countedOpen(file, ...rest) { record(file); return open.call(this, file, ...rest); };
+  fsPromises.readFile = function countedRead(file, ...rest) { record(file); return read.call(this, file, ...rest); };
+  syncBuiltinESMExports();
+  try {
+    const result = await work();
+    return { result, processes, git: processes.filter(({ command }) => command === 'git').length, reads };
+  } finally {
+    ChildProcess.prototype.spawn = start;
+    fsPromises.open = open;
+    fsPromises.readFile = read;
+    syncBuiltinESMExports();
+  }
 }
