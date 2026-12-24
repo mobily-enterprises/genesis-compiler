@@ -35,7 +35,9 @@ added declarations). A resource whose id the project already declares with the
 same kind keeps the project's declaration and leaves the section for review;
 one the project declares with another kind refuses the whole selection with
 `STACK_RESOURCE_CONFLICT`, naming both declarations and the fix, before
-anything is written. Components already selected never add their resources
+anything is written. A Stack without `## Resources` receives the selected
+components' resources by the same rule, so selecting two components together
+writes what selecting them one after the other writes. Components already selected never add their resources
 again, so a project that replaced or removed one keeps its decision, and
 repeating a selection changes nothing. The result's `addedResources` lists
 every resource the selection wrote into `## Resources`, each with its
@@ -84,7 +86,10 @@ read: current-format reads leave it pending and outside the effective Stack, and
 `check()` and project inspection report it as `STACK_SECTION_PROPOSALS_PENDING`
 until the project re-runs `genesis stack add` or authors the section. A catalog
 update therefore neither breaks reading the Stack nor silently substitutes new
-operational behavior.
+operational behavior; Environment defaults the selected components now propose
+with conflicting values stay such a pending proposal, which adopting refuses.
+A project `## Verification` of `- Nothing.`, like an empty one, declares no
+commands, as in every other contract section.
 
 ## Implementation map
 

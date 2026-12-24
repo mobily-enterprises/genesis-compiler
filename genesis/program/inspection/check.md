@@ -27,7 +27,8 @@ list the project's declared test files: the Git-visible files at or below each
 `## Test locations` entry of `genesis/stack.md` (each a backticked file or folder
 ending in `/`, or `- Nothing.`), as `{ declared, locations, files }`, one file per
 line on the command line. An undeclared section gives `declared: false` and no
-files; a malformed entry is refused with `TEST_LOCATIONS_INVALID`. The review
+files; a malformed entry is refused with `TEST_LOCATIONS_INVALID`, including a
+path that is not canonical (`./`, `//`) and a folder written without its `/`. The review
 leaves exactly these files out of its ledger.
 
 `inspectProjectFormat({ projectRoot, rootMode })` exposes the existing format reader through

@@ -419,3 +419,16 @@ test('CLI resolves a relative --project-root against the current directory', asy
     assert.equal(result.code, 0, `${args.join(' ')}\n${result.stdout}\n${result.stderr}`);
   }
 });
+
+// A refusal of the project's Stack names where it is and what is there, in the CLI's own words as in session context.
+test('the CLI names the line and text of a Stack section entry it refuses', async (t) => {
+  const entry = '- Verify `tests`: npm test';
+  const root = await testProject(t, { commands: [entry], materializeContracts: false, syncSkills: false });
+  const where = `genesis/stack.md (line 1 of its section): Every verification command and argument must be one separate `
+    + `non-empty backticked value. Found: ${JSON.stringify(entry)}.`;
+  const failed = await runCliInProcess(['inspect', 'section', 'Outputs', '--project-root', root]);
+  assert.equal(failed.code, 1);
+  assert.ok(failed.stderr.includes(`STACK_VERIFICATION_INVALID: ${where}`), failed.stderr);
+  const checked = await runCliInProcess(['check', '--project-root', root]);
+  assert.ok(checked.stdout.includes(`STACK_VERIFICATION_INVALID: ${where}`), checked.stdout);
+});

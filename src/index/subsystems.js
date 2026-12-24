@@ -19,12 +19,13 @@ export function subsystemOwning(subsystems, file) {
  * The project's subsystem map. The default `rootMode: 'repository'` discovers the enclosing Git worktree; `'directory'`
  * reads an explicit absolute directory the caller knows is the project root, starting no Git process.
  */
-export async function inspectSubsystems({ projectRoot = process.cwd(), rootMode = 'repository' } = {}) {
-  return inspectSubsystemsAtRoot(await inspectionRoot({ projectRoot, rootMode, subject: 'Subsystems' }));
+export async function inspectSubsystems({ projectRoot = process.cwd(), rootMode = 'repository', stackPackages = [] } = {}) {
+  return inspectSubsystemsAtRoot(await inspectionRoot({ projectRoot, rootMode, subject: 'Subsystems' }), { stackPackages });
 }
 
 /** The subsystem map of a resolved project root. Table identities are declarations, never database queries or SQL identifiers. */
-export async function inspectSubsystemsAtRoot(projectRoot) {
+// The map's Tables are checked against the Stack read with the caller's Stack packages, as its own Stack read was.
+export async function inspectSubsystemsAtRoot(projectRoot, { stackPackages = [] } = {}) {
   let source;
   try { source = await readFile(path.join(projectRoot, SUBSYSTEMS_PATH), 'utf8'); }
   catch (error) {
@@ -123,7 +124,7 @@ export async function inspectSubsystemsAtRoot(projectRoot) {
   }
   const tables = subsystems.flatMap((entry) => [...entry.dataOwned, ...entry.dataUsed]);
   if (tables.length) {
-    const stack = await readStack(projectRoot);
+    const stack = await readStack(projectRoot, { stackPackages });
     const resources = new Set(stack.resources.map(({ resource }) => resource.id));
     for (const table of tables) if (!resources.has(table.resource)) invalid(`Undeclared Stack resource: ${table.resource}.`);
   }

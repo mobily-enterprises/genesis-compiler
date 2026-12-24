@@ -103,7 +103,7 @@ export async function checkProject({
 
   let program;
   try {
-    program = await inspectProgram(root);
+    program = await inspectProgram(root, { stackPackages });
   } catch (error) {
     program = {
       status: 'invalid',
@@ -146,7 +146,10 @@ export async function checkProject({
   if (engineering.status === 'defaulted') guidance.push('Run genesis init or genesis engineering set focused.v1 to record the default engineering approach.');
   if (program.status === 'invalid') guidance.push('Repair the Program with genesis prompt --task program.');
   if (['missing', 'outdated'].includes(skills.status)) {
-    guidance.push('Run genesis skills sync with this Genesis and commit the refreshed `.agents/skills` copies.');
+    // Genesis's own copies are never committed: while Git tracks them, the fix is to untrack them, not commit them.
+    guidance.push(skills.diagnostics.some(({ code }) => code === 'AGENT_SKILL_COPIES_TRACKED')
+      ? "Run genesis skills sync with this Genesis, then untrack Genesis's own copies as AGENT_SKILL_COPIES_TRACKED says, and commit."
+      : 'Run genesis skills sync with this Genesis and commit the refreshed `.agents/skills` copies.');
   }
   if (skills.status === 'invalid') guidance.push('Repair the reported Agent Skill or managed-skill manifest.');
   if (missingResources.length > 0) {

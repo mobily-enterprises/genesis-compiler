@@ -11,6 +11,9 @@ function verificationDiagnostic(stackPath, message, line, details = {}) {
 
 export function parseStackVerificationLines(lines, { path: stackPath } = {}) {
   const commands = [];
+  // As in every other contract section, the one line `- Nothing.` declares none.
+  const present = lines.map((line) => line.trim()).filter(Boolean);
+  if (present.length === 1 && present[0] === '- Nothing.') return commands;
 
   for (let index = 0; index < lines.length; index += 1) {
     const source = lines[index];

@@ -433,3 +433,20 @@ test('check reports every core declaration and opaque consumer extension', async
   assert.equal(service.environment, 'ready');
   assert.equal(service.extensions, 'ready');
 });
+
+// A command may run for minutes while another agent edits the worktree: evidence names only code the commands ran on.
+test('code edited while verification runs is never recorded as verified', async (t) => {
+  const root = await testProject(t, {
+    commands: ['- Verify `focused`: `node` `test.js`'],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const result = await verify({
+    projectRoot: root,
+    processRunner: async () => { await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n'); },
+  });
+  assert.equal(result.status, 'passed');
+  assert.equal(result.evidence, undefined);
+  assert.deepEqual(result.diagnostics.map(({ code }) => code), ['VERIFICATION_CODE_CHANGED']);
+  await assert.rejects(access(path.join(root, '.genesis/verification.json')));
+  assert.equal((await check({ projectRoot: root })).verification, 'missing');
+});

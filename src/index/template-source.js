@@ -47,6 +47,35 @@ async function readBlobs(root, entries) {
 }
 
 /**
+ * One ordinary file of a branch's root, or null when the branch has none: fetch the branch and read that one blob,
+ * whatever else the branch holds, so the cost follows the file and not the repository.
+ */
+export async function readGitFile({ repository, branch, file, maxBytes = 1024 * 1024, scratchRoot = os.tmpdir() }) {
+  validateRepository(repository);
+  if (typeof branch !== 'string' || !branch || branch.startsWith('-')) {
+    throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template branch is required.');
+  }
+  const temporaryRoot = await mkdtemp(path.join(scratchRoot, 'genesis-template-source-'));
+  try {
+    await runGit(temporaryRoot, ['init', '--bare', '--quiet']);
+    await runGit(temporaryRoot, ['check-ref-format', `refs/heads/${branch}`]);
+    await runGit(temporaryRoot, ['fetch', '--quiet', '--depth=1', '--no-tags', '--', repository, `refs/heads/${branch}`], { timeoutMs: 120_000 });
+    const revision = await runGitText(temporaryRoot, ['rev-parse', 'FETCH_HEAD^{commit}']);
+    const listing = (await runGit(temporaryRoot, ['ls-tree', '-lz', '--full-tree', revision, '--', file])).stdout.toString('utf8');
+    const item = listing.split('\0').find(Boolean);
+    if (!item) return null;
+    const separator = item.indexOf('\t');
+    const [mode, type, object, size] = item.slice(0, separator).split(/ +/u);
+    if (item.slice(separator + 1) !== file || !['100644', '100755'].includes(mode) || type !== 'blob') {
+      throw new GenesisError('TEMPLATE_TREE_INVALID', `${file} is not an ordinary file on branch ${branch}.`);
+    }
+    if (Number(size) > maxBytes) throw new GenesisError('TEMPLATE_TREE_TOO_LARGE', `${file} exceeds ${maxBytes} bytes.`);
+    const [contents] = await readBlobs(temporaryRoot, [{ object, size: Number(size) }]);
+    return contents;
+  } finally { await rm(temporaryRoot, { recursive: true, force: true }); }
+}
+
+/**
  * Fetch a branch once and read ordinary blobs; never execute or check out remote hooks/filters. With a folder, only that
  * folder's files are read, checked and counted, at paths without it: the folder is the project's root.
  * The scratch repository is created below scratchRoot (the system temporary directory by default).
