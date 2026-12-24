@@ -213,6 +213,10 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.doesNotMatch(result.prompt, /AVAILABLE AGENT SKILLS/u);
   assert.doesNotMatch(instructions, /\bJSKIT\b/u);
   assert.doesNotMatch(instructions, /\bGodot\b/u);
+  // 24 Dec 2026 (review): literal `genesis ...` commands bypassed the invocation rule every other prompt follows.
+  assert.doesNotMatch(instructions, /`genesis /u);
+  assert.match(result.prompt, /through the Genesis `templates list` operation when helpful/u);
+  assert.match(result.prompt, /use the Genesis `templates apply <catalogue:technology\/variant>`\s+operation/u);
 });
 
 test('a host-supplied catalog is available before a new project records its Stack package', async (t) => {
