@@ -404,8 +404,7 @@ test('shots changed reads no more history than the commits its pictures were tak
 // 24 Dec 2026 (review): take, changed and hand-over at a few screens and commits and at a realistic number. Each reads
 // the commit, the tree and the index in the same Git processes however many screens are listed or commits are behind,
 // and take starts one camera per picture, the pictures it must take.
-test('shots take, changed and handover start the same Git processes for 1 screen over 2 commits as for 8 over 6', async (t) => {
-  if (process.platform === 'win32') return;
+test('shots take, changed and handover start the same Git processes for 1 screen over 2 commits as for 8 over 6', { skip: process.platform === 'win32' && 'the camera is the POSIX cp command' }, async (t) => {
   const work = {};
   for (const [screens, commits] of [[1, 2], [8, 6]]) {
     const root = await testProject(t, { files: { 'content.txt': CONTENT } });

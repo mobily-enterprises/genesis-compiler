@@ -888,8 +888,7 @@ test('the turn hook with no host resolver starts no process and reads no project
 
 // 24 Dec 2026: with Genesis a dependency of the project and no genesis command on PATH, Claude and Codex ran the
 // project's own Genesis and OpenCode reported its guidance unavailable on every chat.
-test('OpenCode runs the project\'s own Genesis when no genesis command is on PATH', async (t) => {
-  if (process.platform === 'win32') return;
+test('OpenCode runs the project\'s own Genesis when no genesis command is on PATH', { skip: process.platform === 'win32' && 'PATH holds symbolic links to node and git' }, async (t) => {
   // Only node and git on PATH.
   const { root, bin } = await projectWithOwnGenesis(t, ['git']);
   const previous = process.env.PATH;
@@ -1138,8 +1137,7 @@ process.stdout.write(JSON.stringify({ kind: 'contribution', text: readFileSync($
   assert.match(cut.stderr, /WARNING: HOST_CONTEXT_TRUNCATED/u);
 });
 
-test('a hook command runs the project\'s own Genesis through node when no genesis command is on PATH', async (t) => {
-  if (process.platform === 'win32') return;
+test('a hook command runs the project\'s own Genesis through node when no genesis command is on PATH', { skip: process.platform === 'win32' && 'PATH holds symbolic links to sh, node and git, and the hook runs through sh' }, async (t) => {
   // Only sh, node and git on PATH: `command -v genesis` fails and the hook takes its node branch.
   const { root, bin } = await projectWithOwnGenesis(t, ['sh', 'git']);
   const result = await new Promise((resolve) => {
