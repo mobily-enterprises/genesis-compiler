@@ -18,6 +18,17 @@ async function scratch(t, prefix) {
   return root;
 }
 
+// A repository whose branch `seed` holds catalog.json and whatever `write` adds, in one commit.
+async function seedRepository(t, write = async () => {}) {
+  const repository = await scratch(t, 'genesis-template-source-repository-');
+  await exec('git', ['init', '--quiet', '--initial-branch=seed'], { cwd: repository });
+  await writeFile(path.join(repository, 'catalog.json'), '{"templates":[]}\n');
+  await write(repository);
+  await exec('git', ['add', '-A'], { cwd: repository });
+  await exec('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '--quiet', '-m', 'Seed'], { cwd: repository });
+  return repository;
+}
+
 // Every source is refused before Git runs or a scratch folder is made, so none of these reaches a network.
 test('a template source must be an HTTPS repository or a local absolute path, with a branch and plain folder', async (t) => {
   const scratchRoot = await scratch(t, 'genesis-template-source-refusals-');
@@ -62,17 +73,14 @@ test('a template source must be an HTTPS repository or a local absolute path, wi
 });
 
 test('reading one file of a branch returns an ordinary file, null for none, and refuses any other entry', async (t) => {
-  const repository = await scratch(t, 'genesis-template-source-repository-');
+  const repository = await seedRepository(t, async (root) => {
+    await writeFile(path.join(root, 'run.sh'), 'echo run\n');
+    await chmod(path.join(root, 'run.sh'), 0o755);
+    await mkdir(path.join(root, 'folder'));
+    await writeFile(path.join(root, 'folder/inside.json'), '{}\n');
+    await symlink('catalog.json', path.join(root, 'linked.json'));
+  });
   const scratchRoot = await scratch(t, 'genesis-template-source-scratch-');
-  await exec('git', ['init', '--quiet', '--initial-branch=seed'], { cwd: repository });
-  await writeFile(path.join(repository, 'catalog.json'), '{"templates":[]}\n');
-  await writeFile(path.join(repository, 'run.sh'), 'echo run\n');
-  await chmod(path.join(repository, 'run.sh'), 0o755);
-  await mkdir(path.join(repository, 'folder'));
-  await writeFile(path.join(repository, 'folder/inside.json'), '{}\n');
-  await symlink('catalog.json', path.join(repository, 'linked.json'));
-  await exec('git', ['add', '-A'], { cwd: repository });
-  await exec('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '--quiet', '-m', 'Seed'], { cwd: repository });
   const read = (file, options = {}) => readGitFile({ repository, branch: 'seed', file, scratchRoot, ...options }).then(
     (contents) => (contents === null ? null : contents.toString('utf8')),
     (error) => `${error.code}: ${error.message}`,
@@ -105,13 +113,9 @@ test('reading one file of a branch returns an ordinary file, null for none, and 
 // and was left running in a folder Genesis then removes. A git on PATH that traces each command records the processes
 // every Git call there starts, whatever runGit leaves out of their environment.
 test('reading a branch starts no automatic Git maintenance in the scratch repository it removes', { skip: process.platform === 'win32' && 'the recording git is a shell script' }, async (t) => {
-  const repository = await scratch(t, 'genesis-template-source-repository-');
+  const repository = await seedRepository(t);
   const scratchRoot = await scratch(t, 'genesis-template-source-scratch-');
   const bin = await scratch(t, 'genesis-template-source-bin-');
-  await exec('git', ['init', '--quiet', '--initial-branch=seed'], { cwd: repository });
-  await writeFile(path.join(repository, 'catalog.json'), '{"templates":[]}\n');
-  await exec('git', ['add', '-A'], { cwd: repository });
-  await exec('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '--quiet', '-m', 'Seed'], { cwd: repository });
   const realGit = (await exec('sh', ['-c', 'command -v git'])).stdout.trim();
   const trace = path.join(bin, 'trace.json');
   const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
