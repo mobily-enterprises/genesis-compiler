@@ -57,7 +57,7 @@ light and dark, looks at them, and reports what it changed and proved.
 genesis prompt --task ui-pass
 genesis prompt --task ui-pass "UI pass the last commit"
 genesis prompt --task ui-pass "UI pass the Suppliers section"
-genesis prompt --task ui-pass "UI pass the whole app"
+genesis prompt --task ui-pass "UI pass the whole app."
 ```
 
 ## The UI masterclass pass
