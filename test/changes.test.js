@@ -186,3 +186,17 @@ test('inspect changes takes no changed line for a file header', async (t) => {
   ]);
   assert.deepEqual(changes.deleted, []);
 });
+
+// 24 Dec 2026 (review): removed files were listed whatever they were, a lockfile and Genesis's own files among them,
+// while only the project's own source counts.
+test('inspect changes lists only removed files of the project\'s own source', async (t) => {
+  const root = await testProject(t, { files: {
+    'src/gone.js': 'gone\n',
+    'genesis/notes.md': 'notes\n',
+    'package-lock.json': '{}\n',
+  } });
+  const base = await commitAll(root);
+  await git(root, ['rm', '-q', 'src/gone.js', 'genesis/notes.md', 'package-lock.json']);
+  await commitAll(root);
+  assert.deepEqual((await inspectChanges({ projectRoot: root, since: base })).deleted, ['src/gone.js']);
+});

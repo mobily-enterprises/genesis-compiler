@@ -1,7 +1,7 @@
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { runGit, runGitText } from './process.js';
-import { projectSourceLines, sourceSize, untrackedFiles } from './source-size.js';
+import { ownSource, projectSourceLines, sourceSize, stackPackageRoots, untrackedFiles } from './source-size.js';
 import { readStack } from './stack.js';
 import { inspectProjectTests } from './test-locations.js';
 
@@ -106,6 +106,7 @@ export async function inspectProjectChanges({ projectRoot, rootMode = 'repositor
     untrackedFiles(root),
   ]);
   const left = new Set(tests?.files ?? []);
+  const own = ownSource(stackPackageRoots(stack));
   const changed = diffHunks(diff.stdout.toString('utf8'));
   const files = [];
   for (const [file, hunks] of changed.files) {
@@ -127,7 +128,8 @@ export async function inspectProjectChanges({ projectRoot, rootMode = 'repositor
     sinceShort: await runGitText(root, ['rev-parse', '--short', commit]),
     head,
     files,
-    deleted: changed.removed.filter((file) => !left.has(file)).sort(),
+    // A removed file is listed when it was the project's own source, as the files the run reads are.
+    deleted: changed.removed.filter((file) => own(file) && !left.has(file)).sort(),
     changedLines,
     sourceLines,
     share,

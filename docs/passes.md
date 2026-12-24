@@ -615,7 +615,8 @@ base a host names) reads what changed, not every file the changes touched.
 `inspectChanges({ projectRoot, rootMode, since, pass, stackPackages })`) lists
 it: each changed file of the project's own source with its ranges, the changed
 lines widened by 10 lines on each side and merged, named `path:start-end`;
-removed files (a new file not yet committed is listed whole, from line 1);
+the removed files that were the project's own source (a new file not yet
+committed is listed whole, from line 1);
 the lines changed; their share of the project's source lines;
 and `fallback`, true when that share reaches 50%, where the run covers the
 whole app instead. `--pass review` leaves out the declared test files. The
