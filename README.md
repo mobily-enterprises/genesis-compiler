@@ -1271,9 +1271,12 @@ ordinary project operations stop until the migration is resolved.
 
 ## Development
 
-Run `npm ci` in this source checkout, then `npm test`. The test command runs the
-test files in parallel at Node's default file concurrency; each file creates its
-own temporary projects and directories, so it can run beside any other. The
+Run `npm ci` in this source checkout, then `npm test` (`npm test -- <file>...`
+runs only those files). The test command (`test/run.js`) runs both packages'
+test files in one parallel pool, as many at once as the machine's test budget
+allows (`V64_TEST_CONCURRENCY`, else half the CPUs), bounds each test at 60
+seconds and ends with the slowest tests; each file creates its own temporary
+projects and directories, so it can run beside any other. The
 suite is kept cheap by what it runs rather than by how many cores share it: a
 test about command logic calls the CLI's own `runCli` in its process, each
 command keeps one real `genesis` run, test projects copy one prepared empty Git

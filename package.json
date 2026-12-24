@@ -65,7 +65,7 @@
     "docs/parsers.md"
   ],
   "scripts": {
-    "test": "node --test test/*.test.js packages/genesis-stack/test/*.test.js"
+    "test": "node test/run.js"
   },
   "genesisContracts": {
     "passRuns": "genesis.pass-runs.v1",
