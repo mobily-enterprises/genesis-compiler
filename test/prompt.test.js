@@ -491,6 +491,8 @@ test('adoption prompt composes selected technology import requirements without e
   });
 
   assert.equal(result.task, 'adopt');
+  // 24 Dec 2026 (review): the edit boundary left out the subsystem map the same prompt tells the agent to create.
+  assert.match(result.prompt, /You may edit `genesis\/blueprint\.md`,\s+`genesis\/stack\.md`, `genesis\/subsystems\.md`,/u);
   assert.match(result.prompt, /SELECTED STACK ADOPTION GUIDANCE/u);
   assert.match(result.prompt, /\/guide\/app-setup\/existing-application-migration/u);
   assert.match(result.prompt, /real package scripts with JSKIT's current Workspace setup/u);
