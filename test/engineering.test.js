@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
+  check,
   inspectEngineering,
   listEngineeringProfiles,
   setEngineeringProfile,
@@ -278,6 +279,18 @@ test('missing engineering file safely defaults to focused without writing', asyn
   assert.equal(inspection.status, 'defaulted');
   assert.equal(inspection.profile.id, 'focused.v1');
   await assert.rejects(readFile(path.join(root, 'genesis/engineering.md'), 'utf8'));
+});
+
+test('check asks a project without an engineering file to record the default approach', async (t) => {
+  const root = await testProject(t);
+  await rm(path.join(root, 'genesis/engineering.md'));
+
+  const result = await check({ projectRoot: root });
+
+  assert.equal(result.engineering, 'defaulted');
+  assert.notEqual(result.status, 'ok');
+  assert.ok(result.guidance.includes('Run genesis init or genesis engineering set focused.v1 to record the default engineering approach.'),
+    result.guidance);
 });
 
 test('engineering grammar rejects ambiguous or unknown selections', async (t) => {
