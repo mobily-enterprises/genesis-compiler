@@ -2590,3 +2590,15 @@ test('start opens a new-project conversation in an empty repository that was nev
   assert.match(result.prompt, /"availableStackPieces"/u);
   await assert.rejects(access(path.join(root, 'genesis')), { code: 'ENOENT' });
 });
+
+// 24 Dec 2026 (review): the refusal named a "declaration" scope, itself refused; the scopes are file and selection.
+test('source explanation guidance explains a file or a selection, and its refusal names the values it takes', () => {
+  assert.match(genesis.sourceExplanationGuidance({ scope: 'selection' }), /^Explain this declaration:/mu);
+  assert.match(genesis.sourceExplanationGuidance(), /^Explain the file as a unit:/mu);
+  assert.match(genesis.sourceExplanationGuidance({ presentation: 'steps' }), /numbered steps/u);
+  for (const options of [{ scope: 'declaration' }, { presentation: 'outline' }]) {
+    assert.throws(() => genesis.sourceExplanationGuidance(options), {
+      name: 'TypeError', message: 'Choose presentation description or steps, and scope file or selection.',
+    }, JSON.stringify(options));
+  }
+});

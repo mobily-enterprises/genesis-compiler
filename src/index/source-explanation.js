@@ -4,7 +4,7 @@ export const SOURCE_EXPLANATION_PROMPT_VERSION = 'informational-source-v1';
 
 export function sourceExplanationGuidance({ presentation = 'description', scope = 'file' } = {}) {
   if (!['description', 'steps'].includes(presentation) || !['file', 'selection'].includes(scope)) {
-    throw new TypeError('Choose description or steps for a file or declaration.');
+    throw new TypeError('Choose presentation description or steps, and scope file or selection.');
   }
   return [
     'Create an informational interpretation of the supplied source, not a design contract or instructions for a coding agent.',

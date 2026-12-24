@@ -33,6 +33,7 @@ technology guidance for an agent the person already uses.
 - `src/index/breaks.js`
 - `src/index/screenshots.js`
 - `src/index/source-size.js`
+- `src/index/source-explanation.js`
 - `prompts/pass-report.txt`
 - `prompts/pass-ledger.txt`
 - `prompts/pass-screenshots.txt`
@@ -368,6 +369,7 @@ or repeated prompt.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
 - `sinceCommitRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit, or for the deep form not in `HEAD`'s history.
 - `shortCommitRequest()` — names a since request's commit by Git's short id, as the listed runs do, so any length of its hash is recognised.
+- `sourceExplanationGuidance()` and `sourceExplanationReviewGuidance()` — the optional, read-only guidance a host gives a model to explain a file or a selection of source, and to review such an explanation, versioned by `SOURCE_EXPLANATION_PROMPT_VERSION`; never Program material or coding-agent context.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `scopedProgramContext()` — gives a run over changes the subsystems and Program modules they touch in full and names the rest by path.
 - `ledgerGuidance()` — gives a pass's run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `PASS LEDGER` guidance with the run's request filled into its `Request: ` line.
