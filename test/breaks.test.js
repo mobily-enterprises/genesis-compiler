@@ -141,8 +141,7 @@ async function breakProject(t) {
   return { root, worktrees };
 }
 
-test('break run breaks a copy of the tree of its own, never the working tree, and deletes the copy whatever happens', async (t) => {
-  if (process.platform === 'win32') return;
+test('break run breaks a copy of the tree of its own, never the working tree, and deletes the copy whatever happens', { skip: process.platform === 'win32' && 'the project links a package with a symbolic link' }, async (t) => {
   const { root, worktrees } = await breakProject(t);
   const file = path.join(root, 'src/access.js');
   const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
@@ -187,8 +186,7 @@ test('break run breaks a copy of the tree of its own, never the working tree, an
 
 // 24 Dec 2026 (review question 17): genesis caught SIGTERM to stop what it started, and exited 0 when that work then
 // completed, so a caller that stopped it read a full answer, as the OpenCode adapter once read an empty guide.
-test('genesis exits 143 after SIGTERM even when the work it stopped then completes', async (t) => {
-  if (process.platform === 'win32') return;
+test('genesis exits 143 after SIGTERM even when the work it stopped then completes', { skip: process.platform === 'win32' && 'POSIX signals: genesis is sent SIGTERM' }, async (t) => {
   const { root, worktrees } = await breakProject(t);
   const swap = { id: 'swap', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return !user.isOwner;' };
   const finishesAnyway = `process.on('SIGTERM', () => process.exit(0)); process.kill(process.ppid, 'SIGTERM'); setTimeout(() => {}, 3000);`;
@@ -202,8 +200,7 @@ test('genesis exits 143 after SIGTERM even when the work it stopped then complet
 // 24 Dec 2026 (review): the copy links the working tree's ignored files and each dependency, so a break in `.env`, in
 // build output or in a dependency was written through the link into the working tree's own file, and deleting the
 // copy never put it back. The copy takes a file of its own before such a break.
-test('break run breaks an ignored or dependency file in its copy, never through a link into the working tree', async (t) => {
-  if (process.platform === 'win32') return;
+test('break run breaks an ignored or dependency file in its copy, never through a link into the working tree', { skip: process.platform === 'win32' && 'the project links a package with a symbolic link' }, async (t) => {
   const { root, worktrees } = await breakProject(t);
   const files = ['.env', 'dist/out.js', 'node_modules/dep/index.js', 'node_modules/dep/package.json'];
   const before = await Promise.all(files.map((file) => readFile(path.join(root, file), 'utf8')));
@@ -225,8 +222,7 @@ process.exit(ok ? 7 : 1);`;
 // 24 Dec 2026: `-h` anywhere, even in the command after --, printed the help and exited 0 without running it, which a
 // pass reads as the tests passing under the break; and with --json the command's output came before the one result
 // on standard output.
-test('break run runs a command that takes -h, and with --json keeps standard output for its one result', async (t) => {
-  if (process.platform === 'win32') return;
+test('break run runs a command that takes -h, and with --json keeps standard output for its one result', { skip: process.platform === 'win32' && 'break run links files into its copy, which Windows refuses without the right to make symbolic links' }, async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
   const git = (args) => promisify(execFile)('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
   await git(['add', '-A']);
@@ -296,8 +292,7 @@ test('a break that is not one named swap by a pass is refused before anything is
 
 // 24 Dec 2026 (test pass): the command's folder in the copy, and the copy's Git index, had no test. A test or a Genesis
 // command run there sees the working tree's changes against HEAD, as it would in the working tree.
-test('break run runs its command in the folder asked for, in a copy whose Git sees the working tree\'s changes', async (t) => {
-  if (process.platform === 'win32') return;
+test('break run runs its command in the folder asked for, in a copy whose Git sees the working tree\'s changes', { skip: process.platform === 'win32' && 'the project links a package with a symbolic link' }, async (t) => {
   const { root } = await breakProject(t);
   const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
   const report = `const { execFileSync } = require('node:child_process');
@@ -375,8 +370,7 @@ test('break run in a repository with no commit yet is refused, leaving no copy b
 });
 
 // 24 Dec 2026 (test pass): when Git cannot remove the copy, it is deleted and Git's record of it pruned; this had no test.
-test('break run deletes its copy and prunes Git\'s record of it when Git cannot remove it', async (t) => {
-  if (process.platform === 'win32') return;
+test('break run deletes its copy and prunes Git\'s record of it when Git cannot remove it', { skip: process.platform === 'win32' && 'the project links a package with a symbolic link' }, async (t) => {
   const { root, worktrees } = await breakProject(t);
   const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
   const calls = [];
@@ -402,8 +396,7 @@ test('break run deletes its copy and prunes Git\'s record of it when Git cannot 
 
 // 24 Dec 2026 (review): break run's copy of the tree at a few files and at a realistic number. The copy is made by the
 // same Git processes whatever the number of files, committed or new, and the files are copied in-process.
-test('break run copies 3 files and 300 with the same Git processes', async (t) => {
-  if (process.platform === 'win32') return;
+test('break run copies 3 files and 300 with the same Git processes', { skip: process.platform === 'win32' && 'break run links files into its copy, which Windows refuses without the right to make symbolic links' }, async (t) => {
   const work = {};
   for (const count of [3, 300]) {
     const files = { 'src/access.js': SOURCE };

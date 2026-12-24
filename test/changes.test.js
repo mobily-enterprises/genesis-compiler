@@ -155,8 +155,7 @@ test('ranges listed again at each step of a run are where the changed lines are 
 
 // 24 Dec 2026 (review): Git ends a `---`/`+++` name that holds a space with a tab, and quotes one that holds a quote or
 // a backslash, so such a changed file was left out of the listing, and a removed one listed with the tab.
-test('inspect changes lists a changed or removed file whatever its name holds', async (t) => {
-  if (process.platform === 'win32') return;
+test('inspect changes lists a changed or removed file whatever its name holds', { skip: process.platform === 'win32' && 'Windows file names cannot hold a quote or a backslash' }, async (t) => {
   const root = await testProject(t, { files: {
     'src/my file.js': lines(40, 'spaced'),
     'src/say "hi".js': lines(5, 'quoted'),
