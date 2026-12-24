@@ -138,8 +138,8 @@ test('inspect run gives each pass\'s checklist items and counts, read from its c
   ].join('\n'));
   const status = await inspectPassRun({ projectRoot: root });
   // 21 Dec 2026: between catch-up rounds a pass's checklist file still held the last round's ticks, and a page read
-  // "11 of 11" for a catch-up not yet started. The checklist carries its `Deep run:` request, so a host matches it to
-  // the run going on now.
+  // "11 of 11" for a catch-up not yet started. The checklist carries its request (here the `Deep run:` line Genesis
+  // wrote before its ledger), so a host matches it to the run going on now.
   assert.deepEqual(status.passes.find(({ id }) => id === 'review').checklist, {
     request: 'Review the whole app deeply.',
     items: [
