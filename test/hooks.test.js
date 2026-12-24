@@ -244,7 +244,7 @@ test('Claude hook synchronization preserves user settings and hooks and refuses 
   assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'outdated');
   await installClaudeHooks({ projectRoot: root });
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved);
-  for (const source of ['{', '[]', '{"hooks":{"SessionStart":{}}}']) {
+  for (const source of ['{', '[]', '{"hooks":[]}', '{"hooks":{"SessionStart":{}}}']) {
     await writeFile(file, source);
     await assert.rejects(installClaudeHooks({ projectRoot: root }), { code: 'CLAUDE_SETTINGS_INVALID' });
     assert.equal(await readFile(file, 'utf8'), source);
