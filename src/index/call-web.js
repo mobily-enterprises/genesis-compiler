@@ -92,7 +92,8 @@ const comparePoints = (left, right) => left.line - right.line || left.column - r
 
 /**
  * Resolves cached per-file call-site syntax against one snapshot and joins
- * adapter observations by the §3.1.6 precedence rules. The generic baseline is
+ * adapter observations by the precedence rules of the Program's "Build the
+ * codebase indexes" (genesis/program/index/build.md). The generic baseline is
  * name and import scope only, so it never claims an exact edge.
  */
 export function buildCallWeb({ architecture, extractions, machineFunctions = [], observations = null, sourceIdentity }) {
