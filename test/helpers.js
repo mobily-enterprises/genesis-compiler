@@ -253,8 +253,9 @@ export async function withoutParsers(t, operation) {
 /**
  * What `work` costs in processes and file reads: each child process it starts, as `{ command, args }`, and each file
  * under `under` (an absolute folder) it opens or reads, by its path from there. `calls` names further fs/promises
- * functions whose every path argument is recorded, in full, under `calls[name]`. A sanity check compares these at a
- * few items and at a realistic number, never against a fixed ceiling. Only one counted work runs at a time.
+ * functions whose first argument, the path, is recorded in full on each call under `calls[name]`. A sanity check
+ * compares these at a few items and at a realistic number, never against a fixed ceiling. Only one counted work runs
+ * at a time.
  * @returns {Promise<{ result: unknown, processes: { command: string, args: string[] }[], git: number, reads: string[],
  *   calls: Record<string, string[]> }>}
  */
