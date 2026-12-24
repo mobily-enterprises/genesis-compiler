@@ -277,6 +277,10 @@ test('CLI and API detect an installed package upgrade and explicitly synchronize
     assert.match(plain.stdout + plain.stderr, /AGENT_SKILL_OUTDATED/u);
     assert.match(plain.stdout + plain.stderr, /genesis skills sync/u);
   }
+  // As text: the status, each skill with its own, then each diagnostic.
+  const skillsText = await runCliInProcess(['inspect', 'skills', '--project-root', root]);
+  assert.equal(skillsText.stdout, [`Agent Skills: ${inspection.status}`, ...inspection.skills.map(({ name, status }) => `  - ${name}: ${status}`),
+    ...inspection.diagnostics.map(({ code, message }) => `${code}: ${message}`), ''].join('\n'));
   const json = await runCliInProcess(['inspect', 'skills', '--project-root', root, '--json']);
   assert.equal(json.code, 0, json.stderr);
   const { inspection: target, ...cliInspection } = JSON.parse(json.stdout);

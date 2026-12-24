@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { installParsers, listParsers, verifyParsers } from '../src/index.js';
 import { npmCliPath, parserEnvironment } from '../src/index/code-indexers/parsers.js';
 import { sha256 } from '../src/index/utils.js';
+import { runCliInProcess } from './helpers.js';
 
 const exec = promisify(execFile);
 const cli = path.resolve('bin/genesis.js');
@@ -139,6 +140,13 @@ test('CLI parser management works outside a project and verifies a relocated ins
   await rename(f.directory, relocated);
   const checked = await exec(process.execPath, [cli, 'parsers', 'verify', 'python', '--directory', relocated, '--json'], options);
   assert.equal(JSON.parse(checked.stdout).status, 'ready');
+  // As text: the directory, then what was verified, or each parser and its status.
+  const verifiedText = await runCliInProcess(['parsers', 'verify', 'python', '--directory', relocated]);
+  assert.equal(verifiedText.stdout, `Parser directory: ${relocated}\nParsers verified: python\n`, verifiedText.stderr);
+  const languages = (await listParsers({ directory: relocated })).parsers.map(({ language }) => language);
+  const status = { javascript: 'built-in', python: 'installed' };
+  assert.equal((await runCliInProcess(['parsers', 'list', '--directory', relocated])).stdout,
+    [`Parser directory: ${relocated}`, ...languages.map((language) => `${language}: ${status[language] ?? 'missing'}`), ''].join('\n'));
   await assert.rejects(exec(process.execPath, [cli, 'parsers', 'verify', '--all', '--directory', relocated], options), /PARSER_NOT_INSTALLED/u);
   await assert.rejects(exec(process.execPath, [cli, 'parsers', 'install', 'python', '--all'], options), /PARSER_SELECTION_INVALID/u);
   await assert.rejects(installParsers({ directory: f.directory, environment: f.environment }), { code: 'PARSER_SELECTION_REQUIRED', message: 'Name a parser or use --all.' });
@@ -198,6 +206,8 @@ test('an explicit install replaces a damaged installation and keeps it aside; au
   const damagedEntry = (await listParsers(options)).parsers.find(parser => parser.language === 'python');
   assert.equal(damagedEntry.status, 'invalid');
   assert.ok(damagedEntry.message.endsWith(fix), damagedEntry.message);
+  const damagedList = (await runCliInProcess(['parsers', 'list', '--directory', f.directory])).stdout;
+  assert.ok(damagedList.split('\n').includes(`python: invalid — ${damagedEntry.message}`), damagedList);
   const { prepareCodeParsers } = await import('../src/index/code-indexers/parsers.js');
   const automatic = await prepareCodeParsers(['python'], { environment: f.environment });
   assert.equal(automatic.errors.python.code, 'PARSER_INSTALL_INVALID');
@@ -212,6 +222,15 @@ test('an explicit install replaces a damaged installation and keeps it aside; au
   assert.ok(progress.some(message => message.includes(aside)), progress.join('\n'));
   await verifyParsers(options);
   assert.equal((await listParsers(options)).parsers.find(parser => parser.language === 'python').status, 'installed');
+
+  // The command line names the replaced installation and where the damaged one is kept.
+  await rm(path.join(installed, 'node_modules/@ast-grep/lang-python/index.js'));
+  const replaced = await runCliInProcess(['parsers', 'install', 'python', '--directory', f.directory], { environment: { PATH: f.environment.PATH } });
+  assert.equal(replaced.code, 0, replaced.stderr);
+  const kept = (await readdir(path.dirname(installed))).filter(name => name.startsWith(`${path.basename(installed)}.damaged-`))
+    .map(name => path.join(path.dirname(installed), name)).filter(name => name !== aside);
+  assert.equal(kept.length, 1, kept.join('\n'));
+  assert.equal(replaced.stdout, `Parser directory: ${f.directory}\nParsers verified: python\npython: replaced a damaged installation, kept at ${kept[0]}\n`);
 });
 
 test('an extensionless executable whose shebang is not a shell prepares no shell parser', async (t) => {

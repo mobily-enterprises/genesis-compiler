@@ -294,10 +294,13 @@ test('genesis templates apply applies the named template of a --template-source 
   await writeFile(path.join(source, 'genesis.templates.json'), JSON.stringify(catalog));
   await commit(source);
   const revision = (await exec('git', ['rev-parse', 'public'], { cwd: source })).stdout.trim();
+  // As text, list gives each template's id, name and description on its line, after the installed catalogue's.
+  const listed = await runCliInProcess(['templates', 'list', '--project-root', target, '--template-source', `remote=${source}#catalogue`]);
+  assert.match(listed.stdout, /^official:jskit\/public: JSKIT · Basic app — Adaptive shell[^\n]*\n[^]*^remote:nodejs\/public: Public — \n$/mu, listed.stderr);
   const result = await runCliInProcess(['templates', 'apply', 'remote:nodejs/public', '--project-root', target,
     '--template-source', `remote=${source}#catalogue`]);
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, new RegExp(`^Applied remote:nodejs/public from .+ \\(public at ${revision}\\)\\.$`, 'mu'));
+  assert.match(result.stdout, new RegExp(`^Applied remote:nodejs/public from .+ \\(public at ${revision}\\)\\.\\nChanged files:\\n {2}- `, 'mu'));
   assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
 });
 

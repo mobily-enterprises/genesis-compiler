@@ -70,6 +70,13 @@ test('a deliberate break swaps one exact text, is registered, and is reverted by
   assert.equal((await cli(['break', 'revert', 'owner-check'])).action, 'reverted');
   assert.equal(await readFile(file, 'utf8'), before);
   assert.deepEqual((await cli(['break', 'status'])).applied, []);
+  // As text: what was done to which file, and each break applied, with its pass, file and time.
+  const text = async (args) => (await runCliInProcess([...args, '--project-root', root])).stdout;
+  assert.equal(await text(['break', 'apply', 'security-pass', JSON.stringify(swap)]), 'owner-check: applied in src/access.js\n');
+  const { appliedAt } = (await breakStatus({ projectRoot: root })).applied[0];
+  assert.equal(await text(['break', 'status']), `owner-check: security-pass, src/access.js, applied ${appliedAt}\n`);
+  assert.equal(await text(['break', 'revert', 'owner-check']), 'owner-check: reverted in src/access.js\n');
+  assert.equal(await readFile(file, 'utf8'), before);
 });
 
 // 20 Dec 2026 (review): the break lock was created but never checked, so breaks made at once by a pass's helper agents

@@ -74,6 +74,8 @@ test('inspect changes lists each changed range with its context, and falls back 
   await writeFile(path.join(root, 'src/big.js'), lines(300, 'rewritten'));
   await commitAll(root);
   assert.equal((await inspectChanges({ projectRoot: root, since: sinceSmall })).fallback, true);
+  assert.match((await runCliInProcess(['inspect', 'changes', '--since', sinceSmall, '--project-root', root])).stdout,
+    /\nshare: [\d.]+% of [\d,]+ source lines \(whole app at 50%: this run covers the whole app\)\n$/u);
 
   // 21 Dec 2026: a new file not yet committed was missing from the listing, since `git diff <commit>` leaves out
   // untracked files, so a run over the changes never read it. It is listed whole, like a committed new file.

@@ -2485,6 +2485,11 @@ test("Genesis's own source runs exactly the passes its source has, and is never 
     assert.deepEqual(pass.runs, [], pass.id);
   }
   assert.deepEqual([light.master.unavailable, light.master.passes, light.master.runs], [lightReason, [], []]);
+  // As text the reason comes first, once, and only the Master pass repeats it.
+  const lightText = (await runCliInProcess(['inspect', 'passes', '--project-root', lacking])).stdout;
+  assert.ok(lightText.startsWith(`${lightReason}\n`), lightText);
+  assert.deepEqual(lightText.split('\n').filter((line) => line.startsWith('  unavailable: ')), [`  unavailable: ${lightReason}`]);
+  assert.match(lightText, new RegExp(`\\nmaster-pass: .+\\n {2}unavailable: ${lightReason.replace(/[().]/gu, '\\$&')}\\n$`, 'u'));
   for (const request of ['Deslop the whole app deeply.', 'Deslop the whole app.']) {
     const prompt = (await generatePrompt({ projectRoot: lacking, task: 'deslop', request })).prompt;
     assert.doesNotMatch(prompt, /PASS RUN|PASS LEDGER/u, request);
@@ -2529,6 +2534,11 @@ test("Genesis's own source runs exactly the passes its source has, and is never 
   }
   const masterReason = 'This Genesis source (genesis-compiler 1.10.21) has no Master pass.';
   assert.deepEqual([listing.master.unavailable, listing.master.passes, listing.master.runs], [masterReason, [], []]);
+  // As text each pass it lacks says so under its own line, and so does the Master pass.
+  const listingText = (await runCliInProcess(['inspect', 'passes', '--project-root', lacking])).stdout;
+  assert.match(listingText, /^data-pass: .+\n {2}recommended .+\n {2}unavailable: This Genesis source \(genesis-compiler 1\.10\.21\) has no Data pass\.$/mu);
+  assert.match(listingText, /^master-pass: .+\n {2}unavailable: This Genesis source \(genesis-compiler 1\.10\.21\) has no Master pass\.\n$/mu);
+  assert.doesNotMatch(listingText, /^deslop: .+\n {2}recommended .+\n {2}unavailable: /mu);
   await assert.rejects(generatePrompt({ projectRoot: lacking, task: 'master-pass' }), { code: 'PASS_UNAVAILABLE', message: masterReason });
 
   // A source that predates passes runs none: its own tasks still render, but never ask for a `passes done` it lacks.
