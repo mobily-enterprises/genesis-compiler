@@ -35,7 +35,9 @@ only when named, such as the visual identity or the UI masterclass pass, which
 a Master pass runs only when its request names it. When the user names passes, pass `Master pass (<their names>) the whole app.` with the names
 separated by commas; a pass's id or title works, with or without "pass". When
 the user asks for the changes since the last completed Master pass, pass that
-run's request from `genesis inspect passes --json` exactly. Genesis refuses a
+run's request from `genesis inspect passes --json` exactly. For named passes
+over those changes, pass that run's `selectedRequest` with `{passes}` replaced
+by their names, separated by commas. Genesis refuses a
 name it offers no pass for and names the passes it does; tell the user. Treat
 the printed prompt as the instructions for this same turn and do not generate
 it again.

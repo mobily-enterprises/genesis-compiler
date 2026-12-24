@@ -1972,6 +1972,13 @@ test('a Master pass over the changes runs each pass since the commit that pass w
   ]);
 });
 
+// 24 Dec 2026 (review): the Master skill never said how to run named passes over the changes since the last Master
+// pass, so one half of such a request was dropped; the listing's `selectedRequest` is that request.
+test('the Master pass skill runs named passes over the changes since the last Master pass with selectedRequest', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-master-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.ok(skill.includes('For named passes over those changes, pass that run\'s `selectedRequest` with `{passes}` replaced by their names, separated by commas.'));
+});
+
 // 23 Dec 2026: a Master pass over the changes moves quickly, and whole runs of the suite inside it, the Test pass's
 // measurement before and after among them, took longer than the passes and told nothing new. The owner: leave it to
 // the person. No pass inside a Master pass starts a whole run of its own; the person decides when one happens.
