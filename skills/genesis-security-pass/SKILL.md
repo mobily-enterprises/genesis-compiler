@@ -214,9 +214,9 @@ Reading finds candidates; trying shows which are real. For each risk:
 4. Send the same input again and see it refused, with the status and message
    the software uses for that refusal.
 5. Lock it in with a test that sends that input and expects the refusal. Watch
-   it fail once without the fix (undo the fix, run the test, restore it), so
-   the test is known to guard it; undo several findings' fixes for one run
-   rather than running once per finding.
+   it fail once without the fix: revert the fix in a copy with the Genesis
+   `break run` operation, several findings' reverts as one JSON array in one
+   run, as `PASS REPORT` says, so the test is known to guard it.
 
 Also try the protections that already exist: send one input each declared
 protection should refuse and see it refused. A protection that is declared but

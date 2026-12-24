@@ -2013,6 +2013,11 @@ test('every pass makes deliberate breaks through the break operation, and the Ma
   for (const name of ['test-pass', 'security-pass', 'data-pass', 'review']) {
     assert.ok((await read(name)).includes('Break the product on purpose only through the Genesis `break` operation, as `PASS REPORT` says.'), name);
   }
+  // 24 Dec 2026 (review): the Security pass's one concrete recipe undid the fix in the shared working tree and
+  // restored it, which PASS REPORT forbids.
+  const security = await read('security-pass');
+  assert.doesNotMatch(security, /undo the fix, run the test, restore it|undo several findings' fixes/u);
+  assert.ok(security.includes('Watch it fail once without the fix: revert the fix in a copy with the Genesis `break run` operation, several findings\' reverts as one JSON array in one run, as `PASS REPORT` says, so the test is known to guard it.'));
   const master = await read('master-pass');
   for (const sentence of [
     '## Resume',
