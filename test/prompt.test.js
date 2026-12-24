@@ -2086,6 +2086,15 @@ test('the screenshot skills name no widths of their own and point at the shared 
   }
 });
 
+// 24 Dec 2026 (review): the Quality pass's ledger items dropped the full and slow states its method lists, so a run
+// could tick every item without them.
+test('the Quality pass\'s ledger items list every state its method does', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-quality-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  const states = 'loading, empty, partial, full, failed, refused, slow or offline, and first use';
+  assert.ok(skill.includes(`each state it can be in: ${states}.`), 'method');
+  assert.ok(skill.includes(`with each of its states (${states}) as an item of its own`), 'ledger items');
+});
+
 // 21 Dec 2026: quality, user experience and UI passes each took the same screenshots again, and kept every one. The
 // passes that take screenshots share one set of rules, written once; the others carry none.
 test('every pass that takes screenshots carries the shared screenshot rules, and no other pass does', async (t) => {

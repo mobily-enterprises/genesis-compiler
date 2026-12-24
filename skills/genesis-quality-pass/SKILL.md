@@ -172,7 +172,7 @@ reads, what counts as read, the ledger, evidence, commits and report for every
 pass. This pass adds to the checklist these items:
 
 - every screen and flow, with each of its states (loading, empty, partial,
-  failed, refused, offline, first use) as an item of its own, and every
-  refusal message;
+  full, failed, refused, slow or offline, and first use) as an item of its
+  own, and every refusal message;
 - the cross-subsystem item: the same state or refusal handled or worded
   differently in different places.
