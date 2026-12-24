@@ -4,7 +4,7 @@ import fsPromises, { access, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { promisify } from 'node:util';
 
 import * as genesis from '../src/index.js';
@@ -1077,20 +1077,28 @@ test('every pass proves a protection that already held by breaking the product o
 
 // Each pass's run over the whole app, with the pass and its installed skill. How a pass's run reads every file is
 // written once, in the shared PASS LEDGER section, so every pass, including any added later, gets the same text.
-async function deepRuns(t) {
-  const root = await testProject(t, { stack: [] });
-  const runs = [];
-  for (const pass of (await inspectPasses({ projectRoot: root })).passes) {
-    const deep = pass.runs.find(({ id }) => id === 'whole');
-    const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id, request: deep.request });
-    const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
-    runs.push({ root, pass, deep, prompt, skill });
-  }
-  return runs;
+// The tests that use them only read them, and prompt generation writes nothing, so they are built once for the file,
+// in a project removed once its last test ends.
+let deepRunsBuilt = null;
+let deepRunsCleanup = null;
+after(() => deepRunsCleanup?.());
+function deepRuns() {
+  deepRunsBuilt ??= (async () => {
+    const root = await testProject({ after: (cleanup) => { deepRunsCleanup = cleanup; } }, { stack: [] });
+    const runs = [];
+    for (const pass of (await inspectPasses({ projectRoot: root })).passes) {
+      const deep = pass.runs.find(({ id }) => id === 'whole');
+      const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id, request: deep.request });
+      const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
+      runs.push({ root, pass, deep, prompt, skill });
+    }
+    return runs;
+  })();
+  return deepRunsBuilt;
 }
 
-test('every pass run keeps a checklist and ticks it only with evidence a reader can check', async (t) => {
-  for (const { root, pass, deep, prompt, skill } of await deepRuns(t)) {
+test('every pass run keeps a checklist and ticks it only with evidence a reader can check', async () => {
+  for (const { root, pass, deep, prompt, skill } of await deepRuns()) {
     // The pass request is its run over the whole app (21 Dec 2026: "deeply" left every request).
     assert.equal(deep.request, pass.request);
     assert.equal(requestOf(prompt), deep.request);
@@ -1123,9 +1131,9 @@ test('every pass run keeps a checklist and ticks it only with evidence a reader 
 // a pass reads, ticked from their own read records and never unticked, so the checklist no longer names files in parts
 // or opens with a `Deep run:` line, which sent a pass down the old path. Genesis says what a pass reads, what counts as
 // read, and that a tick is never undone; the host provides the ledger commands.
-test('a pass keeps a ledger of every file it reads, counts a file read only when read in full, and never undoes a tick', async (t) => {
+test('a pass keeps a ledger of every file it reads, counts a file read only when read in full, and never undoes a tick', async () => {
   const flat = (text) => text.replace(/\s+/gu, ' ');
-  const runs = await deepRuns(t);
+  const runs = await deepRuns();
   const old = /Deep run|deep run|DEEP RUN|`Files:`|Files: `/u;
   for (const { pass, deep, prompt } of runs) {
     const section = prompt.split('\nPASS LEDGER\n\n')[1];
@@ -1177,9 +1185,9 @@ test('a pass keeps a ledger of every file it reads, counts a file read only when
 // plan is the one the person sees; the agent split the two itself and wrote the split into the project's AGENTS.md.
 // Every place that says where a pass's plan lives gives one rule: the host's own plan first, with no second copy,
 // otherwise the file in Git's own directory; the working files always in the folder beside it, the Master ledger too.
-test('a pass\'s checklist is the plan the host keeps for the person, when it keeps one, and its working files stay in Git\'s own directory', async (t) => {
+test('a pass\'s checklist is the plan the host keeps for the person, when it keeps one, and its working files stay in Git\'s own directory', async () => {
   const flat = (text) => text.replace(/\s+/gu, ' ');
-  const runs = await deepRuns(t);
+  const runs = await deepRuns();
   for (const { pass, prompt } of runs) {
     const deep = flat(prompt.split('\nPASS LEDGER\n\n')[1]);
     assert.ok(deep.startsWith('When the host keeps a plan of its own that the person sees, this run\'s checklist is that plan, with no second copy; '), pass.id);
@@ -1197,8 +1205,8 @@ test('a pass\'s checklist is the plan the host keeps for the person, when it kee
   assert.doesNotMatch(master, /the path of its checklist/u);
 });
 
-test('a pass run commits its own work as it goes and says what now behaves differently', async (t) => {
-  for (const { pass, prompt } of await deepRuns(t)) {
+test('a pass run commits its own work as it goes and says what now behaves differently', async () => {
+  for (const { pass, prompt } of await deepRuns()) {
     assert.match(prompt, /Commit your own work as you go, in small commits of one checklist item or\s+concern each, every message saying what changed and why/u, pass.id);
     assert.match(prompt, /Stage only this run's changes, never other\s+people's edits\./u, pass.id);
     // 24 Dec 2026 (review): the override named only the skill, while the prompt's own head says the same thing.
@@ -1211,8 +1219,8 @@ test('a pass run commits its own work as it goes and says what now behaves diffe
   }
 });
 
-test('a pass run shares its ledger among several agents where the host can, and completes as one agent where it cannot', async (t) => {
-  for (const { pass, prompt } of await deepRuns(t)) {
+test('a pass run shares its ledger among several agents where the host can, and completes as one agent where it cannot', async () => {
+  for (const { pass, prompt } of await deepRuns()) {
     const text = prompt.replace(/\s+/gu, ' ');
     for (const sentence of [
       'Split the ledger\'s files among helpers along the subsystem map (`genesis/subsystems.md` where the project has one, otherwise its top-level source folders), the biggest files first',
@@ -2119,9 +2127,9 @@ test('the Master ledger keeps a Steps section for the running pass, in one exact
 // 20 Dec 2026: deliberate breaks in a Master pass went wrong three times (a whole-file revert over newer edits, a
 // revert aborted on a duplicate match, a break left applied after a stop). Every pass's report rules name the safe
 // protocol around Genesis's break operation, and the four passes that break the product point at it.
-test('every pass makes deliberate breaks through the break operation, and the Master pass resumes safely', async (t) => {
+test('every pass makes deliberate breaks through the break operation, and the Master pass resumes safely', async () => {
   const flatText = (text) => text.replace(/\s+/gu, ' ');
-  const runs = await deepRuns(t);
+  const runs = await deepRuns();
   for (const { pass, prompt: text } of runs) {
     const prompt = flatText(text);
     for (const sentence of [
@@ -2198,9 +2206,9 @@ test('the Quality pass\'s ledger items list every state its method does', async 
 
 // 21 Dec 2026: quality, user experience and UI passes each took the same screenshots again, and kept every one. The
 // passes that take screenshots share one set of rules, written once; the others carry none.
-test('every pass that takes screenshots carries the shared screenshot rules, and no other pass does', async (t) => {
+test('every pass that takes screenshots carries the shared screenshot rules, and no other pass does', async () => {
   const flatText = (text) => text.replace(/\s+/gu, ' ');
-  for (const { pass, prompt: text } of await deepRuns(t)) {
+  for (const { pass, prompt: text } of await deepRuns()) {
     const prompt = flatText(text);
     // 22 Dec 2026: two simulated Master passes showed "retake only what a fix touched" cannot hand on valid
     // screenshots, since any commit makes every one stale. Retaking is mechanical and every screen is retaken; only
@@ -2228,9 +2236,9 @@ test('every pass that takes screenshots carries the shared screenshot rules, and
 // 20 Dec 2026: a host refused its own plan for a run since a commit, so the agent had no stated place for that
 // checklist; and a coding tool delivered a helper's completion to the top session, so its coordinator waited for a
 // report it never got. Every pass's run names both: the checklist file, and each helper's report file.
-test('every pass\'s run names the checklist file a rerun keeps without a host plan, and each helper\'s report file', async (t) => {
+test('every pass\'s run names the checklist file a rerun keeps without a host plan, and each helper\'s report file', async () => {
   const flatText = (text) => text.replace(/\s+/gu, ' ');
-  for (const { pass, prompt: text } of await deepRuns(t)) {
+  for (const { pass, prompt: text } of await deepRuns()) {
     const prompt = flatText(text);
     for (const sentence of [
       'Otherwise, before changing anything, write the ledger yourself in the file named above, outside the project\'s tracked files, so an interrupted run finds it again:',
@@ -2260,7 +2268,7 @@ test('the Test pass makes its deliberate breaks with break run, and its failing-
 test('a Master pass and every pass keep their files in their own folder, the ledger is the overview, and a changed order is told', async (t) => {
   const root = await testProject(t, { stack: [] });
   const flatText = (text) => text.replace(/\s+/gu, ' ');
-  for (const { pass, prompt: text } of await deepRuns(t)) {
+  for (const { pass, prompt: text } of await deepRuns()) {
     const prompt = flatText(text);
     assert.match(prompt, new RegExp(`always stay in the folder \`([^\`]+/genesis/passes/${pass.id})\`\\. So does everything the run or its helper agents write and read again \\(briefs, findings, notes, logs, locks between agents, scripts, drafts, copies of files\\), and every helper agent's brief names that folder: never \`/tmp\`, \`\\$TMPDIR\` or another folder, which a restart wipes or other work shares\\. Only a throwaway file nothing reads again may go in \`\\$TMPDIR\`\\.`, 'u'), pass.id);
   }
