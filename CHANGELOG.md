@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `genesis` exits with status 143 after `SIGTERM`, even when the work it
+  stopped then completes, instead of 0 or the stopped command's status.
 - `parsers` and `codex install` refuse `--stack-package` and `--root-mode`,
   which they ignored; they still take `--project-root` and ignore it.
 - The Codex discovery hook on Windows runs `genesis` only when PowerShell finds

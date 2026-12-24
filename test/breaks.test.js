@@ -178,10 +178,25 @@ test('break run breaks a copy of the tree of its own, never the working tree, an
   const genesis = new URL('../bin/genesis.js', import.meta.url).pathname;
   const run = await promisify(execFile)(process.execPath, [genesis, 'break', 'run', 'test-pass', JSON.stringify(swap), '--project-root', root,
     '--', process.execPath, '-e', killsItsRunner], { timeout: 20_000 }).catch((error) => error);
-  assert.equal(run.code, 1, run.stderr);
+  // 143 (128 + SIGTERM), never the status of the command the signal ended (1 until 24 Dec 2026).
+  assert.equal(run.code, 143, run.stderr);
   assert.equal(existsSync(run.stdout.split('\n')[0]), false, run.stdout);
   assert.equal(await worktrees(), 1);
   assert.equal(await readFile(file, 'utf8'), SOURCE);
+});
+
+// 24 Dec 2026 (review question 17): genesis caught SIGTERM to stop what it started, and exited 0 when that work then
+// completed, so a caller that stopped it read a full answer, as the OpenCode adapter once read an empty guide.
+test('genesis exits 143 after SIGTERM even when the work it stopped then completes', async (t) => {
+  if (process.platform === 'win32') return;
+  const { root, worktrees } = await breakProject(t);
+  const swap = { id: 'swap', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return !user.isOwner;' };
+  const finishesAnyway = `process.on('SIGTERM', () => process.exit(0)); process.kill(process.ppid, 'SIGTERM'); setTimeout(() => {}, 3000);`;
+  const genesis = new URL('../bin/genesis.js', import.meta.url).pathname;
+  const run = await promisify(execFile)(process.execPath, [genesis, 'break', 'run', 'test-pass', JSON.stringify(swap), '--project-root', root,
+    '--', process.execPath, '-e', finishesAnyway], { timeout: 20_000 }).catch((error) => error);
+  assert.equal(run.code, 143, `${run.stdout}\n${run.stderr}`);
+  assert.equal(await worktrees(), 1);
 });
 
 // 24 Dec 2026 (review): the copy links the working tree's ignored files and each dependency, so a break in `.env`, in

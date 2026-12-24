@@ -774,11 +774,34 @@ function withProjectFormatWarning(result, projectFormat, diagnostic) {
   };
 }
 
+// 128 + SIGTERM: a run told to stop never reads as a full answer, even when the work it stopped then completes.
+const TERMINATED_STATUS = 143;
+
 export async function runCli(argv = process.argv.slice(2)) {
+  const controller = new AbortController();
+  let terminated = false;
+  const interrupt = () => controller.abort();
+  const terminate = () => {
+    terminated = true;
+    controller.abort();
+  };
+  const listen = () => {
+    process.once('SIGINT', interrupt);
+    process.once('SIGTERM', terminate);
+  };
+  try {
+    const status = await runCommandLine(argv, controller.signal, listen);
+    return terminated ? TERMINATED_STATUS : status;
+  } finally {
+    process.removeListener('SIGINT', interrupt);
+    process.removeListener('SIGTERM', terminate);
+  }
+}
+
+// One command line's exit status; `listen` starts passing an interrupt or termination on to `signal`.
+async function runCommandLine(argv, signal, listen) {
   // A refusal of the arguments themselves is written as JSON too when --json asks for one result.
   let options = { json: ownArguments(argv).includes('--json') };
-  const controller = new AbortController();
-  const abort = () => controller.abort();
   try {
     const parsed = parseCommand(argv);
     if (parsed.command === 'help') {
@@ -814,10 +837,9 @@ export async function runCli(argv = process.argv.slice(2)) {
     if (formatDiagnostic && requiresCurrentProjectFormat(parsed.command, parsed.operands)) {
       fail(formatDiagnostic.code, formatDiagnostic.message, formatDiagnostic.details);
     }
-    process.once('SIGINT', abort);
-    process.once('SIGTERM', abort);
+    listen();
     const result = withProjectFormatWarning(
-      hookResult ?? await executeCommand(parsed, { signal: controller.signal, hostContext }),
+      hookResult ?? await executeCommand(parsed, { signal, hostContext }),
       projectFormat,
       formatDiagnostic,
     );
@@ -856,8 +878,5 @@ export async function runCli(argv = process.argv.slice(2)) {
       diagnosticOutput(process.stderr, diagnostic);
     }
     return 1;
-  } finally {
-    process.removeListener('SIGINT', abort);
-    process.removeListener('SIGTERM', abort);
   }
 }

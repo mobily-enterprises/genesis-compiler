@@ -303,7 +303,7 @@ files alone does not refresh its existing context.
 | `genesis inspect run [--run <id>]` | Shows a pass or Master pass run's status as `genesis passes log` keeps it (schema `genesis.pass-run.v1`); `--json` for hosts. |
 | `genesis passes log <run> '<event JSON>'` | Logs one step of a pass or Master pass run, in Git's own directory; the status is folded from the events. See docs/passes.md for every event. |
 | `genesis shots take\|changed\|viewed\|handover\|prune` | The screenshots passes keep in Git's own directory: `take` retakes every screen of the app's list with the project's camera, `changed` lists only those whose image changed since the previous commit, `viewed` records each one opened, `handover` refuses until every changed one was opened, and `prune` deletes by owner (`--stale`, `--pass`, `--all`). A screenshot is valid only for HEAD with nothing uncommitted. See docs/passes.md. |
-| `genesis break run <pass> '<JSON>' -- <command>` | Breaks the product on purpose to prove a test, never in the working tree other agents read and test in: copies the tree as it is to a temporary copy of its own, swaps one exact text there (or each of a JSON array), runs the command there, deletes the copy whatever happens and exits with the command's status. With `--json` the command's output goes to standard error, and standard output carries only `{"commandStatus": <status>}`; `-h` and `--help` after `--` belong to the command. `break apply` and `break revert <id>` change the working tree itself in steps, and `break status` lists what is still applied there. |
+| `genesis break run <pass> '<JSON>' -- <command>` | Breaks the product on purpose to prove a test, never in the working tree other agents read and test in: copies the tree as it is to a temporary copy of its own, swaps one exact text there (or each of a JSON array), runs the command there, deletes the copy whatever happens and exits with the command's status (143 when `genesis` itself was sent `SIGTERM`). With `--json` the command's output goes to standard error, and standard output carries only `{"commandStatus": <status>}`; `-h` and `--help` after `--` belong to the command. `break apply` and `break revert <id>` change the working tree itself in steps, and `break status` lists what is still applied there. |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
 | `genesis verify` | Executes only the ordered finite commands in `## Verification`, reports each one's wall time, and records exact evidence. |
@@ -318,7 +318,9 @@ Commands support `--json` when
 a host or script needs the normalized result. A failed command prints its
 diagnostic code and message on standard error; when the failure came from a
 child process such as Git, its bounded output follows, so the actual reason is
-visible without `--json`. Run `genesis --help` for the compact CLI synopsis.
+visible without `--json`. Sent `SIGTERM`, `genesis` stops what it started and
+exits with status 143 (128 + `SIGTERM`), even when its work then completes, so a
+caller that stopped it never reads the run as a full answer. Run `genesis --help` for the compact CLI synopsis.
 
 ## Collaboration approach
 
