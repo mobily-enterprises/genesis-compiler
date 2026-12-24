@@ -7,7 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { applyBreak, breakStatus, revertBreak, runWithBreak } from '../src/index.js';
-import { runCliInProcess, testProject } from './helpers.js';
+import { countedWork, runCliInProcess, testProject } from './helpers.js';
 
 const SOURCE = 'export function allowed(user) {\n  return user.isOwner;\n}\n\nexport const other = 1;\n';
 
@@ -215,4 +215,32 @@ test('break run runs a command that takes -h, and with --json keeps standard out
   assert.equal(json.code, 7, `${json.stdout}\n${json.stderr}`);
   assert.deepEqual(JSON.parse(json.stdout), { commandStatus: 7 });
   assert.match(json.stderr, /^ran -h$/mu);
+});
+
+// 24 Dec 2026 (review): break run's copy of the tree at a few files and at a realistic number. The copy is made by the
+// same Git processes whatever the number of files, committed or new, and the files are copied in-process.
+test('break run copies 3 files and 300 with the same Git processes', async (t) => {
+  if (process.platform === 'win32') return;
+  const work = {};
+  for (const count of [3, 300]) {
+    const files = { 'src/access.js': SOURCE };
+    for (let index = 0; index < count; index += 1) files[`src/parts/part${index}.js`] = `export const part = ${index};\n`;
+    const root = await testProject(t, { files });
+    const git = (args) => promisify(execFile)('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
+    await git(['add', '-A']);
+    await git(['commit', '-q', '-m', 'Start']);
+    // As many new files, not committed yet, as committed ones.
+    for (let index = 0; index < count; index += 1) await writeFile(path.join(root, `src/parts/new${index}.js`), `export const part = ${index};\n`);
+    const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+    // The command sees the break and every file in the copy.
+    const sees = `const fs = require('node:fs'); process.exit(fs.readFileSync('src/access.js', 'utf8').includes('return true;') && fs.readdirSync('src/parts').length === ${2 * count} ? 7 : 1);`;
+    const run = await countedWork(() => runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, command: [process.execPath, '-e', sees] }));
+    assert.equal(run.result, 7);
+    assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
+    work[count] = { git: run.git, others: run.processes.length - run.git };
+  }
+  t.diagnostic(`break run processes at 3 and 300 files: ${JSON.stringify(work)}`);
+  assert.ok(work[3].git > 0, JSON.stringify(work[3]));
+  assert.deepEqual(work[300], work[3]);
+  assert.equal(work[3].others, 1, 'the command alone');
 });
