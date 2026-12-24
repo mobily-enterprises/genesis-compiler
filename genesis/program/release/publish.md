@@ -25,11 +25,10 @@ updates it with the compiler version and refuses to publish a mismatch.
 `test/codex-plugin.test.js` checks the same equality.
 
 A package whose packed contents differ from its current npm version receives a
-patch increment; unchanged packages are not republished. The person commits the
-version changes to `main` as the release commit (`jskit-release prepare`); the
-Publish workflow (`.github/workflows/publish.yml`), run by the person from
-`main` once Verify (`.github/workflows/verify.yml`) has passed on that commit,
-publishes only the versions npm lacks through npm trusted publishing and commits
-and pushes nothing. It runs no tests of its own: Verify's `npm test` already ran
-both packages' tests (`test/` and `packages/genesis-stack/test/`) on that
-commit. No npm token exists in the repository or the workflow.
+patch increment; unchanged packages are not republished. The release commit
+(`jskit-release prepare`) carries those version changes. The Publish workflow
+publishes only the versions npm lacks, through npm trusted publishing, and
+commits and pushes nothing. It runs no tests of its own: Verify's
+(`.github/workflows/verify.yml`) `npm test` already ran both packages' tests
+(`test/` and `packages/genesis-stack/test/`) on that commit. No npm token
+exists in the repository or the workflow.

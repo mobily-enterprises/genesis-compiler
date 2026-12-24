@@ -366,7 +366,7 @@ end, only with the person's OK. It is explicit, like every pass.
   person's choice to finish without it), the questions, and one "Outside this
   scope" list for every pass.
 
-Once a Master pass is committed, it also offers **Since last completed**:
+Once a Master pass is declared finished, it also offers **Since last completed**:
 `Master pass: the changes since commit <commit>, judged against the whole
 app.`, or `Master pass (<names>): …` for chosen passes. Each pass then runs
 over the changes since the commit it was recorded at, with the request
