@@ -157,6 +157,18 @@ test('Rust functions public only within the crate or a parent module are no libr
   assert.deepEqual(ids(fallback), ['entry:library-export:src/util.rs#open']);
 });
 
+test('a Go main package is read from its package clause whatever the file size', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-entry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  // Past the 1 MiB manifest cap: the package clause is still at its head.
+  const source = `// Generated.\npackage main\n\nfunc main() {}\n${'var _ = 0\n'.repeat(120_000)}`;
+  await writeFile(path.join(root, 'main.go'), source);
+  const range = { start: { line: 4, column: 1 }, end: { line: 4, column: 15 } };
+  const discovered = await discoverEntryPoints({ projectRoot: root, architecture: { files: [{ path: 'main.go', hash: sha256(source), language: 'go', mode: 0o100644 }], packages: [], ui: null },
+    functions: [{ path: 'main.go', name: 'main', language: 'go', visibility: 'internal', container: null, role: 'source', ...range }] });
+  assert.deepEqual(discovered.entries.map(entry => entry.id), ['entry:cli-command:main.go#main']);
+});
+
 test('entry points beyond the caps are truncated and reported as partial', async () => {
   const files = Array.from({ length: 5001 }, (_, index) => ({ path: `test/case-${String(index).padStart(4, '0')}.test.js`, hash: `sha256:${index}`, language: 'javascript', mode: 0o100644 }));
   const discovered = await discoverEntryPoints({ projectRoot: process.cwd(), architecture: { files, packages: [], ui: null } });

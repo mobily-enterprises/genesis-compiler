@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { ENTRY_POINT_KINDS } from './architecture-observations.js';
@@ -7,6 +7,24 @@ import { sha256 } from './utils.js';
 export const MAX_ENTRY_POINTS = 20_000;
 export const MAX_TEST_ENTRY_POINTS = 5_000;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
+// A Go package clause precedes every declaration, after comments only, so a
+// file's head holds it whatever the file's size.
+const GO_PACKAGE_HEAD_BYTES = 64 * 1024;
+const GO_READ_BATCH = 64;
+
+async function goPackageClause(location) {
+  let handle;
+  try {
+    handle = await open(location, 'r');
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(GO_PACKAGE_HEAD_BYTES), 0, GO_PACKAGE_HEAD_BYTES, 0);
+    return buffer.subarray(0, bytesRead).toString('utf8').match(/^\s*package\s+(\w+)/mu)?.[1] || null;
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) return null;
+    throw error;
+  } finally {
+    await handle?.close();
+  }
+}
 const TEST_FILE = [
   /(?:^|\/)[^/]+\.(?:test|spec)\.[^/]+$/u, /(?:^|\/)test_[^/]+\.py$/u, /_test\.py$/u, /_test\.go$/u, /(?:^|\/)src\/test\//u,
   /Test\.java$/u, /Test\.kt$/u, /Tests\.cs$/u, /(?:^|\/)spec\/(?:.+\/)?[^/]+_spec\.rb$/u, /(?:^|\/)tests\/(?:.+\/)?[^/]+\.rs$/u, /(?:^|\/)tests\/(?:.+\/)?[^/]+Test\.php$/u,
@@ -152,10 +170,11 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
   }
   // Language entry functions: Go `package main`, Java/Kotlin, C#, C++ `main`.
   const goPackages = new Map();
-  for (const [filePath, file] of files) {
-    if (file.language !== 'go') continue;
-    const source = await read(filePath);
-    goPackages.set(filePath, source?.match(/^\s*package\s+(\w+)/mu)?.[1] || null);
+  const goFiles = [...files.values()].filter(file => file.language === 'go').map(file => file.path);
+  for (let index = 0; index < goFiles.length; index += GO_READ_BATCH) {
+    const batch = goFiles.slice(index, index + GO_READ_BATCH);
+    const clauses = await Promise.all(batch.map(filePath => goPackageClause(path.join(projectRoot, filePath))));
+    batch.forEach((filePath, position) => goPackages.set(filePath, clauses[position]));
   }
   for (const entry of functions) {
     const file = files.get(entry.path);
