@@ -16,15 +16,26 @@ const PROJECT_CONTRACT_NAMES = [
   'Verification',
 ];
 
+/**
+ * The selected components' Verification commands, each identical one once. A label two different commands share is
+ * prefixed with each one's component id, so the project's section names every command once.
+ */
 function distinctVerificationCommands(components) {
   const seen = new Set();
-  return components.flatMap(({ verificationCommands }) => verificationCommands)
+  const commands = components
+    .flatMap(({ id, verificationCommands }) => verificationCommands.map((command) => ({ component: id, ...command })))
     .filter(({ label, argv }) => {
       const key = JSON.stringify([label, argv]);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
+  const uses = new Map();
+  for (const { label } of commands) uses.set(label, (uses.get(label) || 0) + 1);
+  return commands.map(({ component, label, argv }) => ({
+    label: uses.get(label) > 1 ? `${component} ${label}` : label,
+    argv,
+  }));
 }
 
 /** Each component's resources, in selected Stack order, with the component that proposes them. */

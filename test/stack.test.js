@@ -614,6 +614,17 @@ test('unrelated language defaults become a project decision instead of failing s
   assert.deepEqual(section.lines, ['- Default package type: `pip`']);
 });
 
+test('selection prefixes a clashing catalogue Verification label with its component id', async (t) => {
+  const root = await testProject(t, { stack: [], syncSkills: false });
+  // express and django both propose `application`, each for its own command.
+  await addStackPieces({ pieces: ['express', 'django'], projectRoot: root });
+  const { verificationCommands } = await readStack(root);
+  assert.deepEqual(
+    verificationCommands.map(({ label, argv }) => [label, argv[0]]).sort(),
+    [['django application', '.venv/bin/python'], ['express application', 'npm']],
+  );
+});
+
 test('public selection and its City refresh complete while a section decision is pending', async (t) => {
   const root = await testProject(t, { stack: [], syncSkills: false });
   const added = await addStack({ pieces: ['nodejs', 'python'], projectRoot: root });

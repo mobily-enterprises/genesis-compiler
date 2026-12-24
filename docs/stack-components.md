@@ -219,7 +219,12 @@ Genesis is the consumer of this section. `genesis verify` runs the declared
 commands directly without a shell after generic resource preflight and records
 the exact successful code, Stack, and command hashes. Selection writes proposed
 commands into the project Verification section; only that project section is
-executed afterward.
+executed afterward. Pieces may share a label: when two selected components
+propose different commands under one label, selection writes each as
+`<component> <label>` (express and django both propose `application`, so the
+project gets `express application` and `django application`). The project's
+own section names each command once, because `verify` reports progress by
+label; a label it declares twice is refused with `STACK_VERIFICATION_INVALID`.
 
 ## Opaque extensions
 

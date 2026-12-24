@@ -96,7 +96,12 @@ update therefore neither breaks reading the Stack nor silently substitutes new
 operational behavior; Environment defaults the selected components now propose
 with conflicting values stay such a pending proposal, which adopting refuses.
 A project `## Verification` of `- Nothing.`, like an empty one, declares no
-commands, as in every other contract section.
+commands, as in every other contract section. Piece Verification parses without
+refusing a label another piece shares: selection writes a label that two
+selected components use for different commands as `<component> <label>`, and
+identical commands once. Only the project's own section must name each command
+once, since `verify` reports progress by label; reads and selection refuse a
+label it declares twice with `STACK_VERIFICATION_INVALID`.
 
 ## Implementation map
 

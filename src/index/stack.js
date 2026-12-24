@@ -32,7 +32,7 @@ import {
   projectOwnedStackContracts,
   stackPieceContractNames,
 } from './stack-project-contracts.js';
-import { parseStackVerificationLines } from './stack-verification.js';
+import { parseStackVerificationLines, requireDistinctVerificationLabels } from './stack-verification.js';
 import {
   applyStackPieceCustomization,
   normalizeStackPieceId,
@@ -210,8 +210,8 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
     sections,
   });
   const { addedResources, keptResources } = projectContracts;
-  const verificationCommands = projectContracts.verificationLines === null ? null : parseStackVerificationLines(
-    projectContracts.verificationLines,
+  const verificationCommands = projectContracts.verificationLines === null ? null : requireDistinctVerificationLabels(
+    parseStackVerificationLines(projectContracts.verificationLines, { path: STACK_PATH }),
     { path: STACK_PATH },
   );
   // A Verification that declares none (empty, or `- Nothing.`) stays as the project wrote it.
@@ -360,10 +360,10 @@ async function readStackWithContractMode(projectRoot, {
     knownSectionNames: STACK_SECTIONS,
     sections,
   });
-  const projectVerificationCommands = parseStackVerificationLines(
+  const projectVerificationCommands = requireDistinctVerificationLabels(parseStackVerificationLines(
     projectContracts.verificationLines || [],
     { path: STACK_PATH },
-  ).map(({ line: _line, ...command }) => command);
+  ), { path: STACK_PATH }).map(({ line: _line, ...command }) => command);
   const verificationCommands = projectVerificationCommands;
   const cityPresentation = composeStackCityPresentation(components);
   const resources = parseStackResourceLines(

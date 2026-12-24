@@ -1196,6 +1196,11 @@ The project owns the commands in `genesis/stack.md`:
 - Verify `build`: `npm` `run` `build`
 ```
 
+Each label names one command (`verify` reports progress by label), so a label
+the project's section declares twice is refused with
+`STACK_VERIFICATION_INVALID`. Selection writes a label two selected components
+share for different commands as `<component> <label>`.
+
 A host that needs those commands without running them, for example to
 recognise one of them when it is asked to run it, calls
 `inspectVerification({ projectRoot })`. It returns

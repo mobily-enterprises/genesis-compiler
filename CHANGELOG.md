@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Competing Stack proposals no longer make ordinary reads refuse the Stack: `check`, inspection, context and prompts keep working and report each undecided heading as the warning `STACK_SECTION_DECISION_PENDING` (check requires attention); `stack add` and `migrate` still report `STACK_SECTION_AMBIGUOUS`.
+- Selection writes a Verification label two selected components use for different commands as `<component> <label>` (express and django: `express application`, `django application`); a label the project's own `## Verification` declares twice is refused with `STACK_VERIFICATION_INVALID`.
 
 ## 1.10.69
 
