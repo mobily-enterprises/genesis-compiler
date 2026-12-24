@@ -1481,3 +1481,13 @@ test('a project Verification of - Nothing. declares no commands, as every other 
   assert.deepEqual(stack.verificationCommands, []);
   assert.equal(stack.pendingSections.some(({ name }) => name === 'Verification'), false);
 });
+
+test('repeating a selection that only refreshes Agent Skill copies says so', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  await rm(path.join(root, '.agents/skills/genesis-project'), { recursive: true, force: true });
+  const repeated = await addStackPieces({ pieces: ['nodejs'], projectRoot: root });
+  assert.equal(repeated.status, 'updated');
+  assert.ok(repeated.changedFiles.some((file) => file.startsWith('.agents/skills/genesis-project/')), repeated.changedFiles);
+  assert.doesNotMatch(repeated.summary, /Agent Skill is already selected/u);
+  assert.match(repeated.summary, /Refreshed Agent Skill copies: genesis-project/u);
+});

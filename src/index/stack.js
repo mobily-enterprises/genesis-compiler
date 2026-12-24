@@ -257,7 +257,7 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
     status: changedFiles.length > 0 ? 'updated' : 'unchanged',
     summary: stackChanged
       ? `Selected Stack components: ${selected.join(', ')}.${addedResourcesSummary(addedResources)}`
-      : 'Every requested Stack component and Agent Skill is already selected.',
+      : unchangedSelectionSummary(skills.changedFiles),
     components: selected,
     addedResources,
     changedFiles,
@@ -277,6 +277,13 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
       unresolvedSections,
     }),
   };
+}
+
+function unchangedSelectionSummary(skillFiles) {
+  if (skillFiles.length === 0) return 'Every requested Stack component and Agent Skill is already selected.';
+  const names = [...new Set(skillFiles.map((file) => file.match(/^\.agents\/skills\/([^/]+)\//u)?.[1]).filter(Boolean))];
+  return `Every requested Stack component is already selected. Refreshed Agent Skill copies: ${
+    names.length > 0 ? names.join(', ') : skillFiles.join(', ')}.`;
 }
 
 function addedResourcesSummary(addedResources) {
