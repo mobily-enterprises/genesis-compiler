@@ -5,7 +5,7 @@ import { fail } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { loggedPassRun } from './pass-run-log.js';
 import { MASTER_PASS, PASSES } from './passes.js';
-import { runGitText, runProcess } from './process.js';
+import { gitOrEmpty, runGitText, runProcess } from './process.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { stableJson, writeFileAtomic } from './utils.js';
 
@@ -286,17 +286,9 @@ async function carrierCommit(root, id, entry, headText) {
   return (await gitOrEmpty(root, ['log', '-1', '--format=%H', `-S${text}`, 'HEAD', '--', file])) || null;
 }
 
-// Git's output, or '' where Git fails, as for a repository without commits and a commit it does not have.
-function gitOrEmpty(root, args) {
-  return runGitText(root, args).catch((error) => {
-    if (error?.code === 'GIT_EXEC_FAILED') return '';
-    throw error;
-  });
-}
-
 // Whether HEAD's history holds a commit, by its full id: the merge base of a commit with HEAD is that commit exactly
 // when it does.
-async function inHeadHistory(root, commit) {
+export async function inHeadHistory(root, commit) {
   return await gitOrEmpty(root, ['merge-base', commit, 'HEAD']) === commit;
 }
 

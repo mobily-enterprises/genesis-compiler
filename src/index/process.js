@@ -320,3 +320,14 @@ export async function runGitText(cwd, args, options = {}) {
   const result = await runGit(cwd, args, options);
   return result.stdout.toString('utf8').trimEnd();
 }
+
+/**
+ * Git's output, as runGitText gives it, or '' where Git fails, as for a repository without commits or a commit it does
+ * not have.
+ */
+export function gitOrEmpty(cwd, args) {
+  return runGitText(cwd, args).catch((error) => {
+    if (error?.code === 'GIT_EXEC_FAILED') return '';
+    throw error;
+  });
+}

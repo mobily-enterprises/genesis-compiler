@@ -29,11 +29,12 @@ import { subsystemOwning } from './subsystems.js';
 import { SHOT_THEMES, SHOT_WIDTHS } from './screenshots.js';
 import { baseRequest, earlierRunRequest, MASTER_PASS, PASSES, runRequest } from './passes.js';
 import {
-  inspectPassRecord, oldRecordMessage, passRecordStart, passRecordStarts, uncommittedRecordMessage, unknownRecordMessage,
+  inHeadHistory, inspectPassRecord, oldRecordMessage, passRecordStart, passRecordStarts, uncommittedRecordMessage,
+  unknownRecordMessage,
 } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
 import { changedSince, connectedSourceNames, sourceLinesOf, sourceSize } from './source-size.js';
-import { runGitText } from './process.js';
+import { gitOrEmpty, runGitText } from './process.js';
 
 const TASKS = new Set([
   'start', 'adopt', 'work', ...PASSES.map(({ task }) => task), MASTER_PASS.task, 'program', 'blueprint', 'describe',
@@ -300,14 +301,6 @@ function lastParagraph(request) {
   return request.trim().split(/\n[ \t]*\n/u).at(-1).trim();
 }
 
-// Git's output, or '' where Git fails, as for a commit it does not have.
-function gitOrEmpty(root, args) {
-  return runGitText(root, args).catch((error) => {
-    if (error?.code === 'GIT_EXEC_FAILED') return '';
-    throw error;
-  });
-}
-
 // A request's last paragraph with the commit of a pass's run since a commit named by Git's short id, as the runs
 // Genesis lists name it: a host filling a run's `{base}` may give the commit's full hash, or any length of it.
 async function shortCommitRequest(root, pass, request) {
@@ -364,7 +357,7 @@ async function sinceCommitRun(root, pass, request, runs) {
     }
     // A run that reads every changed range starts from `inspect changes --since`, which takes only a commit in HEAD's
     // history; the lighter run reads `git diff`, which takes any.
-    if (id === 'since' && await gitOrEmpty(root, ['merge-base', found, 'HEAD']) !== found) {
+    if (id === 'since' && !await inHeadHistory(root, found)) {
       throw new GenesisError('PASS_REQUEST_INVALID', `The ${pass.title} cannot start from "${commit}": `
         + 'name a commit in HEAD\'s history by its hash.', { pass: pass.task });
     }
