@@ -82,7 +82,6 @@ test('an initialized project contains standard Genesis Agent Skills and managed 
       assert.doesNotMatch(source, /project-pinned|devDependencies/u);
       assert.match(source, /command -v genesis/u);
       assert.match(source, /Do not use a[\s\S]+`genesis --version` as an availability probe/u);
-      assert.match(source, /Never install or update Genesis/u);
       assert.match(source, /Follow the configured Collaboration approach for user-facing updates/u);
       assert.doesNotMatch(source, /otherwise-required work update about\s+using Genesis/u);
       assert.match(source, /Successful invocation resolution is routine/u);

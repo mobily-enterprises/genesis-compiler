@@ -7,6 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { gitContext } from '../src/index/git.js';
+import { initGitRepository } from './helpers.js';
 
 const exec = promisify(execFile);
 const gitModule = new URL('../src/index/git.js', import.meta.url).href;
@@ -108,7 +109,7 @@ test('real worktree discovery preserves trailing whitespace and embedded newline
   for (const name of ['work\ntree \t\n', 'worktree\r']) {
     const root = path.join(container, name);
     await mkdir(root);
-    await exec('git', ['init', '--quiet'], { cwd: root });
+    await initGitRepository(root);
     assert.deepEqual(await gitContext(root), { workingDirectory: root, repositoryRoot: root });
   }
 });

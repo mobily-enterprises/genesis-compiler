@@ -28,7 +28,9 @@ function views(web) {
 
 // Every language: function sites (anonymous ones included, decorators and
 // attributes excluded from starts), the generic rules 1-6, and provably
-// external calls (`dropped`) left out rather than shown as unresolved.
+// external calls (`dropped`) left out rather than shown as unresolved: the
+// calls list is exact, so each dropped callee, which the fixture does call,
+// is proved absent by it.
 const EXPECTED = {
   javascript: {
     functions: ['Widget.vue module  1:1', 'Widget.vue arrow save 4:14', 'app.js module  1:1', 'app.js function local 6:1', 'app.js method Runner.start 9:3', 'app.js arrow Runner. 17:16', 'app.js method Runner.stop 22:3',
@@ -57,6 +59,8 @@ const EXPECTED = {
     calls: ['main.go#Server.Handle s.log probable/same-file-name -> main.go#Server.log', 'main.go#Server.Handle helper probable/same-file-name -> main.go#helper',
       'main.go#Server.Handle store.Save unresolved/none', 'main.go#Server.Handle f unresolved/none', 'main.go#main (&Server{}).Handle probable/same-file-name -> main.go#Server.Handle',
       'store/store_test.go#TestSave Save unresolved/none'],
+    // The generic rules know no Go package or module scope: `Save` in its own package and `store.Save` from the
+    // project's own module are honestly unresolved, a known gap, not the intended end state.
     dropped: ['fmt.Println'],
   },
   rust: {
@@ -128,7 +132,10 @@ test('each language fixture yields its function sites and probable or unresolved
     const view = views(web);
     assert.deepEqual(view.functions, expected.functions, `${language} functions`);
     assert.deepEqual(view.calls, expected.calls, `${language} calls`);
-    for (const callee of expected.dropped) assert.equal(view.calls.some(call => call.includes(` ${callee} `)), false, `${language} drops external ${callee}`);
+    // The fixture calls each dropped callee, so leaving it out of the exact list above is exercised.
+    const sources = await Promise.all((await readdir(new URL(`fixtures/usage-web/${language}/`, import.meta.url), { recursive: true, withFileTypes: true }))
+      .filter(entry => entry.isFile()).map(entry => readFile(path.join(entry.parentPath, entry.name), 'utf8')));
+    for (const callee of expected.dropped) assert.ok(sources.some(source => source.includes(callee)), `${language} fixture calls ${callee}`);
     assert.equal(web.calls.some(call => call.certainty === 'exact'), false, `${language} generic calls are never exact`);
     assert.equal(web.files.filter(file => file.coverage === 'generic').length, result.machine.architecture.callWeb.coverage.generic);
     assert.equal(validateCallWeb(web, { files: result.machine.architecture.files }), web);

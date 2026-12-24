@@ -87,7 +87,8 @@ functions of that name in imported files (ambiguous); otherwise unresolved. A
 literal, package-import or builtin receiver, a package-bound name, or a builtin
 global/member name the project does not declare is omitted as provably external.
 Generic calls are never `exact`. `super`/`parent`/`base` receivers stay
-unresolved. Each file keeps at most 2,000 calls (`CALLS_TRUNCATED`, `calls`
+unresolved, and so do Go calls into the same package's other files or through
+the project's own module path: the rules know no Go package scope. Each file keeps at most 2,000 calls (`CALLS_TRUNCATED`, `calls`
 `partial`).
 
 Call sites are cached like the rest of per-file extraction (below), under

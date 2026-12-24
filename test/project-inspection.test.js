@@ -123,7 +123,10 @@ test('old, missing, invalid, and future format markers require attention, never 
     assert.equal(result.templateEligible, false);
   }
   await rm(path.join(root, 'genesis/version'));
-  assert.equal((await inspectProject({ projectRoot: root })).projectFormat.status, 'unversioned');
+  const unversioned = await inspectProject({ projectRoot: root });
+  assert.equal(unversioned.projectFormat.status, 'unversioned');
+  assert.equal(unversioned.state, 'attention');
+  assert.equal(unversioned.templateEligible, false);
 });
 
 test('a missing Stack in a versioned project is a repair case', async (t) => {
@@ -148,8 +151,9 @@ test('opening offers pending Stack proposals as warnings beside independent diag
   });
   const result = await inspectProject({ projectRoot: root });
   assert.equal(result.state, 'attention');
-  // The unadopted Resources proposal leaves the Program's database undeclared.
+  // No selected component declares the `database` resource the Program's table is in.
   assert.deepEqual(result.diagnostics.map(({ code }) => code), ['BLUEPRINT_INVALID', 'SUBSYSTEMS_INVALID']);
+  assert.match(result.diagnostics[1].message, /Undeclared Stack resource: database\./u);
   assert.equal(result.warnings[0].code, 'STACK_SECTION_PROPOSALS_PENDING');
   assert.ok(result.warnings[0].details.sections.some(({ name }) => name === 'Connected development'));
 });

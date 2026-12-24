@@ -3,7 +3,20 @@ import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
 
-const execute = promisify(execFile);
+const executeFile = promisify(execFile);
+
+// At its deadline execFile sends SIGTERM and stops reading the hook's output; a hook that handles SIGTERM and exits 0
+// would then read as an empty success, so a command that was sent its kill signal is a failure, never an answer.
+async function execute(command, args, options) {
+  const running = executeFile(command, args, options);
+  const result = await running;
+  if (running.child.killed) {
+    throw Object.assign(new Error(`${command} was stopped at its deadline`), {
+      killed: true, signal: options.killSignal || "SIGTERM", code: null, stderr: result.stderr
+    });
+  }
+  return result;
+}
 
 const HOST_CONTEXT_INPUT_ENV = "GENESIS_HOST_CONTEXT_INPUT";
 const HOOK_TIMEOUT_MS = 5_000;

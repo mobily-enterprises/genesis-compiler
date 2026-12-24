@@ -10,6 +10,9 @@ import { attachEntryFunctions, capEntryPoints, discoverEntryPoints } from '../sr
 import { sha256 } from '../src/index/utils.js';
 import { usageWebProject, writeSubsystemMap } from './helpers.js';
 
+// Tests that hand discoverEntryPoints its facts read no file: no folder is there, whatever the working directory holds.
+const NO_PROJECT = path.join(os.tmpdir(), `genesis-entry-points-no-project-${process.pid}`, 'missing');
+
 const view = entries => entries.map(entry => `${entry.id} ${entry.file} [${entry.functionIds.join(', ')}]`);
 
 // Manifests, language entry functions, package APIs and test conventions.
@@ -106,7 +109,7 @@ test('page entries are titled by their first registration, else by the page titl
       components: [], entryOperations: [], entryPoints: [],
     },
   };
-  const discovered = await discoverEntryPoints({ projectRoot: process.cwd(), architecture });
+  const discovered = await discoverEntryPoints({ projectRoot: NO_PROJECT, architecture });
   assert.deepEqual(discovered.entries.map(entry => [entry.id, entry.title]), [
     ['entry:page:page:app:orphan', 'Orphan'],
     ['entry:page:page:app:slug', '/app/project/:slug'],
@@ -124,7 +127,7 @@ test('declared package APIs, C# top-level programs and module targets', async ()
   };
   // A declared package API replaces the public-symbol fallback.
   const functions = [{ path: 'src/private.js', name: 'helper', language: 'javascript', visibility: 'public', container: null, role: 'source', ...range }];
-  const discovered = await discoverEntryPoints({ projectRoot: process.cwd(), architecture, functions });
+  const discovered = await discoverEntryPoints({ projectRoot: NO_PROJECT, architecture, functions });
   assert.deepEqual(discovered.entries.map(entry => [entry.id, entry.kind, entry.title, entry.file]), [
     ['entry:library-export:src/index.js#run', 'library-export', 'run (demo)', 'src/index.js'],
     ['entry:cli-command:app/Program.cs#top-level', 'cli-command', 'app', 'app/Program.cs'],
@@ -171,7 +174,7 @@ test('a Go main package is read from its package clause whatever the file size',
 
 test('entry points beyond the caps are truncated and reported as partial', async () => {
   const files = Array.from({ length: 5001 }, (_, index) => ({ path: `test/case-${String(index).padStart(4, '0')}.test.js`, hash: `sha256:${index}`, language: 'javascript', mode: 0o100644 }));
-  const discovered = await discoverEntryPoints({ projectRoot: process.cwd(), architecture: { files, packages: [], ui: null } });
+  const discovered = await discoverEntryPoints({ projectRoot: NO_PROJECT, architecture: { files, packages: [], ui: null } });
   assert.equal(discovered.entries.length, 5000);
   assert.equal(discovered.capability, 'partial');
   assert.deepEqual(discovered.diagnostics.map(entry => entry.code), ['ENTRY_POINTS_TRUNCATED']);

@@ -103,7 +103,8 @@ failed render can be retried. `GENESIS_TURN_CONTEXT_ENABLED=0` explicitly
 disables the turn lane in the CLI and skips its subprocess in the OpenCode
 adapter. Session guidance remains enabled. Hook failures include bounded
 `GENESIS_HOOK_FAILURE` JSON with scope, outcome, elapsed milliseconds, timeout,
-exit code, signal and stderr; known secret environment values are redacted.
+exit code, signal and stderr; known secret environment values are redacted. A
+hook stopped at its deadline is a timeout even when it exits 0 after the signal.
 `inspectOpenCodePlugin({ projectRoot })` reports current, missing or outdated.
 `syncOpenCodePlugin({ projectRoot })` refreshes only the generated adapter and
 returns its changed path without migrating authored project files. The host

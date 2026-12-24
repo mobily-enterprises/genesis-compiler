@@ -698,7 +698,6 @@ const requestOf = (prompt) => prompt.split('USER REQUEST\n\n')[1].split('\n\nGEN
 // A pass prompt's own Stack guidance: the text under its heading, up to the pass run or report.
 const passSection = (prompt, heading) => prompt.split(`\n${heading}\n\n`)[1]
   .split(/\n\n(?:PASS RUN|PASS LEDGER|MASTER PASS|PASS REPORT)\n\n/u)[0];
-// A run's label with its size, as a listing writes it.
 
 test('identity, quality, data, security, user experience, speed and test passes compose their own Stack guidance and take their scope as request text', async (t) => {
   const jskit = await testProject(t, { stack: ['jskit-postgresql'] });
@@ -1058,7 +1057,8 @@ test('every pass proves a protection that already held by breaking the product o
   const root = await testProject(t, { stack: [] });
   const { passes, master } = await inspectPasses({ projectRoot: root });
   for (const pass of passes) {
-    for (const request of [pass.request, undefined, pass.runs.find(({ id }) => id === 'whole').request]) {
+    // The pass's own run, the task's default request and a narrowed one alike.
+    for (const request of [pass.request, undefined, `${pass.title} the Orders section`]) {
       const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id, request });
       // Once, in the section every pass prompt carries, never copied into a pass's own text.
       assert.equal(prompt.match(BREAK_AND_REVERT)?.length, 1, `${pass.id}: ${request}`);
@@ -1090,6 +1090,7 @@ async function deepRuns(t) {
 
 test('every pass run keeps a checklist and ticks it only with evidence a reader can check', async (t) => {
   for (const { root, pass, deep, prompt, skill } of await deepRuns(t)) {
+    // The pass request is its run over the whole app (21 Dec 2026: "deeply" left every request).
     assert.equal(deep.request, pass.request);
     assert.equal(requestOf(prompt), deep.request);
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source in every subsystem, whoever changed it and whenever, worked through item by item as PASS LEDGER says\\.`, 'u'));
@@ -1113,8 +1114,6 @@ test('every pass run keeps a checklist and ticks it only with evidence a reader 
     assert.match(skill, new RegExp(`\`${deep.request.replace(/[.]/gu, '\\.')}\`, exactly;`, 'u'), pass.id);
     // 24 Dec 2026 (review): the skills named only two of the runs that get PASS RUN and PASS LEDGER.
     assert.ok(skill.replace(/\s+/gu, ' ').includes('the changes since a commit, judged against the whole app: since its last completed run, since the last completed Master pass, or since a commit the request names'), pass.id);
-    // The pass request is its run over the whole app (21 Dec 2026: "deeply" left every request).
-    assert.equal(deep.request, pass.request);
   }
 });
 
@@ -1635,8 +1634,9 @@ test('a run over changes gives in full only the subsystems and Program modules t
   assert.match(deep.program.scope, /touch 3 of 4 subsystems and 2 of 3 Program modules/u);
   assert.deepEqual(modulesOf(deep.program)['genesis/program/accounts/sign-in.md'].sources, ['src/accounts/sign-in.js']);
 
-  // The whole app, as the pass's run or as the task's request, keeps every subsystem and module in full.
-  for (const request of [security.request, security.runs.find(({ id }) => id === 'whole').request]) {
+  // The whole app, as the pass's run or as the task's own request (bare, or whole-app wording that is not the pass's
+  // run), keeps every subsystem and module in full.
+  for (const request of [security.request, undefined, 'Security pass the whole app']) {
     const whole = await promptFor('security-pass', request);
     assert.equal(whole.program.scope, undefined, request);
     assert.deepEqual(Object.values(modulesOf(whole.program)).map(({ sources }) => Boolean(sources)), [true, true, true], request);
@@ -1779,9 +1779,6 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.equal(master.description, 'Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each, and asks you before one whole test suite run at the end.');
   assert.equal(master.request, 'Master pass the whole app.');
   assert.equal(master.skill, 'genesis-master-pass');
-  // 24 Dec 2026 (review): "Runs every pass" told a person choosing a run that a bare Master pass runs the passes it
-  // leaves out because they run only when named.
-  assert.match(master.description, /^Runs every pass, one after another, but those that run only when named, or the passes you choose,/u);
   assert.equal(master.lastRun, null);
   assert.equal(master.lastPasses, null);
   assert.equal(master.unavailable, null);
@@ -2182,11 +2179,6 @@ test('every pass\'s run names the checklist file a rerun keeps without a host pl
   }
 });
 
-// 19 Dec 2026: a Master pass on Claude Code kept its helpers' briefs and findings, the locks between agents, its own
-// scripts, drafts and edited copies of source in a shared /tmp for hours, on a RAM disk any restart wipes; the person
-// had to ask for an overview of the run, and the passes ran in Genesis's order, not the one they typed, without a word.
-// With no host and whatever coding tool runs it, every run's own files stay in its pass folder, the Master ledger is
-// the person's overview, and a changed order is told before the first pass.
 // 24 Dec 2026 (review): the Test pass broke behaviour and the whole-run script in the working tree and restored them,
 // against PASS REPORT's break rules, and its failing-part check needed a whole run a Master pass never starts.
 test('the Test pass makes its deliberate breaks with break run, and its failing-part check waits inside a Master pass', async () => {
@@ -2196,6 +2188,11 @@ test('the Test pass makes its deliberate breaks with break run, and its failing-
   assert.ok(skill.includes('Prove it: make one part fail through `break run`, with the whole-run script as its command, and see the run exit non-zero naming that part; inside a Master pass this item waits, marked `[~]`, for the person\'s whole run.'));
 });
 
+// 19 Dec 2026: a Master pass on Claude Code kept its helpers' briefs and findings, the locks between agents, its own
+// scripts, drafts and edited copies of source in a shared /tmp for hours, on a RAM disk any restart wipes; the person
+// had to ask for an overview of the run, and the passes ran in Genesis's order, not the one they typed, without a word.
+// With no host and whatever coding tool runs it, every run's own files stay in its pass folder, the Master ledger is
+// the person's overview, and a changed order is told before the first pass.
 test('a Master pass and every pass keep their files in their own folder, the ledger is the overview, and a changed order is told', async (t) => {
   const root = await testProject(t, { stack: [] });
   const flatText = (text) => text.replace(/\s+/gu, ' ');

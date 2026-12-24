@@ -14,7 +14,7 @@ import {
 import { projectSessionContext } from '../src/index/session-context.js';
 import { inspectClaudeHooks, installClaudeHooks } from '../src/index/claude-hooks.js';
 import { GenesisProjectGuidance } from '../plugins/opencode/project-guidance.js';
-import { hostStarter, initGitRepository, runCliInProcess, testProject } from './helpers.js';
+import { HOST_CONTEXT_VARIABLES, OWN_GIT_ENVIRONMENT, hostStarter, initGitRepository, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -146,86 +146,21 @@ test('init installs agent session guidance and removes obsolete Genesis lifecycl
   }
 });
 
-test('fresh init writes Codex hook configuration accepted by stable Codex', async (t) => {
+test('fresh init writes Codex hook configuration accepted by stable Codex, with the project skill', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-fresh-hooks-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await initGitRepository(root);
 
   await initialize({ projectRoot: root });
   const hooks = JSON.parse(await readFile(path.join(root, '.codex/hooks.json'), 'utf8'));
-  const projectSkill = await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8');
+  await access(path.join(root, '.agents/skills/genesis-project/SKILL.md'));
 
   assert.deepEqual(Object.keys(hooks), ['hooks']);
   assert.equal(hooks.hooks.SessionStart.length, 1);
   assert.equal(hooks.hooks.SessionStart[0].matcher, '^(startup|resume|clear|compact)$');
   assert.equal(hooks.hooks.UserPromptSubmit.length, 1);
-  assert.match(projectSkill, /Run the Genesis `stack list` operation as the first technology action/u);
-  assert.match(projectSkill, /Would you like me to add it to this project and prepare\s+the app with its official guidance/u);
-  assert.match(projectSkill, /Do not run `stack add <piece\.\.\.>`\s+without that confirmation/u);
-  assert.match(projectSkill, /synchronize any authoritative Agent Skill declared by that\s+component/u);
-  assert.match(projectSkill, /load the applicable installed skill if present/u);
-  assert.match(projectSkill, /Never\s+infer an installation command from a component id/u);
-  assert.match(projectSkill, /^- An application that must run untrusted code, such as commands a user or an\n\s+AI submits, declares the sandbox capability it needs through its hosting\n\s+platform's own mechanism; that capability takes effect only once the person\n\s+who owns the deployment approves it\. Never loosen a platform's sandbox or\n\s+security settings, declare a runtime, permission or capability the platform\n\s+does not provide, or switch application features off to make a build or\n\s+deploy pass\. Explain the failure and ask the person to decide\.$/mu);
-  assert.match(projectSkill, /^- When an application needs host-level preparation beyond its package\n\s+manager, such as system packages, devices or host permissions, put it in one\n\s+script per hosting environment, `scripts\/hosting\/<host>\.sh`, selected by the\n\s+`HOSTING_SCRIPT` environment variable and run from the hosting platform's\n\s+preparation step\./mu);
-  assert.match(projectSkill, /never add one to starters or templates\.$/mu);
-  assert.match(projectSkill, /do not invent one/u);
-  assert.doesNotMatch(projectSkill, /\bJSKIT\b/u);
-  assert.match(projectSkill, /\[the sanity checks guide\]\(references\/sanity-checks\.md\)/u);
-  const sanityChecks = await readFile(path.join(root, '.agents/skills/genesis-project/references/sanity-checks.md'), 'utf8');
-  assert.match(sanityChecks, /^## Never do these$/mu);
-  assert.match(sanityChecks, /^## How you work$/mu);
-  assert.match(sanityChecks, /Edit a generated file instead of its source/u);
-  assert.match(sanityChecks, /^- Stop a process by name or pattern .+\n\s+instead of the pid you started or the project's stop command: the match also\n\s+stops other projects' servers on the same machine\.$/mu);
-  assert.match(sanityChecks, /^- Send real email, messages or payments from anywhere but production:\n\s+development logs them, and staging sends them only to test addresses and the\n\s+provider's sandbox, unless the host says real people use that staging copy\.$/mu);
-  assert.doesNotMatch(sanityChecks, /side-effects setting/u);
-  assert.match(sanityChecks, /^- Keep a workaround after its cause is fixed: the behavior it changed \(a page\n\s+made public\) stays wrong\. Mark each with a comment naming its cause; once\n\s+that is fixed, remove it, restore the intended behavior and check it\.$/mu);
-  assert.match(sanityChecks, /^- Narrow a broad or capped read in code: a broad one reads what it discards, a\s+capped one loses every match past the cap\.$/mu);
-  assert.match(sanityChecks, /^## Data: each read asks for the rows it uses$/mu);
-  assert.match(sanityChecks, /^## Data: one source for each fact$/mu);
-  assert.match(sanityChecks, /Copies are made on purpose:\s+you know why each exists and what keeps it in step with its source, or why it\s+may drift\./u);
-  assert.match(sanityChecks, /Send the largest real document, library and generated items\s+included, through the real path/u);
-  assert.match(sanityChecks, /^## Data: batches and background work$/mu);
-  assert.match(sanityChecks, /^## Data: two changes at once$/mu);
-  assert.match(sanityChecks, /An ordinary edit \(a form saving a record, a name or a description, settings,\s+a saved game\) is a plain write, and the last save wins/u);
-  assert.match(sanityChecks, /An explicit lock is for a race that would silently leave wrong data\s+that\s+matters: stock or quantities, money or balances, sequential document\s+numbers, a capacity limit \(two bookings of the last place\), or a\s+check-then-act on a shared resource/u);
-  assert.match(sanityChecks, /An ordinary edit needs neither a lock nor a\s+two-writer test\./u);
-  assert.doesNotMatch(sanityChecks, /Run two writers on the same records/u);
-  // A slow or failing suite is fixed from one whole run of it, and the repeated work that run shows is cut.
-  const flatSanity = sanityChecks.replace(/\s+/gu, ' ');
-  for (const phrase of [
-    'Work is not repeated: a behavior checked at several widths, locales, themes, roles or providers runs once, with only the checks that vary repeated',
-    "A test's fixed cost before its first check is paid once per file or worker",
-    'never by a real install, clone or build per test',
-    "No file holds a large share of the run's wall time, and the files of every package share one pool",
-    "**Check:** to fix a slow or failing suite, first run it whole, keeping each file's and test's time and the full output, and read that run; fix from its evidence, never from guesses or partial runs, and prove each fix against its numbers",
-    "Rank the run's time by file and by parametrized test",
-    'A browser suite ran 108 behaviors in full at two or three widths',
-    'One parametrized test rebuilt its whole setup for each variant and took 46% of all browser time',
-    'Agents reran checks that had already passed on the same tree',
-  ]) {
-    assert.ok(flatSanity.includes(phrase), phrase);
-  }
-  assert.match(sanityChecks, /^## Running on more than one server$/mu);
-  assert.match(sanityChecks, /Files the app writes \(uploads, exports, generated images\) go to object\s+storage/u);
-  assert.match(sanityChecks, /Sessions and rate-limit counters live in the database or a shared store/u);
-  assert.match(sanityChecks, /A scheduled job runs once, under a lock/u);
-  assert.match(sanityChecks, /\(expand, then contract\)/u);
-  assert.match(sanityChecks, /When the app can run on one server only[\s\S]+?tell the person plainly/u);
-  assert.match(sanityChecks, /^## Environments$/mu);
-  assert.match(sanityChecks, /One setting names the environment[\s\S]+?every\s+decision\s+that\s+depends\s+on\s+where\s+the\s+software\s+runs\s+reads\s+only\s+it/u);
-  assert.match(sanityChecks, /The build or optimisation mode[\s\S]+?never decides behaviour/u);
-  assert.match(sanityChecks, /Automated test runs use the framework's own test name[\s\S]+?the test runner sets it/u);
-  assert.match(sanityChecks, /Staging acts like production but reaches no one real/u);
-  // A staging copy that real people already use (an app with no production yet) is the host's word, and it changes
-  // only who receives email and messages.
-  assert.match(sanityChecks, /While real people already use a staging copy[\s\S]+?the host says so[\s\S]+?only email and\s+messages then reach the people they are for/u);
-  assert.doesNotMatch(sanityChecks, /never reaches real people/u);
-  assert.match(sanityChecks, /Each environment has its own data, buckets, keys and sender accounts/u);
-  assert.match(sanityChecks, /A missing or unknown environment name refuses to start/u);
-  assert.match(sanityChecks, /walk what it would send and where/u);
-  assert.match(sanityChecks, /`NODE_ENV` served as the environment switch/u);
-  assert.match(projectSkill, /Search the changed reads, pickers and\s+lookups included, for rows filtered, found, sliced or tested in code and for a\s+capped read used as if complete/u);
-  assert.doesNotMatch(sanityChecks, /\bJSKIT\b|\bGenesis\b/u);
+  // The skill and its sanity checks guide arrive with the hooks; their wording is test/engineering.test.js's.
+  await access(path.join(root, '.agents/skills/genesis-project/references/sanity-checks.md'));
 });
 
 test('init installs Claude lifecycle hooks with native context output', async (t) => {
@@ -242,9 +177,11 @@ test('init installs Claude lifecycle hooks with native context output', async (t
     assert.deepEqual(Object.keys(hook), ['type', 'command', 'timeout']);
   }
   const fallback = claude.hooks.SessionStart[0].hooks[0].command.match(/; else (.+); fi$/u)[1];
-  const { stdout } = await exec('/bin/sh', ['-c', fallback], { cwd: packageRoot });
-  assert.match(stdout, /This is a Genesis-enriched project/u);
-  assert.ok(stdout.length < 10000);
+  if (process.platform !== 'win32') {
+    const { stdout } = await exec('/bin/sh', ['-c', fallback], { cwd: packageRoot });
+    assert.match(stdout, /This is a Genesis-enriched project/u);
+    assert.ok(stdout.length < 10000);
+  }
   assert.equal(claude.hooks.SessionStart[0].hooks.length, 4);
   assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'current');
   assert.deepEqual((await installClaudeHooks({ projectRoot: root })).changedFiles, []);
@@ -334,36 +271,38 @@ test('session guidance refreshes project context without turn coordination', asy
   assert.doesNotMatch(result.output, /Public contract/u);
 });
 
+// 24 Dec 2026 (review): this test ran the real `genesis hook session` four times under OpenCode's five-second hook
+// deadline; on a loaded test machine one run passed it, and the guide read as empty. What renders the guide is the CLI's
+// tests' (the hook CLI and Codex tests here); this one proves the plugin's own part with a `genesis` that answers at once
+// from what it was given: the directory it runs in, the project root, the session and the project's files then.
 test('OpenCode uses the request directory and rerenders only for new or compacted sessions', async (t) => {
   const root = await testProject(t, { stack: [] });
   const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-opencode-bin-'));
   const previousPath = process.env.PATH;
-  const previousResolver = process.env.GENESIS_HOST_CONTEXT_RESOLVER;
-  const previousResolverData = process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA;
-  const previousSessionContextInstalled = process.env.GENESIS_SESSION_CONTEXT_INSTALLED;
   t.after(async () => {
     process.env.PATH = previousPath;
-    if (previousResolver === undefined) delete process.env.GENESIS_HOST_CONTEXT_RESOLVER;
-    else process.env.GENESIS_HOST_CONTEXT_RESOLVER = previousResolver;
-    if (previousResolverData === undefined) delete process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA;
-    else process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA = previousResolverData;
-    if (previousSessionContextInstalled === undefined) delete process.env.GENESIS_SESSION_CONTEXT_INSTALLED;
-    else process.env.GENESIS_SESSION_CONTEXT_INSTALLED = previousSessionContextInstalled;
+    delete process.env.GENESIS_SESSION_CONTEXT_INSTALLED;
     await rm(executableRoot, { recursive: true, force: true });
   });
-  await symlink(cli, path.join(executableRoot, 'genesis'));
+  // As the CLI does, nothing when the host installed the session context, and only its own text for a turn.
+  await writeFile(path.join(executableRoot, 'genesis'), `#!${process.execPath}
+const { readFileSync } = require('node:fs');
+const [, scope, , projectRoot] = process.argv.slice(2);
+const { sessionId } = JSON.parse(process.env.GENESIS_HOST_CONTEXT_INPUT);
+if (scope === 'session' && process.env.GENESIS_SESSION_CONTEXT_INSTALLED === '1') process.exit(0);
+const profile = readFileSync(projectRoot + '/genesis/engineering.md', 'utf8').match(/\`([a-z]+\\.v1)\`/u)[1];
+process.stdout.write(scope === 'turn' ? 'Turn context for ' + sessionId : 'Engineering profile: ' + profile
+  + '; session ' + sessionId + '; in ' + process.cwd() + '; root ' + projectRoot + '\\n');
+`);
+  await chmod(path.join(executableRoot, 'genesis'), 0o755);
   process.env.PATH = [executableRoot, previousPath].filter(Boolean).join(path.delimiter);
-  process.env.GENESIS_HOST_CONTEXT_RESOLVER = await writeHostContextResolver(executableRoot);
-  process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA = JSON.stringify({ conversationKind: 'main' });
   const plugin = await GenesisProjectGuidance({
     directory: root,
     worktree: path.parse(root).root,
   });
   const first = Object.freeze({ system: [] });
   await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' }, first);
-  assert.equal(first.system.length, 1);
-  assert.match(first.system[0], /Engineering profile: focused\.v1/u);
-  assert.match(first.system[0], /Host session context for session-1; kind=main/u);
+  assert.deepEqual(first.system, [`Engineering profile: focused.v1; session session-1; in ${root}; root ${root}`]);
 
   const turn = {
     messages: [{
@@ -385,7 +324,7 @@ test('OpenCode uses the request directory and rerenders only for new or compacte
     messageID: 'message-1',
     sessionID: 'session-1',
     synthetic: true,
-    text: 'Host turn context for session-1; kind=main',
+    text: 'Turn context for session-1',
     type: 'text',
   });
 
@@ -423,6 +362,27 @@ test('OpenCode uses the request directory and rerenders only for new or compacte
   const hostInstalled = { system: [] };
   await plugin['experimental.chat.system.transform']({ sessionID: 'session-3' }, hostInstalled);
   assert.deepEqual(hostInstalled.system, []);
+});
+
+// 24 Dec 2026 (review): run inside a hosted session, the hook tests sent their hooks to that session's real resolver,
+// and the Codex turn hook test failed under its GENESIS_TURN_CONTEXT_ENABLED=0; the tests' own Git commands read the
+// account's Git configuration, such as a global commit.gpgsign or core.hooksPath.
+test('the test helpers leave no host context or Git configuration of the session running the suite', async (t) => {
+  const names = [...HOST_CONTEXT_VARIABLES, ...Object.keys(OWN_GIT_ENVIRONMENT)];
+  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  for (const name of HOST_CONTEXT_VARIABLES) process.env[name] = name === 'GENESIS_TURN_CONTEXT_ENABLED' ? '0' : '/host/resolver';
+  process.env.GIT_CONFIG_GLOBAL = '/home/someone/.gitconfig';
+  delete process.env.GIT_CONFIG_NOSYSTEM;
+  // A fresh load of the helpers, as each test file's own load is.
+  await import(`./helpers.js?host-session=${Date.now()}`);
+  assert.deepEqual(HOST_CONTEXT_VARIABLES.filter((name) => name in process.env), []);
+  assert.deepEqual(Object.fromEntries(Object.keys(OWN_GIT_ENVIRONMENT).map((name) => [name, process.env[name]])), OWN_GIT_ENVIRONMENT);
 });
 
 test('hook CLI exposes only discovery, session, and turn context', async (t) => {
@@ -639,6 +599,14 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
     assert.equal(diagnostic.signal, 'SIGTERM');
     assert.equal(diagnostic.timeoutMs, 300);
     assert.ok(diagnostic.elapsedMs >= 300);
+    return true;
+  });
+  // 24 Dec 2026 (review): a hook that handles SIGTERM and exits 0 at the deadline read as an empty answer, since
+  // execFile stops reading its output when it kills it; under load the session guide then silently went missing.
+  await script("process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);");
+  await assert.rejects(bounded['experimental.chat.messages.transform']({}, turn('graceful-timeout')), error => {
+    diagnostic = JSON.parse(error.message.slice('GENESIS_HOOK_FAILURE '.length));
+    assert.equal(diagnostic.outcome, 'timeout');
     return true;
   });
   await rm(executable);

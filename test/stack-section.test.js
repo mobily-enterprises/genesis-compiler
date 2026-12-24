@@ -53,8 +53,15 @@ test('batch inspection preserves explicit directory scope and rejects invalid na
   await assert.rejects(inspectStackSections({ names: ['Consumer operation'], projectRoot }), {
     code: 'GIT_REPOSITORY_REQUIRED',
   });
-  for (const names of [undefined, [], 'Consumer operation', ['Consumer operation', 'Consumer operation'], ['']]) {
-    await assert.rejects(inspectStackSections({ names, projectRoot, rootMode: 'directory' }));
+  const nonempty = { name: 'TypeError', message: 'Stack section inspection requires a nonempty names array.' };
+  for (const [names, refusal] of [
+    [undefined, nonempty],
+    [[], nonempty],
+    ['Consumer operation', nonempty],
+    [['Consumer operation', 'Consumer operation'], { name: 'TypeError', message: 'Stack section inspection requires distinct names.' }],
+    [[''], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
+  ]) {
+    await assert.rejects(inspectStackSections({ names, projectRoot, rootMode: 'directory' }), refusal, String(names));
   }
 });
 
