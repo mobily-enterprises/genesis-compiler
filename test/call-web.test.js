@@ -285,6 +285,9 @@ test('invalid call-web documents are rejected', async t => {
     'function id at another position': [web => web.functions[1].id = 'fn:lib.sh#2:1', /Invalid or duplicate call-web function/u],
     'unknown function kind': [web => web.functions[1].kind = 'lambda', /known kind/u],
     'dangling target': [web => web.calls[0].targets = [99], /known functions/u],
+    // Indexes are positions, never property names of the function list.
+    'caller named by a property': [web => web.calls[0].from = 'length', /known functions/u],
+    'target named by a property': [web => web.calls[0].targets = ['constructor'], /known functions/u],
     'exact by name only': [web => web.calls[0].certainty = 'exact', /exact call needs one target from a resolver/u],
     'unresolved with targets': [web => web.calls[0].certainty = 'unresolved', /unresolved call has no targets/u],
     'site outside the caller': [web => web.calls[1].site = { start: { line: 1, column: 1 }, end: { line: 1, column: 4 } }, /inside its caller/u],

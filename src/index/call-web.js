@@ -377,14 +377,16 @@ export function validateCallWeb(document, { files } = {}) {
     if (known) check(known.get(file.path) === file.hash, `${file.path} does not match the indexed source.`);
     paths.add(file.path);
   }
+  // Indexes are positions in their list, never other property names of it.
+  const at = (list, index) => Number.isSafeInteger(index) && index >= 0 ? list[index] : undefined;
   const ids = new Set();
   for (const entry of document.functions) {
-    const file = document.files[entry?.file];
+    const file = at(document.files, entry?.file);
     check(file && isRange(entry.start, entry.end) && entry.id === functionId(file.path, entry.start, entry.kind) && !ids.has(entry.id), 'Invalid or duplicate call-web function.');
     check(FUNCTION_KINDS.includes(entry.kind) && typeof entry.name === 'string', `${entry.id} needs a known kind and a name.`);
     ids.add(entry.id);
   }
-  const fn = index => document.functions[index];
+  const fn = index => at(document.functions, index);
   for (const call of document.calls) {
     const from = fn(call?.from);
     check(from && Array.isArray(call.targets) && call.targets.every(target => fn(target)), 'A call must reference known functions.');
