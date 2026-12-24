@@ -170,7 +170,7 @@ export async function readStackCatalog({ projectRoot, stackPackages = [] } = {})
           `Stack package ${packageName} collides with installed piece ${piece.id}.`,
           {
             piece: piece.id,
-            packages: [previous.stackPackage || 'genesis-compiler', packageName],
+            packages: [previous.stackPackage, packageName],
           },
         );
       }
