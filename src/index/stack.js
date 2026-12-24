@@ -393,8 +393,8 @@ async function readStackWithContractMode(projectRoot, {
       { path: STACK_PATH },
     ),
   ])];
-  const uiDiscovery = parseUiDiscovery(extensions.find(entry => entry.name === 'UI discovery')?.lines);
-  const packageDiscovery = parsePackageDiscovery(extensions.find(entry => entry.name === 'Package discovery')?.lines);
+  const uiDiscovery = parseUiDiscovery(extensions.find(entry => entry.name === 'UI discovery')?.lines, { path: STACK_PATH });
+  const packageDiscovery = parsePackageDiscovery(extensions.find(entry => entry.name === 'Package discovery')?.lines, { path: STACK_PATH });
   return {
     path: STACK_PATH,
     identityHash: sha256(stableJson({

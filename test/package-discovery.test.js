@@ -219,6 +219,16 @@ test('Stack package discovery is generic, explicit and validates declared paths'
   assert.equal(parsePackageDiscovery(undefined).status, 'unconfigured');
   assert.deepEqual(parsePackageDiscovery(['- Nothing.']).discoveries, []);
   assert.throws(() => parsePackageDiscovery(discovery.lines.map(line => line.replace('node_modules', '../outside'))), { code: 'PACKAGE_DISCOVERY_INVALID' });
+  // Each refusal names the Stack file and the value to fix.
+  const refusals = [
+    [line => line.replace('`package.json`', '`../package.json`'), '../package.json'],
+    [line => line.replace('`npm`', '`NPM`').replace('Discovery `NPM`', 'Discovery `npm`'), 'NPM'],
+    [line => line.replace('`node_modules`', '`.`'), 'Package root'],
+  ];
+  for (const [change, value] of refusals) {
+    assert.throws(() => parsePackageDiscovery(discovery.lines.map(change)), error => error.code === 'PACKAGE_DISCOVERY_INVALID'
+      && error.message.startsWith('genesis/stack.md: ') && error.message.includes(value), value);
+  }
   const root = await testProject(t, { stack: ['python'], sections: [{ ...discovery, lines: discovery.lines.map(line => line.replace('`npm`', '`python-environment`')) }] });
   const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
   assert.equal(facts.packageDiscovery.discoveries[0].adapter, 'python-environment');
