@@ -406,3 +406,11 @@ test("each framework piece's staging mail goes to the test address unless the ho
     assert.match(environments, words("the test address unless the host sets `STAGING_REACHES_REAL_PEOPLE=true`, its word that real people use that staging copy"), id);
   }
 });
+
+// `app.env` falls back to `production`, so a check of it alone boots an app with no APP_ENV as production.
+test("a Laravel app with a missing or unknown APP_ENV refuses to boot", async () => {
+  const laravel = (await readFile(path.join(root, "stacks/pieces/laravel.md"), "utf8")).replace(/\s+/gu, " ");
+  assert.match(laravel, /refuses to boot, naming the fix, on a missing or unknown name/u);
+  assert.match(laravel, /`config\('app\.declared_env'\)`, which `config\/app\.php` sets to `env\('APP_ENV'\)` without a fallback/u);
+  assert.doesNotMatch(laravel, /`APP_ENV` falls back to `production`, `APP_DEBUG`/u);
+});
