@@ -799,9 +799,9 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
  * sends for it as written: the whole app, and the changes since its last completed run, both reading every file of
  * their scope. `sinceBase` holds the requests of a run over the changes since a base commit the host
  * chooses, `{base}` standing for the commit: `request`, and `deep` when the Genesis that serves the project runs the
- * pass (or null); those runs are never recorded. It is null when the pass cannot run there, except for a self-contained pass,
- * whose prompt needs nothing from that Genesis, and for a pass that runs only when a person names it (recommended
- * `on-request`), which a host never runs over a base. The top-level `unavailable` says why that Genesis runs no pass at
+ * pass (or null); those runs are never recorded. It is null for a pass that runs only when a person names it (recommended
+ * `on-request`), which a host never runs over a base, and when the pass cannot run there, except for a self-contained
+ * pass, whose prompt needs nothing from that Genesis. The top-level `unavailable` says why that Genesis runs no pass at
  * all, or is null.
  * `master` is the Master pass: the passes it runs, in its order, when its request names none; the passes it runs only
  * when its request names them (`onlyWhenNamed`); when it last finished and with which passes, why it cannot run, and
