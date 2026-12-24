@@ -194,3 +194,25 @@ process.exit(ok ? 7 : 1);`;
   assert.deepEqual(await Promise.all(files.map((file) => readFile(path.join(root, file), 'utf8'))), before);
   assert.equal(await worktrees(), 1);
 });
+
+// 24 Dec 2026: `-h` anywhere, even in the command after --, printed the help and exited 0 without running it, which a
+// pass reads as the tests passing under the break; and with --json the command's output came before the one result
+// on standard output.
+test('break run runs a command that takes -h, and with --json keeps standard output for its one result', async (t) => {
+  if (process.platform === 'win32') return;
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const git = (args) => promisify(execFile)('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
+  await git(['add', '-A']);
+  await git(['commit', '-q', '-m', 'Start']);
+  const swap = JSON.stringify({ id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' });
+  const command = [process.execPath, '-e', 'process.stdout.write(`ran ${process.argv.at(-1)}\\n`); process.exit(7)', '--', '-h'];
+
+  const help = await runCliInProcess(['break', 'run', 'test-pass', swap, '--project-root', root, '--', ...command]);
+  assert.equal(help.code, 7, `${help.stdout}\n${help.stderr}`);
+  assert.equal(help.stdout, 'ran -h\n');
+
+  const json = await runCliInProcess(['break', 'run', 'test-pass', swap, '--project-root', root, '--json', '--', ...command]);
+  assert.equal(json.code, 7, `${json.stdout}\n${json.stderr}`);
+  assert.deepEqual(JSON.parse(json.stdout), { commandStatus: 7 });
+  assert.match(json.stderr, /^ran -h$/mu);
+});

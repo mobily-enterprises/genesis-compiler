@@ -24,7 +24,7 @@ import { migrateProject } from './index/migration.js';
 import { installCodexPlugin } from './index/codex-plugin.js';
 import { inspectProjectEnvironment } from './index/environment-files.js';
 import { inspectProjectStackSection, inspectProjectStackSections } from './index/stack-section-inspection.js';
-import { listStackCatalogPieces } from './index/stack-catalog.js';
+import { listStackCatalogPieces, stackCatalogRoot } from './index/stack-catalog.js';
 import { addStackPieces, readStack } from './index/stack.js';
 import { uniqueSorted } from './index/utils.js';
 import { inspectProject } from './index/project-inspection.js';
@@ -136,12 +136,18 @@ export function installCodex({ environment = process.env } = {}) {
   return installCodexPlugin({ environment });
 }
 
-export async function addStack({ pieces, projectRoot = process.cwd(), stackPackages = [] } = {}) {
-  const root = path.resolve(projectRoot);
+/**
+ * Selects Stack `pieces` in the project's genesis/stack.md and rebuilds its City files. The project is the Git worktree
+ * around `projectRoot`, or with `rootMode: 'directory'` the absolute `projectRoot` itself, as for every project
+ * operation.
+ */
+export async function addStack({ pieces, projectRoot = process.cwd(), rootMode = 'repository', stackPackages = [] } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Stack selection' });
   const selected = await addStackPieces({ pieces, projectRoot: root, stackPackages });
   const index = await buildProjectIndex({
     allowUnresolvedSections: true,
     projectRoot: root,
+    rootMode: 'directory',
     stackPackages,
   });
   return withIndexResult(selected, index);
@@ -149,9 +155,10 @@ export async function addStack({ pieces, projectRoot = process.cwd(), stackPacka
 
 export async function listStackPieces({
   projectRoot = process.cwd(),
+  rootMode = 'repository',
   stackPackages = [],
 } = {}) {
-  const root = path.resolve(projectRoot);
+  const root = await stackCatalogRoot({ projectRoot, rootMode });
   let declaredPackages = [];
   try {
     const stack = await readStack(root, { stackPackages });

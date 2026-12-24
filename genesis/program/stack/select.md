@@ -52,7 +52,11 @@ first asks the agent to author one complete project section choosing between
 the quoted proposals. Current-format reads reject the Stack with that message
 until the project decides.
 Unknown, cyclic, or conflicting selections fail with a concrete diagnostic. The
-CLI exposes the operation as `genesis stack add`. A matching
+CLI exposes the operation as `genesis stack add`. The project is the Git
+worktree around `projectRoot`, or with `rootMode: "directory"`
+(`--root-mode directory`) that folder itself, as for every project operation:
+a selection run from a subdirectory writes the project's own Stack, and one in a
+nested project rebuilds only that project's City files. A matching
 `genesis/stack/<component>.md` may add to or override only the selected
 component's Description, Guidance, Adoption, Post-change, and pass prose, the
 fields `STACK_CUSTOMIZATION_FIELD_NAMES` lists and `genesis --help` shows. A

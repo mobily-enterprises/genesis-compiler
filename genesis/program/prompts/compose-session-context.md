@@ -95,7 +95,9 @@ registered ancestors without replacing the child identity sent to its resolver.
 The same bounded ancestry is forwarded to the resolver; Genesis does not resolve
 host ownership or change project configuration for managed conversations.
 The OpenCode adapter caches session context and the latest user message's turn
-context, including empty results. Compaction and deletion invalidate both; a
+context, including empty results. Like the Claude and Codex hooks, it runs the
+`genesis` command, or, with none on PATH, the project's own `genesis-compiler`
+through `node`. Compaction and deletion invalidate both; a
 failed render can be retried. `GENESIS_TURN_CONTEXT_ENABLED=0` explicitly
 disables the turn lane in the CLI and skips its subprocess in the OpenCode
 adapter. Session guidance remains enabled. Hook failures include bounded

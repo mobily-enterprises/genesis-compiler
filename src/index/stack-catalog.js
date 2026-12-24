@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { projectPackageName } from './agent-skills.js';
 import { GenesisError } from './errors.js';
+import { inspectionRoot } from './git.js';
 import {
   normalizeStackPieceId,
   parseStackPieceSource,
@@ -80,6 +81,19 @@ export async function stackPackageDirectory(packageName, projectRoot) {
     `Selected Stack package is unavailable: ${packageName}. Install it beside Genesis or in the project.`,
     { package: packageName },
   );
+}
+
+/**
+ * The project folder `rootMode` names for `projectRoot` (inspectionRoot), or, in repository mode outside any Git
+ * worktree, the folder itself: a catalogue listing needs no project.
+ */
+export async function stackCatalogRoot({ projectRoot = process.cwd(), rootMode = 'repository' } = {}) {
+  try {
+    return await inspectionRoot({ projectRoot, rootMode, subject: 'Stack catalog' });
+  } catch (error) {
+    if (rootMode === 'repository' && error?.code === 'GIT_REPOSITORY_REQUIRED') return path.resolve(projectRoot);
+    throw error;
+  }
 }
 
 export async function installedFirstPartyStackPackages({ projectRoot } = {}) {
