@@ -419,6 +419,26 @@ test('the test helpers leave no host context or Git configuration of the session
   assert.deepEqual(Object.fromEntries(Object.keys(OWN_GIT_ENVIRONMENT).map((name) => [name, process.env[name]])), OWN_GIT_ENVIRONMENT);
 });
 
+// 24 Dec 2026 (test pass): a test's commit started Git's automatic maintenance, which detaches and, after a commit of
+// 100 loose objects or more, packs them into the test project's .git while t.after removes it: "ENOTEMPTY: directory
+// not empty, rmdir '.../.git/objects/pack'". A commit that starts it names it in its trace, whatever it then does.
+test('the tests\' own Git commits start no automatic Git maintenance', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-maintenance-'));
+  const traces = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-maintenance-trace-'));
+  t.after(() => Promise.all([root, traces].map((folder) => rm(folder, { recursive: true, force: true }))));
+  await initGitRepository(root);
+  await writeFile(path.join(root, 'file.txt'), 'one\n');
+  const trace = path.join(traces, 'trace.json');
+  const git = (args) => exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], {
+    cwd: root, env: { ...process.env, GIT_TRACE2_EVENT: trace },
+  });
+  await git(['add', '-A']);
+  await git(['commit', '-q', '-m', 'Snapshot']);
+  const started = (await readFile(trace, 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    .filter(({ event }) => event === 'child_start').map(({ argv }) => argv.join(' '));
+  assert.deepEqual(started.filter((command) => /\b(?:maintenance|gc)\b/u.test(command)), []);
+});
+
 test('hook CLI exposes only discovery, session, and turn context', async (t) => {
   const root = await testProject(t, { stack: [] });
   const session = await runCli(root, ['hook', 'session']);
