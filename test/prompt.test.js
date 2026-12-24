@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 
 import * as genesis from '../src/index.js';
 import { GENESIS_CONTRACTS, generatePrompt, inspectPasses, inspectPromptTasks, recordPassDone } from '../src/index.js';
+import { readInstalledAsset } from '../src/index/assets.js';
 import { masterSelection } from '../src/index/master-pass.js';
 import { MASTER_PASS, PASSES } from '../src/index/passes.js';
 import { stableJson } from '../src/index/utils.js';
@@ -2708,4 +2709,54 @@ test('source explanation guidance explains a file or a selection, and its refusa
       name: 'TypeError', message: 'Choose presentation description or steps, and scope file or selection.',
     }, JSON.stringify(options));
   }
+});
+
+// 24 Dec 2026 (review): the refusals of a prompt request had no test.
+test('a prompt is refused for a task Genesis has no prompt for, naming the tasks', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await assert.rejects(generatePrompt({ projectRoot: root, task: 'polish' }), (error) => {
+    assert.equal(error.code, 'PROMPT_TASK_INVALID');
+    assert.match(error.message, /^Prompt task must be one of: .*\bwork\b.*\bsecurity-pass\b.*\bmaster-pass\b/u);
+    return true;
+  });
+});
+
+test('a prompt request of 64 KiB is taken, and one byte more is refused', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const limit = 64 * 1024;
+  // Measured in UTF-8 bytes: a request of 64 KiB of text, its last character two bytes long.
+  const atLimit = `${'a'.repeat(limit - 2)}é`;
+  assert.equal(Buffer.byteLength(atLimit), limit);
+  assert.equal((await generatePrompt({ projectRoot: root, task: 'work', request: atLimit })).status, 'ready');
+  for (const request of [`${atLimit}b`, `${'a'.repeat(limit - 1)}é`]) {
+    await assert.rejects(generatePrompt({ projectRoot: root, task: 'work', request }), { code: 'PROMPT_REQUEST_INVALID', message: 'Prompt request exceeds 64 KiB.' });
+  }
+});
+
+test('a prompt\'s connected repositories are absolute roots, and anything else is refused', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const own = (await inspectPasses({ projectRoot: root })).passes[0];
+  const request = own.runs.find(({ id }) => id === 'whole').request;
+  for (const connectedRoots of [['connected/kit'], 'connected/kit', [42]]) {
+    await assert.rejects(generatePrompt({ projectRoot: root, task: own.id, request, connectedRoots }), {
+      name: 'TypeError', message: 'connectedRoots lists the absolute roots of the repositories the app is built from.',
+    }, JSON.stringify(connectedRoots));
+  }
+});
+
+test('an unknown prompt asset is refused by name, and every task\'s asset reads', async () => {
+  await assert.rejects(readInstalledAsset('polish'), { name: 'TypeError', message: 'Unknown Genesis asset: polish.' });
+  await assert.rejects(readInstalledAsset('toString'), { name: 'TypeError', message: 'Unknown Genesis asset: toString.' });
+  for (const task of [...PASSES.map((pass) => pass.task), MASTER_PASS.task, 'work', 'start', 'pass-report']) {
+    assert.ok((await readInstalledAsset(task)).trim().length > 0, task);
+  }
+});
+
+test('source explanation review guidance checks an explanation against the current source and never edits', () => {
+  const guidance = genesis.sourceExplanationReviewGuidance();
+  assert.match(guidance, /^Review an optional informational source explanation against supplied current source evidence\.$/mu);
+  assert.match(guidance, /claims no longer supported, missing effects or failure conditions, and inferred intent presented as fact/u);
+  assert.match(guidance, /do not certify reuse from prose similarity/u);
+  assert.match(guidance, /Recommend regeneration when evidence changed/u);
+  assert.match(guidance, /^Do not edit source, create mandatory documentation, promote interpretations into Program or supply them as coding-agent context\.$/mu);
 });

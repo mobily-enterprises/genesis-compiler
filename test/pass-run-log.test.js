@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import test from 'node:test';
+import test, { describe, it } from 'node:test';
 import { promisify } from 'node:util';
 
 import { inspectPassRun, logPassRunEvent, PASS_RUN_SCHEMA } from '../src/index.js';
+import { foldPassRunEvents } from '../src/index/pass-run-log.js';
 import { runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
@@ -287,4 +288,64 @@ test('the run log refuses catch-up records, and still reads a run logged with th
   assert.deepEqual(review.runs.map(({ kind, endedAt, itemsDone }) => [kind, endedAt !== null, itemsDone]), [['full', true, 0], ['catch-up', true, 2]]);
   assert.deepEqual(status.running, []);
   assert.equal(status.current, 'between passes');
+});
+
+// 24 Dec 2026 (review): how findings, questions, answers, skipped passes and the whole-suite question fold into the
+// status a host shows had no test. Folding is pure: the same events, as stored, always give the same status.
+describe('the status folds each kind of event a host shows', () => {
+  const start = { id: 'a'.repeat(40), short: 'aaaaaaa' };
+  let seq = 0;
+  const stored = (event) => { seq += 1; return { seq, at: `2026-12-24T10:00:${String(seq).padStart(2, '0')}Z`, ...event }; };
+  const opening = () => [
+    stored({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'ui-pass', 'deslop'] }),
+    stored({ kind: 'pass-start', pass: 'review', runKind: 'full', from: start }),
+  ];
+  const fold = (events) => foldPassRunEvents('master-pass', events);
+  const passOf = (status, id) => status.passes.find((pass) => pass.id === id);
+
+  it('a finding counts on its pass\'s current run', () => {
+    const events = [...opening(), stored({ kind: 'finding', pass: 'review', item: 'src/a.js', summary: 'A refusal says nothing.' }),
+      stored({ kind: 'finding', pass: 'review', item: 'src/b.js', summary: 'A list never ends.' })];
+    assert.equal(passOf(fold(events), 'review').runs.at(-1).findings, 2);
+  });
+
+  it('a question waits for the person until every question is answered, and an answer resumes where the pass was', () => {
+    const asked = [...opening(),
+      stored({ kind: 'question', pass: 'review', text: 'Keep the old export?' }),
+      stored({ kind: 'question', pass: 'review', text: 'Rename the screen?' }),
+      stored({ kind: 'question', pass: 'deslop', text: 'Merge the helpers?' })];
+    let status = fold(asked);
+    assert.equal(status.state, 'waiting-for-person');
+    assert.equal(status.current, 'waiting for the person');
+    assert.deepEqual([passOf(status, 'review').state, passOf(status, 'deslop').state], ['questions', 'questions']);
+    assert.deepEqual(passOf(status, 'review').questions.map(({ text, answer }) => [text, answer]),
+      [['Keep the old export?', null], ['Rename the screen?', null]]);
+
+    // The first answer goes to the first open question; the pass and the run still wait for the rest.
+    const first = [...asked, stored({ kind: 'answer', pass: 'review', text: 'Keep it.' })];
+    status = fold(first);
+    assert.deepEqual(passOf(status, 'review').questions.map(({ answer }) => answer), ['Keep it.', null]);
+    assert.equal(passOf(status, 'review').questions[0].answeredAt, first.at(-1).at);
+    assert.deepEqual([passOf(status, 'review').state, status.state], ['questions', 'waiting-for-person']);
+
+    // Every question of a pass answered: a pass with a run runs again, one with none is to do; the run waits for the
+    // other pass's question.
+    status = fold([...first, stored({ kind: 'answer', pass: 'review', text: 'Rename it.' })]);
+    assert.deepEqual([passOf(status, 'review').state, status.state], ['running', 'waiting-for-person']);
+    status = fold([...first, stored({ kind: 'answer', pass: 'review', text: 'Rename it.' }), stored({ kind: 'answer', pass: 'deslop', text: 'Merge them.' })]);
+    assert.deepEqual([passOf(status, 'review').state, passOf(status, 'deslop').state, status.state], ['running', 'to-do', 'running']);
+  });
+
+  it('a skipped pass keeps its reason', () => {
+    const status = fold([...opening(), stored({ kind: 'skipped', pass: 'ui-pass', reason: 'The software has no screens.' })]);
+    assert.equal(passOf(status, 'ui-pass').state, 'skipped');
+    assert.equal(passOf(status, 'ui-pass').skipped, 'The software has no screens.');
+  });
+
+  it('the whole-suite question keeps whether it was asked, the answer and the result', () => {
+    assert.equal(fold(opening()).wholeSuite, null);
+    assert.deepEqual(fold([...opening(), stored({ kind: 'whole-suite', asked: true, answer: 'Yes, run it.', result: '412 passed, 0 failed' })]).wholeSuite,
+      { asked: true, answer: 'Yes, run it.', result: '412 passed, 0 failed' });
+    assert.deepEqual(fold([...opening(), stored({ kind: 'whole-suite', asked: false })]).wholeSuite, { asked: false, answer: null, result: null });
+  });
 });

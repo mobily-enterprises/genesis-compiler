@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 
 import { ARCHITECTURE_OBSERVATIONS_SCHEMA, CALL_WEB_SCHEMA, indexCodebase, readCallWeb, validateCallWeb } from '../src/index.js';
 import { validateArchitectureFacts } from '../src/index/architecture.js';
+import { buildCallWeb } from '../src/index/call-web.js';
 import { sha256 } from '../src/index/utils.js';
 import { usageWebProject, withoutParsers } from './helpers.js';
 
@@ -349,4 +350,32 @@ test('invalid call-web documents are rejected', async t => {
   const exactFlow = structuredClone(result.callWeb);
   Object.assign(exactFlow.calls[0], { certainty: 'exact', method: 'argument-flow' });
   assert.equal(validateCallWeb(exactFlow, { files }), exactFlow);
+});
+
+test('a file past the per-file call limit keeps its first calls, says so, and makes call coverage partial', async t => {
+  const many = count => `export function f() { return 1; }\nexport function g() {\n${'  f();\n'.repeat(count)}}\n`;
+  const root = await usageWebProject(t, 'javascript', { files: { 'many.js': many(2001) } });
+  const fromMany = web => web.calls.filter(call => web.files[web.functions[call.from].file].path === 'many.js');
+  const truncated = await indexCodebase({ projectRoot: root, callWeb: true });
+  assert.equal(fromMany(truncated.callWeb).length, 2000);
+  assert.deepEqual(truncated.callWeb.diagnostics.filter(entry => entry.code === 'CALLS_TRUNCATED').map(entry => entry.path), ['many.js']);
+  assert.equal(truncated.machine.architecture.capabilities.calls, 'partial');
+  // At the limit, every call is kept and nothing is reported.
+  await writeFile(path.join(root, 'many.js'), many(2000));
+  const whole = await indexCodebase({ projectRoot: root, callWeb: true });
+  assert.equal(fromMany(whole.callWeb).length, 2000);
+  assert.deepEqual(whole.callWeb.diagnostics.filter(entry => entry.code === 'CALLS_TRUNCATED'), []);
+});
+
+test('the call web lists at most 100 diagnostics of one code and counts the rest', () => {
+  const diagnostics = [
+    ...Array.from({ length: 150 }, (_, index) => ({ code: 'CALLS_TRUNCATED', path: `src/f${index}.js`, message: 'Only the first calls are recorded.' })),
+    ...Array.from({ length: 3 }, (_, index) => ({ code: 'FUNCTION_CONFLICT', path: `src/g${index}.js`, message: 'Inspectors disagree.' })),
+  ];
+  const { document } = buildCallWeb({ architecture: { files: [], relations: [], packages: [], ui: null }, extractions: new Map(),
+    observations: { functions: [], calls: [], diagnostics }, sourceIdentity: 'source' });
+  const listed = code => document.diagnostics.filter(entry => entry.code === code && entry.path);
+  assert.deepEqual(listed('CALLS_TRUNCATED').map(entry => entry.path), diagnostics.slice(0, 100).map(entry => entry.path));
+  assert.equal(listed('FUNCTION_CONFLICT').length, 3);
+  assert.deepEqual(document.diagnostics.filter(entry => !entry.path), [{ code: 'CALLS_TRUNCATED', message: '50 more CALLS_TRUNCATED diagnostics are not listed.' }]);
 });

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { indexCodebase } from '../src/index.js';
 import { validateArchitectureFacts } from '../src/index/architecture.js';
 import { parsePackageDiscovery } from '../src/index/stack-package-discovery.js';
 import { extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
-import { recheckNpmInputs } from '../src/index/code-indexers/npm-packages.js';
+import { inspectNpmPackages, recheckNpmInputs } from '../src/index/code-indexers/npm-packages.js';
 import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot, extractionPruneMarker } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
@@ -255,4 +256,37 @@ test('re-export surfaces are resolved once per file, however many barrel paths s
   // The leaf sits 24 files deep, within the 32-file bound, and every path names the same declaration.
   assert.deepEqual(facts.packages.find(entry => entry.name === 'deep').entryPoints[0].symbols.map(symbol => [symbol.name, symbol.sourceFile]), [['leaf', 'packages/deep/leaf.js']]);
   assert.ok(ms < 8000, `indexing took ${Math.round(ms)} ms`);
+});
+
+test('unreadable, invalid and ambiguous npm declarations and oversized exports are each reported', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-npm-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sources = {
+    'package.json': JSON.stringify({ workspaces: ['packages/*'], dependencies: { wide: '1.0.0' } }),
+    'packages/one/package.json': '{"name":"twin"}',
+    'packages/two/package.json': '{"name":"twin"}',
+    'broken/package.json': '{"dependencies":',
+    'listed/package.json': '[]',
+    'latin/package.json': Buffer.from('{"description":"caf\u00e9"}', 'latin1'),
+    // More export targets than one declaration is inspected for.
+    'node_modules/wide/package.json': JSON.stringify({ name: 'wide', version: '1.0.0', exports: { '.': Object.fromEntries(Array.from({ length: 600 }, (_, index) => [`condition${index}`, './index.js'])) } }),
+  };
+  for (const [name, source] of Object.entries(sources)) {
+    await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+    await writeFile(path.join(root, name), source);
+  }
+  const files = Object.entries(sources).filter(([name]) => !name.startsWith('node_modules/')).map(([name, source]) => ({ path: name, hash: sha256(source), mode: 0o100644 }));
+  files.push({ path: 'missing/package.json', hash: sha256('{}'), mode: 0o100644 });
+  const discovery = { adapter: 'npm', packageRoot: 'node_modules', manifests: ['package.json', 'broken/package.json', 'listed/package.json', 'latin/package.json', 'missing/package.json'] };
+  const { packages, diagnostics } = await inspectNpmPackages({ projectRoot: root, discovery, files });
+  assert.deepEqual(diagnostics.map(entry => [entry.code, entry.path]), [
+    ['NPM_WORKSPACE_AMBIGUOUS', 'packages/two/package.json'],
+    ['NPM_MANIFEST_INVALID', 'broken/package.json'],
+    ['NPM_MANIFEST_INVALID', 'listed/package.json'],
+    ['NPM_MANIFEST_UNAVAILABLE', 'latin/package.json'],
+    ['NPM_MANIFEST_UNAVAILABLE', 'missing/package.json'],
+    ['NPM_EXPORTS_PARTIAL', 'node_modules/wide/package.json'],
+  ]);
+  // The inspected part of the declaration is kept.
+  assert.equal(packages.find(entry => entry.name === 'wide').entryPoints.length, 512);
 });

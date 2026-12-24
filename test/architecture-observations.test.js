@@ -297,3 +297,14 @@ test('merging rejects an invalid optional coverage that one document alone would
     assert.throws(() => mergeArchitectureObservations([callDocument(), second], { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID', message: new RegExp(`Invalid ${capability} coverage`, 'u') }, capability);
   }
 });
+
+test('merging refuses inspectors that observed different package snapshots', () => {
+  const first = { ...observations(), packageIdentity: 'snapshot-a' };
+  const empty = { pages: [], registrations: [], components: [], componentUses: [], entryOperations: [], operationUses: [] };
+  const agreeing = { ...observations(), ...empty, adapter: 'fixture-second', packageIdentity: 'snapshot-a' };
+  assert.equal(mergeArchitectureObservations([first, agreeing], { files }).packageIdentity, 'snapshot-a');
+  // One without a package snapshot joins either.
+  assert.equal(mergeArchitectureObservations([first, { ...agreeing, packageIdentity: undefined }], { files }).packageIdentity, 'snapshot-a');
+  assert.throws(() => mergeArchitectureObservations([first, { ...agreeing, packageIdentity: 'snapshot-b' }], { files }),
+    { code: 'ARCHITECTURE_OBSERVATIONS_INVALID', message: 'Inspectors disagree about the package snapshot.' });
+});

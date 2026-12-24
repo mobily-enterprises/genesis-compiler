@@ -216,3 +216,77 @@ test('break run runs a command that takes -h, and with --json keeps standard out
   assert.deepEqual(JSON.parse(json.stdout), { commandStatus: 7 });
   assert.match(json.stderr, /^ran -h$/mu);
 });
+
+// 24 Dec 2026 (review): the refusals that keep a break inside the project and its register honest had no test.
+test('a break names a file inside the project, or is refused before anything is recorded or written', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const outside = path.join(path.dirname(root), `${path.basename(root)}-outside.js`);
+  for (const file of ['../outside.js', 'src/../../outside.js', outside, '']) {
+    await assert.rejects(applyBreak({ projectRoot: root, pass: 'security-pass', id: 'escape', file, find: 'return user.isOwner;', replace: 'return true;' }),
+      { code: 'BREAK_INVALID', message: `A break's file is a project-relative path: ${JSON.stringify(file)}.` }, file);
+  }
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
+  assert.equal(existsSync(outside), false);
+});
+
+test('a revert of a break that is not applied is refused, naming it, and changes nothing', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  await applyBreak({ projectRoot: root, pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' });
+  await assert.rejects(revertBreak({ projectRoot: root, id: 'owner-chek' }), { code: 'BREAK_UNKNOWN', message: 'No break named "owner-chek" is applied.' });
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied.map(({ id }) => id), ['owner-check']);
+  assert.match(await readFile(path.join(root, 'src/access.js'), 'utf8'), /return true;/u);
+  await revertBreak({ projectRoot: root, id: 'owner-check' });
+  await assert.rejects(revertBreak({ projectRoot: root, id: 'owner-check' }), { code: 'BREAK_UNKNOWN' });
+});
+
+// The wait runs on a fake clock: the lock is polled every 25 ms for at most 10 s.
+test('a break waits while another holds the lock, and is refused when the lock stays held, writing nothing', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const lock = path.join(root, '.git/genesis/passes/breaks.lock');
+  const swap = { pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // Advances the fake clock until `work` settles, calling `at(elapsed)` on the way; the elapsed fake time at the end.
+  const waited = async (work, at = () => {}) => {
+    let settled = false;
+    const outcome = work.then((value) => ({ value }), (error) => ({ error })).finally(() => { settled = true; });
+    let elapsed = 0;
+    for (let turns = 0; !settled; turns += 1) {
+      assert.ok(turns < 20_000, 'the break never stopped waiting');
+      await new Promise((resolve) => { setImmediate(resolve); });
+      t.mock.timers.tick(25);
+      elapsed += 25;
+      await at(elapsed);
+    }
+    return { ...await outcome, elapsed };
+  };
+
+  await mkdir(lock, { recursive: true });
+  const busy = await waited(applyBreak({ projectRoot: root, ...swap }));
+  assert.equal(busy.error?.code, 'BREAK_BUSY', String(busy.error ?? 'applied'));
+  assert.match(busy.error.message, /has held .*breaks\.lock for 10 s; if none is running, remove that folder\./u);
+  assert.ok(busy.elapsed >= 10_000, `${busy.elapsed} ms`);
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
+  assert.equal(existsSync(lock), true, 'the other holder keeps its lock');
+
+  // Released during the wait, the lock is taken and the break made.
+  let released = false;
+  const freed = await waited(applyBreak({ projectRoot: root, ...swap }), async (elapsed) => {
+    if (!released && elapsed >= 2_000) { released = true; await rm(lock, { recursive: true }); }
+  });
+  assert.equal(freed.error, undefined, String(freed.error));
+  assert.match(await readFile(path.join(root, 'src/access.js'), 'utf8'), /return true;/u);
+  assert.equal(existsSync(lock), false);
+});
+
+test('break run in a repository with no commit yet is refused, leaving no copy behind', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  await assert.rejects(runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, command: [process.execPath, '-e', 'process.exit(7)'] }), {
+    code: 'BREAK_NO_COMMIT', message: 'A break runs in a copy of the tree made from HEAD, and this repository has no commit yet.',
+  });
+  const git = (args) => promisify(execFile)('git', args, { cwd: root });
+  assert.equal((await git(['worktree', 'list', '--porcelain'])).stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1);
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
+});

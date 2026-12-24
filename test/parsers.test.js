@@ -7,7 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { installParsers, listParsers, verifyParsers } from '../src/index.js';
-import { npmCliPath } from '../src/index/code-indexers/parsers.js';
+import { npmCliPath, parserEnvironment } from '../src/index/code-indexers/parsers.js';
 import { sha256 } from '../src/index/utils.js';
 
 const exec = promisify(execFile);
@@ -33,6 +33,14 @@ async function fixture(t) {
       const name = args.at(-1).slice(0, args.at(-1).lastIndexOf('@'));
       for (const dependency of [name, '@ast-grep/setup-lang']) {
         await fs.cp(path.join(${JSON.stringify(sourceModules)}, dependency), path.join(prefix, 'node_modules', dependency), { recursive: true });
+      }
+      // As a package with no prebuild for this platform, built from source instead: the parser sits outside prebuilds.
+      if (process.env.PARSER_TEST_NO_PREBUILD === '1') {
+        const packageRoot = path.join(prefix, 'node_modules', name);
+        const platform = { darwin: 'macOS', linux: 'Linux', win32: 'Windows' }[process.platform];
+        const arch = { x64: 'X64', arm64: 'ARM64' }[process.arch];
+        await fs.rename(path.join(packageRoot, 'prebuilds', 'prebuild-' + platform + '-' + arch, 'parser.so'), path.join(packageRoot, 'parser.so'));
+        await fs.rm(path.join(packageRoot, 'prebuilds', 'prebuild-' + platform + '-' + arch), { recursive: true });
       }
     })().catch(error => { console.error(error); process.exitCode = 1; });
   `);
@@ -209,4 +217,25 @@ test('an extensionless executable whose shebang is not a shell prepares no shell
   // A shell shebang still prepares the parser (this fixture's installer has only Python to give).
   await exec(process.execPath, ['--input-type=module', '-e', extract(['tools/tool', 'tools/run'])], { env: f.environment });
   assert.deepEqual((await readFile(f.calls, 'utf8')).trim().split('\n').map(line => JSON.parse(line).at(-1)), ['@ast-grep/lang-bash@0.0.8']);
+});
+
+test('the parser environment is one absolute directory and an automatic installation of 0 or 1', () => {
+  const environment = { XDG_CACHE_HOME: path.resolve('/cache-home') };
+  assert.deepEqual(parserEnvironment({ environment }), { GENESIS_PARSER_ROOT: path.join(environment.XDG_CACHE_HOME, 'genesis', 'parsers'), GENESIS_PARSER_AUTO_INSTALL: '1' });
+  const declared = { GENESIS_PARSER_ROOT: path.resolve('/declared'), GENESIS_PARSER_AUTO_INSTALL: '0' };
+  assert.deepEqual(parserEnvironment({ environment: declared }), declared);
+  // Options win over the environment, and a yes or no becomes 1 or 0.
+  assert.deepEqual(parserEnvironment({ directory: path.resolve('/chosen'), autoInstall: true, environment: declared }), { GENESIS_PARSER_ROOT: path.resolve('/chosen'), GENESIS_PARSER_AUTO_INSTALL: '1' });
+  assert.equal(parserEnvironment({ autoInstall: false, environment }).GENESIS_PARSER_AUTO_INSTALL, '0');
+  assert.throws(() => parserEnvironment({ environment: { ...declared, GENESIS_PARSER_AUTO_INSTALL: 'yes' } }), { code: 'PARSER_POLICY_INVALID' });
+  assert.throws(() => parserEnvironment({ directory: 'relative/parsers', environment }), { code: 'PARSER_ROOT_INVALID' });
+  assert.throws(() => parserEnvironment({ environment: { GENESIS_PARSER_ROOT: 'relative/parsers' } }), { code: 'PARSER_ROOT_INVALID' });
+});
+
+test('a parser with no packaged binary for this platform is refused and nothing is installed', async (t) => {
+  const f = await fixture(t);
+  await assert.rejects(installParsers({ directory: f.directory, languages: ['python'], environment: { ...f.environment, PARSER_TEST_NO_PREBUILD: '1' } }),
+    { code: 'PARSER_PLATFORM_UNSUPPORTED' });
+  assert.deepEqual(await readdir(path.join(f.directory, 'python/0.0.6')), []);
+  assert.equal((await listParsers({ directory: f.directory })).parsers.find(parser => parser.language === 'python').status, 'missing');
 });

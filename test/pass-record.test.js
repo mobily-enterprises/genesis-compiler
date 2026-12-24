@@ -388,3 +388,27 @@ test('a run since the pass\'s recorded commit is the pass\'s run whatever length
     assert.deepEqual((await done(root, ['--request', request, '--at', first])).recorded, ['deslop'], commit);
   }
 });
+
+// 24 Dec 2026 (review): the refusals that keep a record out of a project that cannot hold it had no test.
+test('passes done is refused outside a current Genesis project, writing no record', async (t) => {
+  const root = await testProject(t, { stack: [], projectFormatVersion: 2 });
+  await assert.rejects(recordPassDone({ projectRoot: root, passes: ['review'] }), (error) => {
+    assert.equal(error.code, 'PASS_RECORD_PROJECT_REQUIRED');
+    assert.match(error.message, /^Passes are recorded in a current Genesis project; this one is outdated \(next action: migrate\)\.$/u);
+    return true;
+  });
+  for (const file of ['genesis/passes.json', 'genesis/passes-added.json']) {
+    await assert.rejects(readFile(path.join(root, file)), { code: 'ENOENT' }, file);
+  }
+});
+
+test('passes done --commit whose commit Git refuses fails with its own code, and commits nothing', async (t) => {
+  const { root, head } = await committedProject(t);
+  // The repository's own hook refuses every commit, as a person's commit hook may.
+  const hooks = path.join(root, '.git/refusing-hooks');
+  await mkdir(hooks);
+  await writeFile(path.join(hooks, 'pre-commit'), '#!/bin/sh\necho "commit refused by hook" >&2\nexit 1\n', { mode: 0o755 });
+  await git(root, ['config', 'core.hooksPath', hooks]);
+  await assert.rejects(recordPassDone({ projectRoot: root, passes: ['test-pass'], commitRecord: true }), { code: 'PASS_RECORD_COMMIT_FAILED' });
+  assert.equal(await git(root, ['rev-parse', 'HEAD']), head);
+});

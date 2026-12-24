@@ -22,7 +22,8 @@ const assets = {
 };
 
 export async function readInstalledAsset(name) {
-  const location = assets[name];
+  // Own names only: an inherited one, such as toString, is no asset.
+  const location = Object.hasOwn(assets, name) ? assets[name] : null;
   if (!location) throw new TypeError(`Unknown Genesis asset: ${name}.`);
   return readFile(location, 'utf8');
 }
