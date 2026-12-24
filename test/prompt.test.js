@@ -1750,6 +1750,9 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.equal(master.title, 'Master pass');
   assert.equal(master.request, 'Master pass the whole app.');
   assert.equal(master.skill, 'genesis-master-pass');
+  // 24 Dec 2026 (review): "Runs every pass" told a person choosing a run that a bare Master pass runs the passes it
+  // leaves out because they run only when named.
+  assert.match(master.description, /^Runs every pass, one after another, but those that run only when named, or the passes you choose,/u);
   assert.equal(master.lastRun, null);
   assert.equal(master.lastPasses, null);
   assert.equal(master.unavailable, null);
