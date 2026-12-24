@@ -24,6 +24,9 @@ updates it with the compiler version and refuses to publish a mismatch.
 `test/codex-plugin.test.js` checks the same equality.
 
 A package whose packed contents differ from its current npm version receives a
-patch increment; unchanged packages are not republished. Version changes are
-committed to `main` by the release. Credentials come from the operator's
-environment and never from repository source.
+patch increment; unchanged packages are not republished. The person commits the
+version changes to `main` as the release commit (`jskit-release prepare`); the
+Publish workflow (`.github/workflows/publish.yml`), run by the person from
+`main` once Verify (`.github/workflows/verify.yml`) has passed on that commit,
+publishes only the versions npm lacks through npm trusted publishing and commits
+and pushes nothing. No npm token exists in the repository or the workflow.

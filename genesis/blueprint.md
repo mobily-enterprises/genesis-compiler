@@ -525,8 +525,10 @@ persistence, and Accounts hub is an OpenID Connect hub that gives an owner's
 other apps one sign-in.
 
 Maintainers publish the compiler and catalog independently from reviewed,
-committed source. The repository's release command accepts environment-supplied
-npm credentials on local computers, CI runners and hosted development projects.
+committed source. The person commits the release commit on main, then runs the
+repository's Publish workflow from main once Verify has passed on it; it
+publishes through npm trusted publishing, with no token in the repository or
+the workflow, and commits nothing.
 Publication skips identical releases already on npm and rejects changed content
 under an existing version. Interrupted releases can be retried from the same
 committed source using npm as their publication record.
