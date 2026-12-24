@@ -83,7 +83,10 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
   const lockPath = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis-template.lock']));
   try { await mkdir(lockPath); }
   catch (error) {
-    if (error.code === 'EEXIST') throw new GenesisError('TEMPLATE_PROJECT_BUSY', 'Another template operation holds this project lock.');
+    if (error.code === 'EEXIST') {
+      throw new GenesisError('TEMPLATE_PROJECT_BUSY', `Another template operation holds this project lock, ${lockPath}. `
+        + 'When no template operation is running (one stopped before it finished), remove that folder and try again.', { lockPath });
+    }
     throw error;
   }
   try {
