@@ -331,6 +331,12 @@ test('shots handover refuses until the pass\'s pictures of HEAD are taken, the c
 
   // A finished Master pass leaves its ledger behind; a pass run on its own afterwards is not held to it.
   const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+  // A stopped one does too.
+  await log({ kind: 'start', request: 'Master pass', startCommit: a, passes: ['ux-pass', 'ui-pass'] });
+  await writeFile(ledger, steps('ux-pass', 2));
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
+  await log({ kind: 'end', state: 'stopped' });
+  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
   await log({ kind: 'start', request: 'Master pass', startCommit: a, passes: ['ux-pass', 'ui-pass'] });
   await writeFile(ledger, steps('ux-pass', 2));
   await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
