@@ -1525,6 +1525,12 @@ test('a run since a base commit the host chose is scoped to that base, reads eve
       return true;
     }, request);
   }
+
+  // 24 Dec 2026 (review): the review's PASS RUN named `inspect changes --since <commit>`, whose inventory holds the
+  // declared test files the review leaves out; its PASS LEDGER named `--pass review`. Both name the review's command.
+  const review = (await generatePrompt({ projectRoot: root, task: 'review', request: `Review: the changes since commit ${base}, judged against the whole app.` })).prompt;
+  assert.ok(review.includes(`the ranges the Genesis \`inspect changes --since ${base} --pass review\` operation lists`), 'the review names its inventory');
+  assert.doesNotMatch(deepPrompt, /--pass review`? operation lists/u);
 });
 
 test('a run over changes gives in full only the subsystems and Program modules they touch and names every other one by path', async (t) => {

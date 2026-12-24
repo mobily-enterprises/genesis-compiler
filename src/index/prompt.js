@@ -213,7 +213,7 @@ function renderPrompt({
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
     ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
     ...(passGuidance?.text ? ['', passGuidance.heading, '', passGuidance.text] : []),
-    ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run, passGuidance.connected)] : []),
+    ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run, passGuidance.connected, passGuidance.task)] : []),
     ...(passGuidance?.ledger ? ['', 'PASS LEDGER', '', passGuidance.ledger] : []),
     ...(passGuidance?.screenshots ? ['', 'SCREENSHOTS', '', passGuidance.screenshots.trim()] : []),
     ...(passGuidance?.master ? ['', 'MASTER PASS', '', passGuidance.master] : []),
@@ -386,7 +386,7 @@ function builtFrom(connected = []) {
 
 // What a pass run covers, for every pass alike; `connected` names the repositories the app is built from. Every run
 // works through its scope item by item as PASS LEDGER says, but the lighter run over a base a host chooses (`base`).
-function passRunScope(title, run, connected = []) {
+function passRunScope(title, run, connected = [], task = null) {
   if (run.id === 'whole') {
     return `This request is a ${title} run over the whole app: the project's own source in every subsystem`
       + `${builtFrom(connected)}, whoever changed it and whenever, worked through item by item as PASS LEDGER says. `
@@ -401,7 +401,9 @@ function passRunScope(title, run, connected = []) {
   if (run.id !== 'base') {
     return `This request is a ${title} run over the changes since commit `
       + `${run.commit}, ${from}, judged against the whole app and worked through item by item as PASS LEDGER says. `
-      + `Start from those changes: the ranges the Genesis \`inspect changes --since ${run.commit}\` operation lists, `
+      + `Start from those changes: the ranges the Genesis \`inspect changes --since ${run.commit}`
+      // The review leaves out the declared test files, as its inventory does.
+      + `${task === 'review' ? ' --pass review' : ''}\` operation lists, `
       + `each read with its context, or the whole app where it reports the fallback. ${OWN_SOURCE}`;
   }
   return `This request is a ${title} run over the changes since commit ${run.commit}, ${from}, judged against the `
@@ -448,6 +450,7 @@ async function ledgerGuidance(root, task, request) {
 function passPromptGuidance({ pass, stack, run, report, ledger, screenshots, connected }) {
   if (!pass) return null;
   return {
+    task: pass.task,
     title: pass.title,
     heading: pass.heading,
     text: stack[pass.field],
