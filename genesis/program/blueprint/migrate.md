@@ -35,8 +35,10 @@ longer inherit operational contracts from a changing component catalog.
 Competing proposals from unrelated components do not fail migration: as with
 `genesis stack add`, the heading stays unwritten and migration returns the
 `STACK_SECTION_AMBIGUOUS` diagnostic plus the preparation prompt's
-"Project decisions required" content. Ordinary reads keep rejecting the Stack
-until the project authors that section.
+"Project decisions required" content. Ordinary reads keep working and report
+the heading as a pending decision, `STACK_SECTION_DECISION_PENDING`, until the
+project authors that section; migration's own result carries only the
+`STACK_SECTION_AMBIGUOUS` diagnostic for it.
 
 The format 2 to format 3 step adds the default portable Collaboration
 declaration. Existing valid authored Collaboration source is preserved. A

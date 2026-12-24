@@ -55,3 +55,23 @@ export function parseStackVerificationLines(lines, { path: stackPath } = {}) {
 
   return commands;
 }
+
+/**
+ * A project's own Verification names each command once: `genesis verify` reports progress by label. Pieces may share a
+ * label, which selection prefixes with the component id, so only the project Stack's section is held to this.
+ */
+export function requireDistinctVerificationLabels(commands, { path: stackPath } = {}) {
+  const seen = new Set();
+  for (const { label, line } of commands) {
+    if (seen.has(label)) {
+      verificationDiagnostic(
+        stackPath,
+        `Verification label \`${label}\` is declared twice; \`genesis verify\` reports each command by its label. Rename one.`,
+        line,
+        { label },
+      );
+    }
+    seen.add(label);
+  }
+  return commands;
+}

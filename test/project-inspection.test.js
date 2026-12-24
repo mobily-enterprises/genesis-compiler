@@ -170,12 +170,14 @@ test('opening offers pending Stack proposals as warnings beside independent diag
 test('opening and check surface an unresolved Stack section decision', async (t) => {
   const root = await testProject(t, { stack: ['nodejs', 'python'], syncSkills: false });
   const opened = await inspectProject({ projectRoot: root });
-  assert.equal(opened.state, 'attention');
-  assert.deepEqual(opened.diagnostics.map(({ code }) => code), ['STACK_SECTION_AMBIGUOUS']);
-  assert.deepEqual(opened.diagnostics[0].details.sources, ['component:nodejs', 'component:python']);
+  // The decision is offered as a warning, never a reason to repair the Stack.
+  assert.deepEqual(opened.diagnostics, []);
+  const decisions = opened.warnings.filter(({ code }) => code === 'STACK_SECTION_DECISION_PENDING');
+  assert.deepEqual(decisions.map(({ details }) => details.sources), [['component:nodejs', 'component:python']]);
   const checked = await checkProject({ projectRoot: root });
-  assert.equal(checked.stack, 'invalid');
-  assert.equal(checked.diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
+  assert.equal(checked.stack, 'valid');
+  assert.equal(checked.status, 'attention');
+  assert.equal(checked.diagnostics[0].code, 'STACK_SECTION_DECISION_PENDING');
   assert.match(checked.guidance, /Author one complete project `## Connected development` section/u);
   assert.match(checked.guidance, /`component:python` proposes:[\s\S]*Default package type: `pip`/u);
 });

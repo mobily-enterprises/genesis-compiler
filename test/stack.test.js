@@ -584,14 +584,22 @@ test('unrelated language defaults become a project decision instead of failing s
   assert.match(added.prompt, /Proposal from `component:nodejs`:\n\n~~~markdown\n- Default package type: `npm`\n~~~/u);
   assert.match(added.prompt, /Proposal from `component:python`:\n\n~~~markdown\n- Default package type: `pip`\n~~~/u);
 
-  await assert.rejects(readStack(root), (error) => error.code === 'STACK_SECTION_AMBIGUOUS'
-    && error.details.name === 'Connected development'
-    && /Author one complete project `## Connected development` section/u.test(error.message)
-    && /- Default package type: `pip`/u.test(error.message));
-  await assert.rejects(
-    inspectStackSection({ name: 'Connected development', projectRoot: root }),
-    { code: 'STACK_SECTION_AMBIGUOUS' },
-  );
+  // Ordinary reads keep working: the undecided heading is a pending decision outside the project Stack.
+  const read = await readStack(root);
+  assert.deepEqual(read.unresolvedSections.map(({ name }) => name), ['Connected development']);
+  assert.equal(read.extensions.some(({ name }) => name === 'Connected development'), false);
+  const checked = await check({ projectRoot: root });
+  assert.equal(checked.stack, 'valid');
+  assert.equal(checked.status, 'attention');
+  const [pending] = checked.diagnostics.filter(({ code }) => code === 'STACK_SECTION_DECISION_PENDING');
+  assert.equal(pending.details.name, 'Connected development');
+  assert.match(pending.message, /Author one complete project `## Connected development` section/u);
+  assert.match(pending.message, /- Default package type: `pip`/u);
+  assert.equal(checked.diagnostics.some(({ code }) => code === 'STACK_SECTION_AMBIGUOUS'), false);
+  assert.match(checked.guidance, /Author one complete project `## Connected development` section/u);
+  const undecided = await inspectStackSection({ name: 'Connected development', projectRoot: root });
+  assert.equal(undecided.status, 'unconfigured');
+  assert.deepEqual(undecided.diagnostics.map(({ code }) => code), ['STACK_SECTION_DECISION_PENDING']);
   const repeated = await addStackPieces({ pieces: ['python'], projectRoot: root });
   assert.equal(repeated.status, 'unchanged');
   assert.match(repeated.prompt, /Decide `## Connected development` first/u);
@@ -600,9 +608,21 @@ test('unrelated language defaults become a project decision instead of failing s
   const decided = await addStackPieces({ pieces: ['python'], projectRoot: root });
   assert.equal(decided.diagnostics.some(({ code }) => code === 'STACK_SECTION_AMBIGUOUS'), false);
   assert.equal(decided.prompt, '');
+  assert.deepEqual((await readStack(root)).unresolvedSections, []);
   const section = await inspectStackSection({ name: 'Connected development', projectRoot: root });
   assert.equal(section.source, 'project');
   assert.deepEqual(section.lines, ['- Default package type: `pip`']);
+});
+
+test('selection prefixes a clashing catalogue Verification label with its component id', async (t) => {
+  const root = await testProject(t, { stack: [], syncSkills: false });
+  // express and django both propose `application`, each for its own command.
+  await addStackPieces({ pieces: ['express', 'django'], projectRoot: root });
+  const { verificationCommands } = await readStack(root);
+  assert.deepEqual(
+    verificationCommands.map(({ label, argv }) => [label, argv[0]]).sort(),
+    [['django application', '.venv/bin/python'], ['express application', 'npm']],
+  );
 });
 
 test('public selection and its City refresh complete while a section decision is pending', async (t) => {
@@ -611,7 +631,7 @@ test('public selection and its City refresh complete while a section decision is
   assert.ok(added.changedFiles.includes('genesis/stack.md'));
   assert.equal(added.diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
   assert.match(added.prompt, /## Project decisions required/u);
-  await assert.rejects(readStack(root), { code: 'STACK_SECTION_AMBIGUOUS' });
+  assert.deepEqual((await readStack(root)).unresolvedSections.map(({ name }) => name), ['Connected development']);
 });
 
 test('stack preparation is emitted once and preserves existing project contracts for review', async (t) => {
@@ -673,6 +693,15 @@ test('genesis check names a project resource that binds a name its component rea
         + 'resource binds it to `WHS2_TEST_DB_NAME`: bind it to `TEST_DB_NAME` in genesis/stack.md `## Resources`.',
     ], piece);
     assert.match(checked.guidance, /reads `testDatabase` from exactly `TEST_DB_NAME`/u);
+
+    // A project that declares no `database` resource chose that: its components' fixed names are not asked for.
+    const stackPath = path.join(kept, 'genesis/stack.md');
+    const declared = await readFile(stackPath, 'utf8');
+    const without = declared.replace(/(\n## Resources\n)[\s\S]*?(?=\n## )/u, '$1\n- Nothing.\n');
+    assert.notEqual(without, declared, piece);
+    await writeFile(stackPath, without);
+    assert.deepEqual((await readStack(kept)).resources, [], piece);
+    assert.deepEqual(changed(await check({ projectRoot: kept })), [], piece);
   }
 });
 
@@ -764,6 +793,27 @@ test('project Verification commands remain authoritative after materialization',
   assert.deepEqual(stack.verificationCommands, [{
     label: 'focused', argv: ['node', 'verify.js'],
   }]);
+});
+
+test('stack add keeps the project Verification and lists each selected Verify line it has not adopted', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs', 'jskit'], commands: ['- Verify `unit`: `npm` `test`'] });
+  const stackPath = path.join(root, 'genesis/stack.md');
+  const section = (source) => source.match(/\n## Verification\n([\s\S]*?)(?=\n## |$)/u)[1];
+  const before = section(await readFile(stackPath, 'utf8'));
+  const added = await addStackPieces({ pieces: ['mysql', 'jskit-mysql'], projectRoot: root });
+  assert.equal(section(await readFile(stackPath, 'utf8')), before);
+  const listed = added.prompt.match(/not adopted:\n\n~~~markdown\n([\s\S]*?)\n~~~/u)[1].split('\n');
+  // jskit's `npm test` is the project's `unit` under another label: adopted. Every other line is listed, the new
+  // piece's migration history included.
+  assert.ok(listed.includes('- Verify `migration history`: `node_modules/.bin/jskit` `migration-history`'), listed.join('\n'));
+  assert.ok(listed.includes('- Verify `lint`: `npm` `run` `lint`'), listed.join('\n'));
+  assert.equal(listed.some((line) => line.endsWith(': `npm` `test`')), false, listed.join('\n'));
+
+  // A project that runs every proposed command gets no such list.
+  const all = await testProject(t, { stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'] });
+  const allAdded = await addStackPieces({ pieces: ['redis'], projectRoot: all });
+  assert.match(allAdded.prompt, /Genesis selected/u);
+  assert.doesNotMatch(allAdded.prompt, /not adopted/u);
 });
 
 /** A project that selected its Stack and then wrote its own Resources section in place of the proposed one. */

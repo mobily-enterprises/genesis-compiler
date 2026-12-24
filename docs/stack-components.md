@@ -219,7 +219,15 @@ Genesis is the consumer of this section. `genesis verify` runs the declared
 commands directly without a shell after generic resource preflight and records
 the exact successful code, Stack, and command hashes. Selection writes proposed
 commands into the project Verification section; only that project section is
-executed afterward.
+executed afterward. Once the project has a Verification section, selection
+never changes it: the preparation prompt lists each Verify line the selected
+components propose whose command the section does not run, and the agent adds
+those true of the application. Pieces may share a label: when two selected components
+propose different commands under one label, selection writes each as
+`<component> <label>` (express and django both propose `application`, so the
+project gets `express application` and `django application`). The project's
+own section names each command once, because `verify` reports progress by
+label; a label it declares twice is refused with `STACK_VERIFICATION_INVALID`.
 
 ## Opaque extensions
 
@@ -240,9 +248,12 @@ Proposal composition is intentionally small:
    section, leaves that heading unwritten, and returns a
    `STACK_SECTION_AMBIGUOUS` diagnostic whose details list each competing
    source and its exact lines. Its preparation prompt quotes the proposals and
-   asks the agent to author one complete project section first. Current-format
-   reads, `genesis check`, inspection and context reject the Stack with the
-   same message until that section exists. Genesis never merges the bodies or
+   asks the agent to author one complete project section first. Until that
+   section exists, current-format reads keep working and leave the heading
+   outside the effective Stack; `genesis check` and project inspection report
+   the same message as the warning `STACK_SECTION_DECISION_PENDING`, and check
+   requires attention. This also covers a later catalogue release that makes
+   already-selected components compete. Genesis never merges the bodies or
    guesses a winner.
 
 After selection every effective opaque section is project-owned. The component

@@ -27,7 +27,11 @@ matching customization files. Resources, Environment defaults, Environment
 files, Verification, and opaque consumer sections declared by components are
 catalog proposals: selection composes each missing proposal once and writes it
 into the project Stack. Existing project sections remain authoritative and are
-identified for review rather than overwritten. Resources has one addition for
+identified for review rather than overwritten. An existing `## Verification`
+stays the project's own, its order and labels included; the preparation prompt
+lists each Verify line the selected components propose whose command it does
+not run under any label, for the agent to add where it is true of the
+application. Resources has one addition for
 the components a selection newly adds: their resources join an existing
 `## Resources` section after the project's own declarations, which stay byte
 for byte (a section declaring nothing, empty or `- Nothing.`, becomes the
@@ -49,8 +53,11 @@ from unrelated components that still compete are not a selection failure: the
 heading stays unwritten, the result carries a `STACK_SECTION_AMBIGUOUS`
 diagnostic listing each source and its exact lines, and the preparation prompt
 first asks the agent to author one complete project section choosing between
-the quoted proposals. Current-format reads reject the Stack with that message
-until the project decides.
+the quoted proposals. Until the project decides, current-format reads keep
+working, list the heading in the Stack's `unresolvedSections` outside its
+effective sections, and `check()` and project inspection report it as the
+warning `STACK_SECTION_DECISION_PENDING` with the same message; migration, like
+selection, reports the hard `STACK_SECTION_AMBIGUOUS`.
 Unknown, cyclic, or conflicting selections fail with a concrete diagnostic. The
 CLI exposes the operation as `genesis stack add`. The project is the Git
 worktree around `projectRoot`, or with `rootMode: "directory"`
@@ -93,7 +100,12 @@ update therefore neither breaks reading the Stack nor silently substitutes new
 operational behavior; Environment defaults the selected components now propose
 with conflicting values stay such a pending proposal, which adopting refuses.
 A project `## Verification` of `- Nothing.`, like an empty one, declares no
-commands, as in every other contract section.
+commands, as in every other contract section. Piece Verification parses without
+refusing a label another piece shares: selection writes a label that two
+selected components use for different commands as `<component> <label>`, and
+identical commands once. Only the project's own section must name each command
+once, since `verify` reports progress by label; reads and selection refuse a
+label it declares twice with `STACK_VERIFICATION_INVALID`.
 
 ## Implementation map
 

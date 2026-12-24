@@ -532,7 +532,8 @@ as JSKIT's `testDatabase` (`TEST_DB_NAME`) and `browserTestDatabase`
 (`BROWSER_TEST_DB_NAME`). They stay the piece's, never copied into the
 project; `genesis check` reports `STACK_RESOURCE_BINDING_CHANGED`, with its
 fix, for each one the project's resource of the same id binds to another name
-or leaves unbound.
+or leaves unbound. A project that declares no resource of that id (for example
+`- Nothing.` under `## Resources`) chose so, and is not asked to add one.
 Genesis reports public defaults, resource declarations,
 value-free missing-input diagnostics, and paths. It never returns supplied
 environment values, writes files, stores secrets, or decides which resolved
@@ -1197,6 +1198,11 @@ The project owns the commands in `genesis/stack.md`:
 - Verify `build`: `npm` `run` `build`
 ```
 
+Each label names one command (`verify` reports progress by label), so a label
+the project's section declares twice is refused with
+`STACK_VERIFICATION_INVALID`. Selection writes a label two selected components
+share for different commands as `<component> <label>`.
+
 A host that needs those commands without running them, for example to
 recognise one of them when it is asked to run it, calls
 `inspectVerification({ projectRoot })`. It returns
@@ -1225,8 +1231,9 @@ genesis check
 - environment declarations as `ready`, `missing-inputs`, `unknown` (a library
   caller passed no `environment`, the Env the project's commands receive; the
   CLI passes its own shell's), or honestly `unconfigured`, and consumer-owned Stack extensions as `ready` or
-  `unconfigured` (an undecided competing section makes the Stack invalid with
-  `STACK_SECTION_AMBIGUOUS` until the project authors it);
+  `unconfigured` (an undecided competing section is a pending decision outside
+  the project Stack, reported as `STACK_SECTION_DECISION_PENDING` with each
+  proposal and requiring attention until the project authors it);
 - missing Stack-declared environment inputs (without claiming the service is
   reachable);
 - verification evidence as `current`, `stale`, `missing`, `invalid`, or

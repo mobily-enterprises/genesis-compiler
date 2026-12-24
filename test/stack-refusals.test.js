@@ -141,6 +141,18 @@ test('a Verification executable from the PATH or inside the project is accepted'
     .map(({ argv }) => argv[0]), ['npm', 'bin/check']);
 });
 
+// A piece's Verification may share a label with another piece's (selection tells them apart); only the project's own
+// section must name each command once, since `genesis verify` reports progress by label.
+test('a Verification label declared twice is accepted when parsed, and refused in the project Stack', async (t) => {
+  const lines = ['- Verify `tests`: `npm` `test`', '- Verify `tests`: `npm` `run` `test:client`'];
+  assert.deepEqual(parseStackVerificationLines(lines).map(({ label }) => label), ['tests', 'tests']);
+  const root = await testProject(t, { stack: [], syncSkills: false, commands: lines });
+  await assert.rejects(readStack(root), (error) => error.code === 'STACK_VERIFICATION_INVALID'
+    && error.details.label === 'tests' && error.details.line === 2
+    && /`tests`/u.test(error.message));
+  await assert.rejects(addStackPieces({ pieces: ['nodejs'], projectRoot: root }), { code: 'STACK_VERIFICATION_INVALID' });
+});
+
 // Each grammar refusal of a Stack piece, with the phrase that names what to change.
 for (const [name, source, phrase] of [
   ['no title', '## Description\n\nNo title.\n\n## Requires\n\n- Nothing.\n', 'Stack piece needs `# Stack piece: piece-id`.'],

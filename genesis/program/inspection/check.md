@@ -75,7 +75,10 @@ It also reports whether consumer-owned Stack sections compose unambiguously,
 without validating their private schemas. Proposals that selected
 components make but the project has not adopted require attention as
 `STACK_SECTION_PROPOSALS_PENDING`; they are neither inherited silently nor a
-reason to treat the Stack as invalid.
+reason to treat the Stack as invalid. Competing proposals the project has not
+decided between, including those a later catalogue release introduces, likewise
+require attention as one `STACK_SECTION_DECISION_PENDING` warning per heading,
+quoting each proposal; the Stack stays valid.
 Optional missing or stale material requires attention; malformed required
 structure is invalid.
 A selected managed Agent Skill copy Git tracks fails the check while missing or

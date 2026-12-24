@@ -80,9 +80,9 @@ export async function migrateProject({ projectRoot, stackPackages = [], rootMode
   }
 
   // Like selection, migration completes and reports competing Stack sections
-  // as project decisions; ordinary reads keep rejecting until they are authored.
+  // as project decisions; ordinary reads report them as pending until authored.
   const initialized = await initializeProject({
-    allowUnresolvedSections: true,
+    reportSectionDecisions: true,
     projectRoot: root,
     rootMode: 'directory',
     stackPackages,

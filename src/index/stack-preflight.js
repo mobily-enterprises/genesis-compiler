@@ -48,29 +48,28 @@ function boundNames(resource, semantic) {
 /**
  * A component's code reads some names directly, whatever the project declares: its piece fixes them
  * (`fixedBindings`). Each one the project's own resource of the same id binds to another environment name, or does not
- * bind, is named with its fix.
+ * bind, is named with its fix. A project that declares no resource of that id chose so: its component is skipped.
  */
 export function changedFixedBindings(stack) {
   const own = new Map(stack.resources.map(({ resource }) => [resource.id, resource]));
-  return stack.components.flatMap((component) => (component.resources || []).flatMap((declared) => (
-    (declared.fixedBindings || []).flatMap((semantic) => {
+  return stack.components.flatMap((component) => (component.resources || []).flatMap((declared) => {
+    const resource = own.get(declared.id);
+    if (!resource) return [];
+    return (declared.fixedBindings || []).flatMap((semantic) => {
       const [name] = boundNames(declared, semantic);
-      const resource = own.get(declared.id);
-      const bound = resource ? boundNames(resource, semantic) : [];
+      const bound = boundNames(resource, semantic);
       if (bound.length === 1 && bound[0] === name) return [];
-      const found = !resource
-        ? `the project declares no \`${declared.id}\` resource`
-        : bound.length === 0
-          ? `the project's \`${declared.id}\` resource does not bind it`
-          : `the project's \`${declared.id}\` resource binds it to ${bound.map((other) => `\`${other}\``).join(' and ')}`;
+      const found = bound.length === 0
+        ? `the project's \`${declared.id}\` resource does not bind it`
+        : `the project's \`${declared.id}\` resource binds it to ${bound.map((other) => `\`${other}\``).join(' and ')}`;
       return [{
         code: 'STACK_RESOURCE_BINDING_CHANGED',
         message: `Stack component ${component.id} reads \`${semantic}\` from exactly \`${name}\`, but ${found}: `
           + `bind it to \`${name}\` in genesis/stack.md \`## Resources\`.`,
         details: { component: component.id, resource: declared.id, semantic, name, bound },
       }];
-    })
-  )));
+    });
+  }));
 }
 
 /**

@@ -18,8 +18,9 @@ data means.
 
 `inspectStackSection()` and `genesis inspect section <name>` return one exact
 project-owned section with its source, lines, content hash,
-Stack hash, and diagnostics (always empty: an undecided section rejects the
-Stack read instead). A Genesis-owned name (`Components`, `Stack packages`,
+Stack hash, and diagnostics (empty for a project section; an undecided
+competing section is unconfigured and carries its
+`STACK_SECTION_DECISION_PENDING` decision, quoting each proposal). A Genesis-owned name (`Components`, `Stack packages`,
 `Resources`, `Environment defaults`, `Environment files`, `Verification`) is
 refused with `STACK_SECTION_INVALID`, never reported unconfigured. Genesis treats the body as an
 opaque value. The consumer that chose the section name owns its schema,
@@ -45,8 +46,8 @@ During selection, an existing project section wins; otherwise a proposal
 supersedes those of selected components it transitively requires, and exactly
 one remaining proposal may be materialized. Remaining competing proposals are
 never merged: selection leaves the section for the project to decide, and
-inspection rejects the Stack with `STACK_SECTION_AMBIGUOUS`, quoting each
-proposal, until it is authored. Ordinary inspection never falls back to the
+inspection reports it unconfigured with that pending decision until it is
+authored; the rest of the Stack stays readable. Ordinary inspection never falls back to the
 catalog, and an absent section is honestly unconfigured.
 
 ## Implementation map

@@ -16,15 +16,26 @@ const PROJECT_CONTRACT_NAMES = [
   'Verification',
 ];
 
+/**
+ * The selected components' Verification commands, each identical one once. A label two different commands share is
+ * prefixed with each one's component id, so the project's section names every command once.
+ */
 function distinctVerificationCommands(components) {
   const seen = new Set();
-  return components.flatMap(({ verificationCommands }) => verificationCommands)
+  const commands = components
+    .flatMap(({ id, verificationCommands }) => verificationCommands.map((command) => ({ component: id, ...command })))
     .filter(({ label, argv }) => {
       const key = JSON.stringify([label, argv]);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
+  const uses = new Map();
+  for (const { label } of commands) uses.set(label, (uses.get(label) || 0) + 1);
+  return commands.map(({ component, label, argv }) => ({
+    label: uses.get(label) > 1 ? `${component} ${label}` : label,
+    argv,
+  }));
 }
 
 /** Each component's resources, in selected Stack order, with the component that proposes them. */
@@ -137,12 +148,23 @@ function environmentFileLines(components) {
   return files.map(({ path }) => `- Dotenv \`${path}\``);
 }
 
+const verifyLine = ({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`;
+
 function verificationLines(components) {
   const commands = distinctVerificationCommands(components);
   if (commands.length === 0) return null;
-  return commands.map(({ label, argv }) => (
-    `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`
-  ));
+  return commands.map(verifyLine);
+}
+
+/**
+ * The selected components' Verify lines, as selection would write them, whose command the project's own Verification
+ * does not run under any label. Selection never adds them to an existing section; its prompt lists them.
+ */
+export function unadoptedVerificationLines(components, projectCommands) {
+  const run = new Set(projectCommands.map(({ argv }) => JSON.stringify(argv)));
+  return distinctVerificationCommands(components)
+    .filter(({ argv }) => !run.has(JSON.stringify(argv)))
+    .map(verifyLine);
 }
 
 function componentGenesisContracts(components, sections, adopt) {
@@ -238,18 +260,6 @@ function contractSections({
   };
 }
 
-function unresolvedSectionsError(unresolvedSections) {
-  if (unresolvedSections.length === 1) {
-    const [{ diagnostic }] = unresolvedSections;
-    return new GenesisError(diagnostic.code, diagnostic.message, diagnostic.details);
-  }
-  return new GenesisError(
-    'STACK_SECTION_AMBIGUOUS',
-    unresolvedSections.map(({ diagnostic }) => diagnostic.message).join('\n\n'),
-    { sections: unresolvedSections.map(({ diagnostic }) => diagnostic.details) },
-  );
-}
-
 /**
  * Adopt every selected proposal missing from the project (add and migration), and the resources of `newComponents`,
  * the components this selection adds, into a project's existing Resources.
@@ -261,18 +271,23 @@ export function materializeStackProjectContracts(options) {
 /**
  * Read only project-owned contracts. A proposal the project has not adopted,
  * such as a section a newer component release introduced, stays pending and
- * outside the effective Stack. A competing proposal is a project decision; only
- * the operations that report it may continue without it.
+ * outside the effective Stack. Competing proposals are a project decision the
+ * result lists in `unresolvedSections`; a read never refuses the Stack for them.
  */
-export function projectOwnedStackContracts({
-  allowUnresolvedSections = false,
-  ...options
-}) {
-  const result = contractSections({ ...options, adoptProposals: false });
-  if (!allowUnresolvedSections && result.unresolvedSections.length > 0) {
-    throw unresolvedSectionsError(result.unresolvedSections);
-  }
-  return result;
+export function projectOwnedStackContracts(options) {
+  return contractSections({ ...options, adoptProposals: false });
+}
+
+/**
+ * One warning per heading whose competing proposals the project has not decided, quoting each proposal. Selection and
+ * migration report the same decision as the hard `STACK_SECTION_AMBIGUOUS`.
+ */
+export function pendingStackDecisionDiagnostics(unresolvedSections) {
+  return unresolvedSections.map(({ diagnostic }) => ({
+    code: 'STACK_SECTION_DECISION_PENDING',
+    message: diagnostic.message,
+    details: diagnostic.details,
+  }));
 }
 
 /** One warning naming the proposals a project has not adopted yet. */
@@ -326,6 +341,7 @@ export function renderStackPreparationPrompt({
   newlySelected = [],
   projectContracts = [],
   reviewSections = [],
+  unadoptedVerification = [],
   unresolvedSections = [],
 } = {}) {
   if (newlySelected.length === 0 && materializedSections.length === 0
@@ -333,7 +349,7 @@ export function renderStackPreparationPrompt({
   const decisionHeadings = unresolvedSections.map(({ name }) => `\`## ${name}\``).join(', ');
   const steps = [
     ...(unresolvedSections.length > 0 ? [
-      `Decide ${decisionHeadings} first. Selected components propose competing bodies and none requires the other, so Genesis left ${unresolvedSections.length === 1 ? 'that heading' : 'those headings'} unwritten. Author one complete project-owned section per heading in \`genesis/stack.md\`, choosing between the proposals quoted under “Project decisions required” for this application. Until then current-format Genesis reads, including \`genesis check\` and \`genesis context\`, reject the Stack with \`STACK_SECTION_AMBIGUOUS\`.`,
+      `Decide ${decisionHeadings} first. Selected components propose competing bodies and none requires the other, so Genesis left ${unresolvedSections.length === 1 ? 'that heading' : 'those headings'} unwritten. Author one complete project-owned section per heading in \`genesis/stack.md\`, choosing between the proposals quoted under “Project decisions required” for this application. Until then no undecided heading is part of the project Stack, and \`genesis check\` reports each as \`STACK_SECTION_DECISION_PENDING\`.`,
     ] : []),
     'Read `genesis/blueprint.md`, `genesis/engineering.md`, and the complete `genesis/stack.md`, then run `genesis context .` (or the relevant source paths).',
     'Load every applicable installed Agent Skill and follow the selected technology’s authoritative guidance before creating dependencies or source.',
@@ -365,6 +381,16 @@ export function renderStackPreparationPrompt({
     ...(reviewSections.length > 0 ? [
       '',
       `These existing project contracts remained authoritative while the new components were added: ${reviewSections.map((name) => `\`## ${name}\``).join(', ')}. Reconcile them against the newly selected technology using source evidence; Genesis deliberately did not overwrite them.`,
+    ] : []),
+    ...(unadoptedVerification.length > 0 ? [
+      '',
+      'Verify lines the selected components propose that the project\'s `## Verification` has not adopted:',
+      '',
+      '~~~markdown',
+      ...unadoptedVerification,
+      '~~~',
+      '',
+      'Genesis left `## Verification` as the project wrote it. Add each line that is true of this application where the project runs it (a component\'s own Guidance may say where), and leave out the rest.',
     ] : []),
     ...(unresolvedSections.length > 0 ? [
       '',

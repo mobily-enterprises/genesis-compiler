@@ -23,6 +23,10 @@
 - `genesis prompt --connected-root <absolute path>` (repeatable) gives a prompt the repositories the app is built from; a Master prompt given them adds them to each pass's `prompt --task` line, so its passes cover them too.
 - In a Master pass over the changes, a pass with no recorded commit of its own runs over the whole app, its whole run, and the `MASTER PASS` section says so; before, it read only the Master pass's changes and was then recorded as if it had covered the whole app.
 - A logged pass-run step measures each pass's `behindBy` only on `settled`, `pass-end` and `end`, no longer on every `item-done`; `inspect run` still measures it on each read.
+- Competing Stack proposals no longer make ordinary reads refuse the Stack: `check`, inspection, context and prompts keep working and report each undecided heading as the warning `STACK_SECTION_DECISION_PENDING` (check requires attention); `stack add` and `migrate` still report `STACK_SECTION_AMBIGUOUS`.
+- Selection writes a Verification label two selected components use for different commands as `<component> <label>` (express and django: `express application`, `django application`); a label the project's own `## Verification` declares twice is refused with `STACK_VERIFICATION_INVALID`.
+- `STACK_RESOURCE_BINDING_CHANGED` no longer asks a project that declares no resource of a component's id (such as `- Nothing.` Resources) to add one.
+- `stack add` onto an existing `## Verification` keeps it the project's own and its preparation prompt lists each Verify line of the selected components the project has not adopted (such as a JSKIT database piece's `migration history`).
 
 ## 1.10.69
 
