@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, readdir, readFile, writeFile } from 'node:fs/promises';
+import { access, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -219,6 +219,13 @@ test('a bare call to a package-bound name is dropped even when the file declares
   }
 });
 
+test('a call through super is unresolved, never matched to a project function by its name', async t => {
+  const source = 'class Base {\n  save() { return 1; }\n}\nexport class Child extends Base {\n  save() { return super.save(); }\n}\n';
+  const root = await usageWebProject(t, 'javascript', { files: { 'child.js': source } });
+  const view = views((await indexCodebase({ projectRoot: root, callWeb: true })).callWeb);
+  assert.deepEqual(view.calls.filter(call => call.startsWith('child.js#')), ['child.js#Child.save super.save unresolved/none']);
+});
+
 test('selected-language files without call sites make function and call coverage partial', async t => {
   const root = await usageWebProject(t, 'python');
   const offline = await withoutParsers(t, () => indexCodebase({ projectRoot: root, callWeb: true }));
@@ -250,6 +257,13 @@ test('the call web is written with Machine City and read back by its identity', 
   assert.deepEqual((await indexCodebase({ projectRoot: root, callWeb: true })).changedFiles, []);
   // A call web that no longer matches Machine City is not read.
   await writeFile(path.join(root, CALL_WEB), source.replace('"calls":[', '"calls":[ '));
+  assert.equal(await readCallWeb({ projectRoot: root }), null);
+  // Nor is one whose Machine City is unreadable or gone.
+  await writeFile(path.join(root, CALL_WEB), source);
+  assert.deepEqual(await readCallWeb({ projectRoot: root }), result.callWeb);
+  await writeFile(path.join(root, MACHINE_CITY), '{');
+  assert.equal(await readCallWeb({ projectRoot: root }), null);
+  await rm(path.join(root, MACHINE_CITY));
   assert.equal(await readCallWeb({ projectRoot: root }), null);
 });
 
