@@ -355,12 +355,11 @@ file or worker, and fixtures are prepared once per run, never by a real install,
 clone or build per test. No file holds a large share of the run's wall time,
 and the files of every package share one pool.
 
-**Check:** to fix a slow or failing suite, first run it whole, once, on the
-person's OK as the baseline says (outside a Master pass, a Test pass's own
-measurement is that run), keeping each file's and test's time and the full
-output, and read that run; fix from its
+**Check:** to fix a slow or failing suite, first run it whole, keeping each
+file's and test's time and the full output, and read that run; fix from its
 evidence, never from guesses or partial runs, and prove each fix against its
-numbers. Rank the run's time by file and by parametrized test, and say where
+numbers. That whole run happens once, on the person's OK, as the baseline says
+(outside a Master pass, a Test pass's own measurement is that run). Rank the run's time by file and by parametrized test, and say where
 each top item's time goes. Measure each test's time before its first check, the
 time it repeats per variant, and any install, clone or build it runs. Read the
 whole-run script and CI for a suite, build or check that runs twice. After

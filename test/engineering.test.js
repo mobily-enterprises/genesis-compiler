@@ -181,7 +181,7 @@ test('the sanity checks guide starts no whole suite or declared final check with
   const owner = guide.slice(guide.indexOf('## Data: one owner per table'), guide.indexOf('## Data: one source for each fact')).replace(/\s+/gu, ' ');
   assert.ok(owner.includes('Run the project\'s lint and focused checks and read what they report; the whole suite and the declared final checks run only on the person\'s OK, as the baseline says.'));
   const time = guide.slice(guide.indexOf('## Tests: time'), guide.indexOf('## Tests: time limits')).replace(/\s+/gu, ' ');
-  assert.ok(time.includes('first run it whole, once, on the person\'s OK as the baseline says (outside a Master pass, a Test pass\'s own measurement is that run),'));
+  assert.ok(time.includes('prove each fix against its numbers. That whole run happens once, on the person\'s OK, as the baseline says (outside a Master pass, a Test pass\'s own measurement is that run).'));
 });
 
 test('the sanity checks guide keeps tests off the machine they run on and their databases off the disk', async () => {
