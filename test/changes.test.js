@@ -209,6 +209,19 @@ test('inspect changes lists only removed files of the project\'s own source', as
   assert.deepEqual((await inspectChanges({ projectRoot: root, since: base })).deleted, ['src/gone.js']);
 });
 
+// 24 Dec 2026 (test pass): the review leaves out the declared test files, but it judged a removed one by the files
+// still on disk, so a removed test file was listed for the review to read.
+test('the review lists no removed declared test file', async (t) => {
+  const root = await testProject(t, { files: { 'src/gone.js': 'gone\n', 'test/gone.test.js': 'check\n', 'test/kept.test.js': 'check\n' } });
+  const stack = path.join(root, 'genesis/stack.md');
+  await writeFile(stack, `${await readFile(stack, 'utf8')}\n## Test locations\n\n- \`test/\`\n`);
+  const base = await commitAll(root);
+  await git(root, ['rm', '-q', 'src/gone.js', 'test/gone.test.js']);
+  await commitAll(root);
+  assert.deepEqual((await inspectChanges({ projectRoot: root, since: base, pass: 'review' })).deleted, ['src/gone.js']);
+  assert.deepEqual((await inspectChanges({ projectRoot: root, since: base })).deleted, ['src/gone.js', 'test/gone.test.js']);
+});
+
 // Genesis's own files (its Agent Skill copies and Codex hooks, tracked or not) and a folder the Stack discovers
 // packages in are never the project's own source, changed or removed; a file removed but not yet committed is removed.
 test('inspect changes leaves out Genesis\'s own files and package folders, and lists a removal not yet committed', async (t) => {

@@ -28,6 +28,9 @@ function testLocations(stack) {
   });
 }
 
+/** Whether a project file is at or below one of the declared test locations, whether or not it is still there. */
+export const atTestLocation = (locations, file) => locations.some((location) => (location.endsWith('/') ? file.startsWith(location) : file === location));
+
 /**
  * The project's test files, as its Stack declares them: the Git-visible files (tracked, and untracked but not ignored)
  * at or below each `## Test locations` entry. The Review pass leaves exactly these out of its ledger, so a
@@ -38,7 +41,6 @@ export async function inspectProjectTests({ projectRoot, rootMode = 'repository'
   const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Tests' });
   const locations = testLocations(await readStack(root, { stackPackages }));
   if (locations === null) return { declared: false, locations: [], files: [] };
-  const covers = (file) => locations.some((location) => (location.endsWith('/') ? file.startsWith(location) : file === location));
   const visible = await visiblePaths(root);
   // A folder written without its `/` would be read as a file and match nothing.
   for (const location of locations) {
@@ -47,5 +49,5 @@ export async function inspectProjectTests({ projectRoot, rootMode = 'repository'
         + `add its trailing \`/\`: - \`${location}/\`.`);
     }
   }
-  return { declared: true, locations, files: visible.filter(covers) };
+  return { declared: true, locations, files: visible.filter((file) => atTestLocation(locations, file)) };
 }
