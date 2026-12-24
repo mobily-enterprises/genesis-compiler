@@ -589,7 +589,7 @@ function writeResult(command, result) {
     line(process.stdout, `${result.run}: ${result.state}${result.step ? `, ${result.step.pass} (${result.step.kind})` : ''}`);
     for (const pass of result.passes) {
       const seen = pass.seenThrough ? `, seen through ${pass.seenThrough.short}` : '';
-      const behind = pass.behindBy ? `, behind ${pass.behindBy.commits} commits` : '';
+      const behind = pass.behindBy ? `, behind ${pass.behindBy.commits} commit${pass.behindBy.commits === 1 ? '' : 's'}` : '';
       line(process.stdout, `  ${pass.id}: ${pass.state}${seen}${behind}`);
     }
     return;
