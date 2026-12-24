@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.67
 
 - The Master pass has no catch-ups: once a pass is done and recorded, the next
   pass starts. Running the Master pass again later is how earlier passes see
