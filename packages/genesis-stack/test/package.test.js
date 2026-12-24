@@ -424,6 +424,15 @@ test("the laravel piece says the project's Verification runs its tests in parall
   assert.match(laravel.replace(/\s+/gu, " "), /The proposed Verification runs plain `php artisan test` only because a new app lacks paratest: once it is installed, the project's Verification runs `php artisan test --parallel` too\./u);
 });
 
+// The laravel setup step already passes --force; a misquote invites an agent to "correct" it.
+test("each Laravel database piece quotes the laravel piece's migrate command as written", async () => {
+  for (const id of ["laravel-mysql", "laravel-postgresql", "laravel-sqlite"]) {
+    const piece = (await readFile(path.join(root, "stacks/pieces", `${id}.md`), "utf8")).replace(/\s+/gu, " ");
+    assert.ok(piece.includes("production deployment's migration step both run `php artisan migrate --force --no-interaction`"), id);
+    assert.doesNotMatch(piece, /proposed setup runs `php artisan migrate`;/u, id);
+  }
+});
+
 // `app.env` falls back to `production`, so a check of it alone boots an app with no APP_ENV as production.
 test("a Laravel app with a missing or unknown APP_ENV refuses to boot", async () => {
   const laravel = (await readFile(path.join(root, "stacks/pieces/laravel.md"), "utf8")).replace(/\s+/gu, " ");
