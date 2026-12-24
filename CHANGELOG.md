@@ -67,6 +67,11 @@
 - `passes done` and `inspect run` word a single pass or commit in the singular
   ("it keeps its entry", "behind 1 commit"); a Verification argument holding a
   NUL byte is refused with its own message, no longer the executable's.
+- Without host ledger commands, a pass keeps its ledger in its own file,
+  `ledger.md` in the pass's folder, so `inspect run` counts only checklist
+  items; a run since a commit reports how many changed ranges it read with
+  their context. The Deslop and Test pass lenses no longer add a checklist item
+  per file. Projects get the guidance at their next `genesis skills sync`.
 
 ## 1.10.69
 
