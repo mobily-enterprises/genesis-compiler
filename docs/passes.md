@@ -459,7 +459,7 @@ genesis inspect passes --json
   "master": {
     "id": "master-pass",
     "title": "Master pass",
-    "description": "Runs every pass, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.",
+    "description": "Runs every pass but those that run only when named, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.",
     "request": "Master pass the whole app.",
     "skill": "genesis-master-pass",
     "lastRun": "2026-03-01T12:00:00Z",
@@ -619,7 +619,8 @@ base a host names) reads what changed, not every file the changes touched.
 `inspectChanges({ projectRoot, rootMode, since, pass, stackPackages })`) lists
 it: each changed file of the project's own source with its ranges, the changed
 lines widened by 10 lines on each side and merged, named `path:start-end`;
-each new file not yet committed listed whole, from line 1; removed files;
+each new file not yet committed listed whole, from line 1; the removed files
+that were the project's own source;
 the lines changed; their share of the project's source lines;
 and `fallback`, true when that share reaches 50%, where the run covers the
 whole app instead. `--pass review` leaves out the declared test files. The
@@ -759,11 +760,15 @@ written before the ledger has), or `null`: the file holds a
 pass's latest run until the next one rewrites it, so a host compares it with the request of the run going on now before showing its
 ticks.
 
-Recording a Master pass (`genesis passes done master-pass <passes...>`) takes
-each settled pass's seen-through commit from this status, so each pass counts
-from what it saw; a pass that never settled keeps its old entry, and the
-Master entry is recorded only once every pass settled. `--seen <pass>=<commit>`
-names them by hand, instead of `--at`. Records written before this change read
+Recording a Master pass (`genesis passes done master-pass <passes...>`, or
+`--request`) takes each settled pass's seen-through commit from this status,
+when its run named every pass being recorded, so each pass counts from what it
+saw; a pass that never settled keeps its old entry, and the Master entry is
+recorded only once every pass settled. A pass the run logged as `skipped` did
+not run: it keeps its entry (`skipped` in the result), and the Master entry
+lists the passes that ran. `--seen <pass>=<commit>` names them by hand, and
+`--at <commit>` records every pass at that one commit, whatever the status
+says. Records written before this change read
 as they always did.
 
 ## Screenshots
@@ -841,8 +846,10 @@ package that links to one of the project's own packages, such as a workspace,
 links to the copy's instead, so the command runs the broken code. The command
 runs in the copy's folder that matches where it was started, so it names its
 files relative to the project; a build into an ignored folder writes through
-those links, so the command runs tests, not builds. Deleting the copy never
-follows its links. A pass never uses `break apply` while other agents read or
+those links, so the command runs tests, not builds. A break in a file reached
+through such a link, such as `.env` or a dependency's file, is made in a copy of
+what the link leads to, so it never writes through into the working tree.
+Deleting the copy never follows its links. A pass never uses `break apply` while other agents read or
 test in the working tree.
 
 A break swaps exact text that occurs once (refused otherwise, before anything is

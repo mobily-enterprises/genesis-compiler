@@ -21,6 +21,7 @@ const occurrences = (text, part) => text.split(part).length - 1;
 
 const LOCK_WAIT_MS = 10_000;
 const LOCK_STEP_MS = 25;
+const COPY_BATCH = 32;
 
 async function breakFiles(root) {
   const folder = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/passes']));
@@ -165,9 +166,13 @@ async function privateCopy(root) {
   };
   try {
     await runGit(top, ['worktree', 'add', '--detach', '--no-checkout', '--quiet', copy, 'HEAD']);
-    for (const file of await listed(top, ['ls-files', '--cached', '--others', '--exclude-standard', '-z'])) {
-      const source = path.join(top, file);
-      if (await lstat(source).catch(() => null)) await cp(source, path.join(copy, file), { recursive: true, verbatimSymlinks: true });
+    // Copied in concurrent batches, so a large tree costs its copying, not one file's latency after another.
+    const files = await listed(top, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
+    for (let index = 0; index < files.length; index += COPY_BATCH) {
+      await Promise.all(files.slice(index, index + COPY_BATCH).map(async (file) => {
+        const source = path.join(top, file);
+        if (await lstat(source).catch(() => null)) await cp(source, path.join(copy, file), { recursive: true, verbatimSymlinks: true });
+      }));
     }
     await runGit(copy, ['reset', '--quiet']);
     for (const entry of await listed(top, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])) {
@@ -183,10 +188,29 @@ async function privateCopy(root) {
   return { top, copy, root: path.join(copy, path.relative(top, root)), remove };
 }
 
+// Makes the copy's `file` its own before a break swaps text in it: each link on its path that leads out of the copy,
+// such as an ignored file's or a dependency's, which a write would follow into the working tree, becomes a copy of what
+// it links to. Refused when the file still lies outside the copy.
+async function ownFile(copy, file) {
+  let at = copy;
+  for (const part of path.relative(copy, file).split(path.sep)) {
+    at = path.join(at, part);
+    const info = await lstat(at).catch(() => null);
+    if (!info) return;
+    if (!info.isSymbolicLink()) continue;
+    const target = await realpath(at).catch(() => null);
+    if (!target || within(copy, target)) continue;
+    await rm(at);
+    await cp(target, at, { recursive: true, verbatimSymlinks: true });
+  }
+  if (!within(copy, await realpath(file).catch(() => file))) fail('BREAK_INVALID', `${file} lies outside the copy a break runs in.`);
+}
+
 /**
  * Applies one break, or each of an array (`breaks`), in a copy of the working tree of its own, runs `command` (an argv
  * array) there with its output passed on, and deletes the copy whatever happens: when the command fails, and when this
- * process is interrupted or terminated. The working tree, where other agents read and test, never holds the break.
+ * process is interrupted or terminated. The working tree, where other agents read and test, never holds the break: a
+ * break in a file the copy links to the working tree, an ignored file or a dependency's, is made in a copy of that file.
  * Returns the command's exit status.
  */
 export async function runWithBreak({ projectRoot, rootMode = 'repository', pass, command, breaks, ...swap } = {}) {
@@ -196,7 +220,11 @@ export async function runWithBreak({ projectRoot, rootMode = 'repository', pass,
   const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Break' });
   const { top, copy, root: copyRoot, remove } = await privateCopy(root);
   try {
-    for (const one of swaps) await applyBreak({ projectRoot: copyRoot, rootMode: 'directory', pass, ...one });
+    for (const one of swaps) {
+      // A break in a file the copy links to the working tree, such as `.env` or a dependency's, goes in a copy of it.
+      if (typeof one?.file === 'string') await ownFile(copy, projectFile(copyRoot, one.file));
+      await applyBreak({ projectRoot: copyRoot, rootMode: 'directory', pass, ...one });
+    }
     // The command runs where it was asked to, in the copy: the same folder relative to the repository.
     const asked = await realpath(path.resolve(projectRoot ?? process.cwd()));
     const cwd = within(top, asked) ? path.join(copy, path.relative(top, asked)) : copyRoot;

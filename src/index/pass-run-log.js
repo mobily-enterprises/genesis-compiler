@@ -351,6 +351,18 @@ async function passChecklist(folder, pass) {
 }
 
 /**
+ * A run's status folded from its logged events alone, or null where the run has never been logged: no Git process
+ * beyond finding the run's files, no `behindBy` and no checklists, for a reader that needs only the run's state, its
+ * passes and their seen-through commits, at the same cost whatever the number of passes.
+ */
+export async function loggedPassRun({ projectRoot, rootMode = 'repository', run = MASTER_PASS.task } = {}) {
+  checkedRun(run);
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Pass run' });
+  const events = await readEvents((await runFiles(root, run)).events);
+  return events.length ? foldPassRunEvents(run, events) : null;
+}
+
+/**
  * A run's status as a host reads it, or a status whose state is none where the run has never been logged, with each
  * pass's checklist (a single pass's run, its own) read from the checklist files, which stay the source.
  */

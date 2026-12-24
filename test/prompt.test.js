@@ -1422,7 +1422,8 @@ test('a record that landed with later work marks the commit carrying it, and --a
     assert.deepEqual({ commit: since.commit, commitsSince: since.commitsSince }, { commit: await shortOf(saved), commitsSince: 8 }, id);
   }
   const sincePrompt = (await generatePrompt({ projectRoot: root, task: 'review', request: (await listed('review')).runs[1].request })).prompt;
-  assert.match(sincePrompt, new RegExp(`Start from those changes: the ranges the Genesis \`inspect changes --since ${await shortOf(saved)}\` operation lists`, 'u'));
+  // The review's inventory leaves out its declared test files (24 Dec 2026, review).
+  assert.match(sincePrompt, new RegExp(`Start from those changes: the ranges the Genesis \`inspect changes --since ${await shortOf(saved)} --pass review\` operation lists`, 'u'));
 });
 
 // Records Genesis wrote before 1.10.50, as each pass's own last step: a bare time.
@@ -1514,6 +1515,23 @@ test('a run since a base commit the host chose is scoped to that base, reads eve
     }, commit);
   }
   assert.doesNotMatch(await promptFor(`Security pass the changes since base commit ${base}.`), /PASS RUN/u);
+
+  // 24 Dec 2026 (review): a commit outside HEAD's history was taken for the run since it, whose PASS RUN then pointed
+  // at `inspect changes --since`, which refuses that commit. The run that reads every changed range refuses it first.
+  const side = (await git(root, ['commit-tree', `${base}^{tree}`, '-p', base, '-m', 'Another branch'])).stdout.trim();
+  for (const request of [deep.replace(base, side), `Security pass deeply: the changes since base commit ${side}, judged against the whole app.`]) {
+    await assert.rejects(promptFor(request), (error) => {
+      assert.equal(error.code, 'PASS_REQUEST_INVALID');
+      assert.equal(error.message, `The Security pass cannot start from "${side}": name a commit in HEAD's history by its hash.`);
+      return true;
+    }, request);
+  }
+
+  // 24 Dec 2026 (review): the review's PASS RUN named `inspect changes --since <commit>`, whose inventory holds the
+  // declared test files the review leaves out; its PASS LEDGER named `--pass review`. Both name the review's command.
+  const review = (await generatePrompt({ projectRoot: root, task: 'review', request: `Review: the changes since commit ${base}, judged against the whole app.` })).prompt;
+  assert.ok(review.includes(`the ranges the Genesis \`inspect changes --since ${base} --pass review\` operation lists`), 'the review names its inventory');
+  assert.doesNotMatch(deepPrompt, /--pass review`? operation lists/u);
 });
 
 test('a run over changes gives in full only the subsystems and Program modules they touch and names every other one by path', async (t) => {
@@ -1727,6 +1745,8 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.deepEqual(Object.keys(master), ['id', 'title', 'description', 'request', 'skill', 'lastRun', 'lastPasses', 'unavailable', 'passes', 'onlyWhenNamed', 'runs']);
   assert.equal(master.id, 'master-pass');
   assert.equal(master.title, 'Master pass');
+  // 24 Dec 2026 (review): it said it runs every pass, though without names it leaves out those that run only when named.
+  assert.equal(master.description, 'Runs every pass but those that run only when named, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.');
   assert.equal(master.request, 'Master pass the whole app.');
   assert.equal(master.skill, 'genesis-master-pass');
   assert.equal(master.lastRun, null);
@@ -2570,4 +2590,16 @@ test('start opens a new-project conversation in an empty repository that was nev
   assert.match(result.prompt, /run the Genesis `init` operation/u);
   assert.match(result.prompt, /"availableStackPieces"/u);
   await assert.rejects(access(path.join(root, 'genesis')), { code: 'ENOENT' });
+});
+
+// 24 Dec 2026 (review): the refusal named a "declaration" scope, itself refused; the scopes are file and selection.
+test('source explanation guidance explains a file or a selection, and its refusal names the values it takes', () => {
+  assert.match(genesis.sourceExplanationGuidance({ scope: 'selection' }), /^Explain this declaration:/mu);
+  assert.match(genesis.sourceExplanationGuidance(), /^Explain the file as a unit:/mu);
+  assert.match(genesis.sourceExplanationGuidance({ presentation: 'steps' }), /numbered steps/u);
+  for (const options of [{ scope: 'declaration' }, { presentation: 'outline' }]) {
+    assert.throws(() => genesis.sourceExplanationGuidance(options), {
+      name: 'TypeError', message: 'Choose presentation description or steps, and scope file or selection.',
+    }, JSON.stringify(options));
+  }
 });

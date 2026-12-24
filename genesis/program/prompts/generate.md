@@ -33,6 +33,7 @@ technology guidance for an agent the person already uses.
 - `src/index/breaks.js`
 - `src/index/screenshots.js`
 - `src/index/source-size.js`
+- `src/index/source-explanation.js`
 - `prompts/pass-report.txt`
 - `prompts/pass-ledger.txt`
 - `prompts/pass-screenshots.txt`
@@ -77,7 +78,8 @@ since-run's prompt points at it, and its parts name those ranges.
 make a deliberate break by swapping one exact text, recorded in `.git/genesis/passes/breaks.json` with one pass
 holding breaks at a time, and revert it by that swap alone; `run` makes its breaks (one, or an array) in a
 temporary worktree of HEAD holding the working tree's files as they are, its ignored ones linked and the project's
-own packages in `node_modules` linked to the copy's, runs its command there and deletes the copy whatever the command
+own packages in `node_modules` linked to the copy's (a break in a file reached through a link to the working tree
+goes in a copy of what the link leads to, `ownFile()`), runs its command there and deletes the copy whatever the command
 does, so the working tree never holds the break.
 `addScreen`, `listScreens`, `takeScreenshots`, `changedScreenshots`, `markViewed`, `handoverScreenshots`,
 `screenshotPath`, `listScreenshots` and `pruneScreenshots` (`genesis shots screens|take|changed|viewed|handover|path|list|prune`)
@@ -92,7 +94,9 @@ write the status folded from every event (`genesis.pass-run.v1`), which
 `inspectPassRun()` and `genesis inspect run` read; a `pass-end` ends the pass's open run of the kind it names or
 is refused. The Master pass has no catch-ups: once a pass is done and recorded the next starts, and its run over the
 changes gives each pass its own request since the commit that pass was recorded at;
-recording it takes each settled pass's seen-through commit from that status.
+recording it without `--at` or `--seen` takes each settled pass's seen-through commit from that status, read by
+`loggedPassRun()` from the events alone, when that run named every pass recorded, and leaves out the passes it skipped;
+`shots handover` reads the run's state the same way, so neither pays Git processes per pass.
 
 `generatePrompt()` returns a directly usable prompt for `start`, `work`,
 `program`, `blueprint`, `describe`, `review`, or a pass: `deslop`, `ui-pass`,
@@ -172,7 +176,8 @@ are read the same; `passRecordStarts()` finds the commit: the one the entry name
 while `HEAD`'s history holds it, or else the commit that carries the entry, the
 newest whose change to the record file adds the entry's text, by one
 `git log -1 -S` search from `HEAD`, and counts the commits since each distinct
-commit once). There is no lighter run of a pass, and the pass request alone is
+commit once). A pass's own runs are never lighter: only a host's run over a base
+it chooses (below) is a lighter, unrecorded run, and the pass request alone is
 the task, never the pass. Each run's prompt also gets a `PASS LEDGER`
 section: where its checklist lives (the plan the host keeps for the person to
 see, when it keeps one, with no second copy; otherwise a file in Git's own
@@ -234,15 +239,18 @@ which runs every pass, or Genesis's own source repository: its
 skill it lacks fails with `PASS_UNAVAILABLE`, except the
 review, a task before it was a pass (`selfContained`): its prompt needs no
 skill, so there it still runs as that task and over a base, with no run of its
-own. `baseRun()` recognises a run over the changes since a base commit a host
+own. `sinceCommitRun()` recognises a run over the changes since a base commit a host
 chose, `<pass title>: the changes since base commit <hash>, judged against the
 whole app.` or its deep form (`baseRequest()`, listed as each pass's
-`sinceBase`); it refuses a base that is not a commit with
-`PASS_REQUEST_INVALID`, scopes the run to `git diff <base>`, and never adds a
-record, so the pass's last completed run never moves.
+`sinceBase`); it refuses a base that is not a commit, and for the deep form one
+outside `HEAD`'s history, with `PASS_REQUEST_INVALID`, scopes the run to
+`git diff <base>`, and never adds a record, so the pass's last completed run
+never moves. `shortCommitRequest()` names a since request's commit by Git's short
+id first, so a host that fills `{base}` with any length of the pass's recorded
+commit's hash gets the pass's own run.
 A pass marked `onlyWhenNamed`, the identity or the UI masterclass pass, runs only when a person
 names it: its `recommend.when` is `on-request`, its `sinceBase` is null and
-`baseRun()` refuses its base requests with `PASS_REQUEST_INVALID`, so no host
+`sinceCommitRun()` refuses its base requests with `PASS_REQUEST_INVALID`, so no host
 runs it after a plan, and a Master pass that names no passes leaves it out
 (`masterSelection()` returns it as `left`, and `masterPassSection()` says so).
 
@@ -361,7 +369,9 @@ or repeated prompt.
 - `sourceLinesOf()` — the line counts of only the given files that are the project's own source, for the Master run since its last completion.
 - `connectedSourceNames()` — names the repositories the app is built from relative to the project's root, refusing a root that is not absolute.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
-- `baseRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit.
+- `sinceCommitRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit, or for the deep form not in `HEAD`'s history.
+- `shortCommitRequest()` — names a since request's commit by Git's short id, as the listed runs do, so any length of its hash is recognised.
+- `sourceExplanationGuidance()` and `sourceExplanationReviewGuidance()` — the optional, read-only guidance a host gives a model to explain a file or a selection of source, and to review such an explanation, versioned by `SOURCE_EXPLANATION_PROMPT_VERSION`; never Program material or coding-agent context.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `scopedProgramContext()` — gives a run over changes the subsystems and Program modules they touch in full and names the rest by path.
 - `ledgerGuidance()` — gives a pass's run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `PASS LEDGER` guidance with the run's request filled into its `Request: ` line.

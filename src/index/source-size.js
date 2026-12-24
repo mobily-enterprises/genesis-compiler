@@ -74,9 +74,11 @@ async function writeLineCounts({ location, counts: read, used, added }) {
   }
 }
 
-// Whether a file named from the project's root is its own source: never Genesis's own files, a lockfile or a file in a
-// folder the Stack discovers packages in.
-const ownSource = (packageRoots) => (file) => isProjectContentPath(file)
+/**
+ * Whether a file named from the project's root is its own source: never Genesis's own files, a lockfile or a file in a
+ * folder the Stack discovers packages in (`packageRoots`, from stackPackageRoots).
+ */
+export const ownSource = (packageRoots) => (file) => isProjectContentPath(file)
   && !LOCKFILES.has(path.posix.basename(file))
   && !packageRoots.some((directory) => file === directory || file.startsWith(`${directory}/`));
 
