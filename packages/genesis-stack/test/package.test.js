@@ -147,6 +147,12 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.doesNotMatch(laravelMysql, /Default `DB_PASSWORD`/u);
 });
 
+// npm shows the manifest's homepage on the package page; releases come from main, and the branch it named is gone.
+test("genesis-stack's homepage is its README on the main branch", async () => {
+  const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+  assert.equal(manifest.homepage, "https://github.com/mobily-enterprises/genesis-compiler/tree/main/packages/genesis-stack#readme");
+});
+
 test("no piece proposes a step that runs a program from a Python environment's bin other than its python", async () => {
   // A virtual environment's console scripts name its interpreter by the environment's absolute path in their first
   // line, so they stop starting once an app runs from another folder than the one it was built in, as a host may run
