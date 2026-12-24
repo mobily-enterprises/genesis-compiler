@@ -21,7 +21,8 @@ async function project(t) {
 test('an initialized blank project remains seedable, and inspection writes nothing', async (t) => {
   const root = await project(t);
   assert.equal((await inspectProject({ projectRoot: root })).state, 'new');
-  await initialize({ projectRoot: root });
+  assert.match((await initialize({ projectRoot: root })).guidance,
+    /\nReady for a new project\. Open your agent or list ready-made starting points with genesis templates list\.$/u);
   const before = await exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root });
   const result = await inspectProject({ projectRoot: root });
   assert.equal(result.state, 'new');
@@ -57,11 +58,19 @@ test('init on mature or unfamiliar source keeps the adoption decision', async (t
   const root = await project(t);
   await writeFile(path.join(root, 'application.unfamiliar'), 'existing implementation');
   assert.equal((await inspectProject({ projectRoot: root })).state, 'adoption');
-  await initialize({ projectRoot: root });
+  assert.match((await initialize({ projectRoot: root })).guidance,
+    /\nExisting application detected\. Initialization has not documented it: .* Do not seed this repository\.$/u);
   const result = await inspectProject({ projectRoot: root });
   assert.equal(result.state, 'adoption');
   assert.equal(result.templateEligible, false);
   assert.equal(await readFile(path.join(root, 'application.unfamiliar'), 'utf8'), 'existing implementation');
+});
+
+test('init on a described project with source says to open the agent and continue', async (t) => {
+  const root = await testProject(t, { files: { 'src/app.js': 'export const app = true;\n' } });
+  const initialized = await initialize({ projectRoot: root });
+  assert.equal(initialized.inspection.state, 'ready', JSON.stringify(initialized.inspection.diagnostics));
+  assert.match(initialized.guidance, /\nOpen your agent to continue\. Session startup does not run application verification\.$/u);
 });
 
 test('OpenCode generated plugin scaffolding keeps a blank project seedable without hiding authored files', async (t) => {

@@ -388,3 +388,15 @@ test('a run since the pass\'s recorded commit is the pass\'s run whatever length
     assert.deepEqual((await done(root, ['--request', request, '--at', first])).recorded, ['deslop'], commit);
   }
 });
+
+// The passes are named, or recognised from the run's request, never both: both at once would leave one ignored.
+test('recordPassDone refuses named passes or a Master pass together with a request', async (t) => {
+  const root = await testProject(t);
+  const status = () => git(root, ['status', '--porcelain', '--untracked-files=all']);
+  const before = await status();
+  for (const named of [{ passes: ['review'] }, { master: true, passes: ['deslop'] }]) {
+    await assert.rejects(recordPassDone({ projectRoot: root, ...named, request: 'Run a review of the whole app.' }),
+      { name: 'TypeError', message: 'recordPassDone takes passes or a request, not both.' }, JSON.stringify(named));
+  }
+  assert.equal(await status(), before, 'nothing recorded');
+});
