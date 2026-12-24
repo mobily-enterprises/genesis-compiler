@@ -99,17 +99,23 @@ test('the cache lives in the Git common directory and prunes unused old entries'
     await mkdir(path.dirname(value.location), { recursive: true });
     await writeFile(value.location, '{"functions":[]}');
   }
+  // An old extractor version's last entry goes with the folders that held it.
+  const retired = extractionCachePath(cache, { version: 0, language: 'shell', variant: 'shell', hash: 'sha256:retired.sh' });
+  await mkdir(path.dirname(retired), { recursive: true });
+  await writeFile(retired, '{"functions":[]}');
   const now = Date.now();
   const past = new Date(now - EXTRACTION_CACHE_RETENTION_MS - 60_000);
-  for (const value of [kept, old]) await utimes(value.location, past, past);
-  assert.deepEqual(await pruneExtractions(cache, [kept.location], { now }), { removed: 1 });
-  assert.deepEqual((await readdir(path.dirname(kept.location))).sort(), [path.basename(kept.location), path.basename(recent.location)].sort());
+  for (const location of [kept.location, old.location, retired]) await utimes(location, past, past);
+  assert.deepEqual(await pruneExtractions(cache, [kept.location], { now }), { removed: 2 });
+  assert.deepEqual([(await readdir(path.dirname(kept.location))).sort(), (await readdir(cache)).sort()],
+    [[path.basename(kept.location), path.basename(recent.location)].sort(), ['1']]);
 
-  // Unreadable entries are extracted again rather than trusted.
+  // Unreadable entries are extracted again rather than trusted; an entry that cannot be read for another reason fails.
   await writeFile(recent.location, '{"functions":');
   const loaded = await loadExtractions(cache, [kept, recent, old]);
   assert.deepEqual([...loaded.values.keys()], ['kept.sh']);
   assert.deepEqual(loaded.misses.map(value => value.path), ['old.sh', 'recent.sh']);
+  await assert.rejects(loadExtractions(cache, [{ path: 'folder.sh', location: path.dirname(kept.location) }]), { code: 'EISDIR' });
 
   // A successful indexing run prunes what its snapshot does not use.
   await utimes(kept.location, past, past);

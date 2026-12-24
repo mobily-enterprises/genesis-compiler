@@ -257,6 +257,43 @@ test('a break names a file inside the project, or is refused before anything is 
   assert.equal(existsSync(outside), false);
 });
 
+// 24 Dec 2026 (test pass): the refusals of a break's own shape, and a swap whose texts hold `$` patterns, had no test.
+test('a break that is not one named swap by a pass is refused before anything is recorded or written', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const swap = { pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  const refusal = (work) => work.then(() => 'applied', (error) => `${error.code}: ${error.message}`);
+  await applyBreak({ projectRoot: root, ...swap });
+  const refused = [
+    await refusal(applyBreak({ projectRoot: root, ...swap, pass: 'lunch-pass' })),
+    await refusal(applyBreak({ projectRoot: root, ...swap, id: 'Owner check' })),
+    await refusal(applyBreak({ projectRoot: root, ...swap, id: 'empty', find: '' })),
+    await refusal(applyBreak({ projectRoot: root, ...swap, id: 'same', replace: swap.find })),
+    await refusal(applyBreak({ projectRoot: root, ...swap, find: 'other = 1', replace: 'other = 2' })),
+    await refusal(runWithBreak({ projectRoot: root, ...swap, command: [] })),
+    await refusal(runWithBreak({ projectRoot: root, ...swap, breaks: [], command: [process.execPath, '-e', 'process.exit(7)'] })),
+  ];
+  assert.deepEqual(refused, [
+    'BREAK_INVALID: "lunch-pass" is not a pass.',
+    'BREAK_INVALID: A break\'s id is lowercase letters, digits and hyphens.',
+    'BREAK_INVALID: A break swaps a nonempty find text for a different replace text.',
+    'BREAK_INVALID: A break swaps a nonempty find text for a different replace text.',
+    'BREAK_INVALID: A break named owner-check is already applied.',
+    'BREAK_INVALID: Give the command to run after --.',
+    'BREAK_INVALID: Give one break, or an array of breaks.',
+  ]);
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied.map(({ id }) => id), ['owner-check']);
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE.replace(swap.find, swap.replace));
+  await revertBreak({ projectRoot: root, id: 'owner-check' });
+
+  // Each text is written as it is: `$&` or `$$` is no replacement pattern, in the break or in its revert.
+  const priced = 'export const label = \'$& total\';\n';
+  await writeFile(path.join(root, 'src/price.js'), priced);
+  await applyBreak({ projectRoot: root, pass: 'security-pass', id: 'price', file: 'src/price.js', find: '\'$& total\'', replace: '\'$$ broken\'' });
+  const broken = await readFile(path.join(root, 'src/price.js'), 'utf8');
+  await revertBreak({ projectRoot: root, id: 'price' });
+  assert.deepEqual([broken, await readFile(path.join(root, 'src/price.js'), 'utf8')], ['export const label = \'$$ broken\';\n', priced]);
+});
+
 test('a revert of a break that is not applied is refused, naming it, and changes nothing', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
   await applyBreak({ projectRoot: root, pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' });
