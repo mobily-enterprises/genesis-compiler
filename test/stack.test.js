@@ -1589,6 +1589,19 @@ test('conflicting Environment defaults a project has not adopted stay a pending 
   assert.deepEqual(read.pendingSections.map(({ name }) => name), ['Environment defaults']);
 });
 
+// 24 Dec 2026 (test pass): no test read what the preparation prompt says when the components propose no contract.
+test('a selection whose components propose no contract asks for the real ones, or, beside a decision, names none other', async () => {
+  const { renderStackPreparationPrompt } = await import('../src/index/stack-project-contracts.js');
+  const contracts = (prompt) => prompt.slice(prompt.indexOf('## Project contracts to satisfy'));
+  const none = renderStackPreparationPrompt({ components: [{ id: 'nodejs' }], newlySelected: ['nodejs'] });
+  assert.equal(contracts(none), '## Project contracts to satisfy\n\nNo operation contract was proposed by these components. '
+    + 'Inspect the application you are creating and declare only its real setup, verification, output, and other consumer '
+    + 'operations before calling it ready.');
+  const decision = { details: { proposals: [{ source: 'first', lines: ['- One.'] }, { source: 'second', lines: ['- Two.'] }] } };
+  const decided = renderStackPreparationPrompt({ components: [{ id: 'first' }, { id: 'second' }], unresolvedSections: [{ name: 'Guidance', diagnostic: decision }] });
+  assert.equal(contracts(decided), '## Project contracts to satisfy\n\nNo other operation contract was proposed by these components.');
+});
+
 test('a project resource missing its inputs is named as the project\'s, never as a component\'s', () => {
   const [resource] = parseStackResourceLines(resourceBlock(JSKIT_POSTGRESQL_DATABASE), { path: 'genesis/stack.md' });
   const [missing] = missingStackResources({ environment: {}, resources: [{ component: 'project', resource }] });
