@@ -7,14 +7,14 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { initialize, inspectAgentIntegrations, syncAgentIntegrations } from '../src/index.js';
+import { initialize, inspectAgentIntegrations, setProcessStarter, syncAgentIntegrations } from '../src/index.js';
 import {
   codexAdoptionRecommendation,
 } from '../src/index/codex-hooks.js';
 import { projectSessionContext } from '../src/index/session-context.js';
 import { inspectClaudeHooks, installClaudeHooks } from '../src/index/claude-hooks.js';
 import { GenesisProjectGuidance } from '../plugins/opencode/project-guidance.js';
-import { initGitRepository, runCliInProcess, testProject } from './helpers.js';
+import { hostStarter, initGitRepository, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -682,6 +682,22 @@ test('hosts refresh the generated OpenCode adapter without migrating authored pr
   assert.deepEqual(await inspectOpenCodePlugin({ projectRoot: root }), { status: 'current' });
   assert.equal(await readFile(custom, 'utf8'), '// Authored plugin\n');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), blueprint);
+});
+
+// 24 Dec 2026: the turn hook, which runs on every turn, asked Git for the project and read its format, and warned on
+// every turn about an outdated project, though with no host resolver its output is always empty.
+test('the turn hook with no host resolver starts no process and reads no project', async (t) => {
+  const root = await testProject(t, { stack: [], projectFormatVersion: 2 });
+  const calls = [];
+  const previous = setProcessStarter(hostStarter(calls));
+  let result;
+  try {
+    result = await runCli(root, ['hook', 'turn'], { environment: { GENESIS_HOST_CONTEXT_RESOLVER: undefined } });
+  } finally {
+    setProcessStarter(previous);
+  }
+  assert.deepEqual(result, { code: 0, stdout: '', stderr: '' });
+  assert.deepEqual(calls.map(({ command, args }) => [command, ...args].join(' ')), []);
 });
 
 test('OpenCode forwards verified native parent ids for host command trust while retaining the child identity', async (t) => {

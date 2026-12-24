@@ -787,7 +787,9 @@ export async function runCli(argv = process.argv.slice(2)) {
         }
       }
     }
-    const projectFormat = hookResult || parsed.command === 'parsers'
+    // The turn hook runs on every turn and composes only the host's context: it reads nothing of the project.
+    const turnHook = parsed.command === 'hook' && parsed.operands[0] === 'turn';
+    const projectFormat = hookResult || turnHook || parsed.command === 'parsers'
       ? null : await optionalProjectFormat(projectRoot, options.rootMode);
     const formatDiagnostic = projectFormatDiagnostic(projectFormat);
     if (formatDiagnostic && !options.json) {
