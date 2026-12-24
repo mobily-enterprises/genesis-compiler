@@ -19,10 +19,12 @@ Program are in `genesis/`; this file adds only how to work in this repository.
 
 ## Tests
 
-- `npm test` runs every test file, in parallel: the root suite (`test/`) and
-  `genesis-stack`'s (`packages/genesis-stack/test/`), so Verify and the Stack's
-  Verification cover both. Named files run with `node --test <file>...` from the
-  root, either suite's (`npm test -- <file>` would run every file as well).
+- `npm test` (`test/run.js`) runs every test file in one parallel pool: the
+  root suite (`test/`) and `genesis-stack`'s (`packages/genesis-stack/test/`),
+  so Verify and the Stack's Verification cover both. `npm test -- <file>...`
+  runs only the files named, either suite's. It runs as many files at once as
+  the machine's test budget allows (`V64_TEST_CONCURRENCY`, else half the
+  CPUs), bounds each test at 60 s and ends with the slowest tests.
 - Run them where the person's setup says, on their test hosts when they have
   them. The whole suite runs once, at the end, with the person's OK; during the
   work, run the files that cover the change.
