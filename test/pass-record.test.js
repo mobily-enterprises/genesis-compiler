@@ -180,6 +180,22 @@ test('a record committed with later unrelated work marks that commit', async (t)
   assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, mixed), commitsSince: 0 });
 });
 
+// 24 Dec 2026 (test pass): no test caught a run since a commit HEAD's history no longer holds, or since an entry whose
+// commit is null, as genesis-compiler 1.10.50 wrote when it knew none; either would count changes nobody read.
+test('a pass offers no run since a commit HEAD\'s history dropped, nor since an entry whose commit is null', async (t) => {
+  const { root, first, head } = await committedProject(t);
+  await done(root, ['deslop', '--at', head]);
+  assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, head), commitsSince: 0 });
+  // The history is rewritten under the record: the commit it names is no longer HEAD's.
+  await git(root, ['reset', '-q', '--soft', first]);
+  assert.equal(await since(root, 'deslop'), null);
+  // A null commit, committed as Genesis writes a record: no run since it, even though a commit carries the entry.
+  await writeFile(path.join(root, 'genesis/passes.json'), `${JSON.stringify({ deslop: { commit: null, lastRun: '2026-12-01T08:00:00Z' } }, null, 2)}\n`);
+  await commitAll(root, 'A record that names no commit');
+  assert.equal(await since(root, 'deslop'), null);
+  assert.equal((await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'deslop').lastRun, '2026-12-01T08:00:00Z');
+});
+
 test('passes done records several passes, or the Master pass and each pass it names, at one commit', async (t) => {
   const { root, first, head } = await committedProject(t);
   // An entry of another pass stays as it is.
