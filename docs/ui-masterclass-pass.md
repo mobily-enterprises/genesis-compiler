@@ -60,7 +60,9 @@ skill `genesis-ui-masterclass-pass` and the prompt
   customer/user configuration are kept;
 - the experts and the tick: two fresh experts per screen per round, a
   design-system expert and a UX expert, who change no files, open every
-  screenshot (390, 768, 1024 and 1280 wide, light and dark), write one finding
+  screenshot of its own captures (390, 768, 1024 and 1280 wide, light and
+  dark, kept in its pass folder; its handover set is the shared 390, 768 and
+  1280 the screenshot rules take), write one finding
   per line as
   `<rubric id> · <screenshot> · <exact place> · what is wrong · the concrete fix (file)`
   and end with `FINDINGS: <count>`; they judge visual quality as well as

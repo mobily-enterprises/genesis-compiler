@@ -80,7 +80,8 @@ The normalized host-driver contribution may contain at most 64 KiB (65,536
 UTF-8 bytes) for a session and 512 bytes for a turn (`HOST_CONTEXT_MAX_BYTES`).
 The session's bound was 32 KiB until a host moved rules out of its always-loaded
 guidance only to fit it, then 40 KiB until a host's new rules had no room left
-under it; it is raised so a host keeps its rules whole.
+under it, then 48 KiB until a host's guidance left it less than 4 KiB of spare
+room; it is raised so a host keeps its rules whole.
 An oversized contribution never costs the project its Genesis guidance: Genesis
 keeps its own composition whole and cuts only the host's contribution, after its
 last whole line that fits, ending it with a line that tells the agent the rest is
@@ -170,7 +171,7 @@ The individual OpenCode inspection/sync exports remain available to callers
 that own only that integration. A running provider picks up changes through its
 native reload lifecycle. `genesis init` and migration install all three adapters.
 
-Tasks are `start`, `adopt`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
+The non-pass tasks are `start`, `adopt`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`; every pass (and the Master pass) is a task too, listed by `inspectPasses()`.
 `start` is the host-independent first conversation: it classifies an initialized
 project from its selected Stack and Git-visible project paths without building
 the code index. A new project gets the product questions and live Stack and
@@ -189,11 +190,9 @@ agent task. `review` is the generic review contract a host gives an agent after
 a piece of work. Besides comparing Blueprint, code, Program and tests, it has
 the agent judge the tests: the relevant ones run and pass, with what ran and
 what was not verified reported; changed behavior has new or updated tests,
-written in the review; a test weakened,
-skipped, deleted or loosened to pass is a finding; and the changed tests stay
-fast against coarse sanity limits (a suite never runs for hours, a test needing
-minutes is a smell, a test database is ready in seconds), never per-test
-budgets. It points at the project skill's verification section and the sanity
+written in the review; and a change that deletes, skips or loosens a test, or
+raises a time limit, is a finding. The suite itself (its speed, cost, isolation
+and every test file) belongs to the Test pass. It points at the project skill's verification section and the sanity
 checks guide rather than restating them, and fixes each defect after writing
 the test that fails without the fix. The host owns
 the agent and its interaction. Genesis owns only transparent prompt
@@ -203,8 +202,8 @@ construction and deterministic project operations.
 
 Genesis keeps each instruction at one useful level:
 
-- `skills/genesis-project/`, `skills/genesis-program/`, and
-  `skills/genesis-deslop/` are the reusable workflow sources copied into each
+- `skills/genesis-*/` (the project and Program skills, one skill per pass and
+  the Master pass's) are the reusable workflow sources copied into each
   project's `.agents/skills/` directory.
 - `prompts/<task>.txt` is a task launcher. `start.txt` is only the common opening
   seam; one of its new, existing, or existing-uninitialized launchers is appended
@@ -315,9 +314,11 @@ id. A declined or unmatched choice continues with authoritative technology
 documentation.
 
 Deslop is an explicit prompt task available to any host or command-line user.
-It resolves the latest commit by default, a requested first-parent count, or an
-exact commit/range; requires a clean worktree; and leaves cleanup as ordinary
-uncommitted work. Genesis owns that invariant contract. Selected Stack
+With no scope it cleans up the agent's own changes for the current task,
+committed or not; an explicit commit, first-parent count or exact range takes
+precedence. A dirty worktree is allowed: unrelated edits and existing staging
+are kept, and the cleanup is left as ordinary uncommitted work, except in the
+Deslop pass's own runs, which commit as they go. Genesis owns that invariant contract. Selected Stack
 `Deslop` prose and applicable technology skills enrich the cleanup without
 changing its scope or behavior-preserving boundary. When the installed Deslop
 skill is invoked by a direct agent request, it generates this canonical prompt
@@ -381,7 +382,7 @@ current function inventory and refreshes `.genesis/machine-city.json` and
 `.genesis/program-city.json`. No model call or semantic subsystem guess is
 involved.
 
-`genesis init` installs the three Genesis workflow skills under
+`genesis init` installs every Genesis workflow skill (`CORE_SKILL_NAMES`) under
 `.agents/skills/`. `genesis stack add` also installs any complete authoritative
 Agent Skill directory declared by selected components. Generated prompts name
 matching `SKILL.md` entrypoints rather than eagerly embedding their references.
@@ -389,8 +390,9 @@ This follows Agent Skills progressive disclosure and keeps official or
 user-installed generic technology skills independent.
 
 Matching files under `genesis/stack/<component>.md` may add to or override that
-selected component's Description, Guidance, Adoption, Post-change, and Deslop
-fields. Effective Guidance is used by work, review, Program, describe, Deslop,
+selected component's Description, Guidance, Adoption, Post-change, Deslop and
+pass fields (the list `genesis --help` prints under Project customization).
+Effective Guidance is used by work, review, Program, describe, Deslop,
 and path-context generation. Effective Post-change work is composed into the
 implementation prompt, while Deslop guidance remains cleanup-only. Effective
 Adoption guidance is included only in the adoption workflow. Each reaches a
