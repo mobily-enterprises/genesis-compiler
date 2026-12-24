@@ -7,6 +7,9 @@
 - An explicit `genesis parsers install <language>` replaces a damaged parser
   installation with a fresh verified copy and keeps the damaged one beside it;
   verification and first-use indexing still only report it.
+- `capabilities.entryPoints` is `partial` unless the inspectors declared
+  `entryPoints: 'complete'`: heuristic discovery alone no longer claims every
+  entry point.
 
 ## 1.10.69
 

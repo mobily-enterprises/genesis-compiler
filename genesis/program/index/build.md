@@ -126,7 +126,10 @@ Program operations, test files by language convention, and pages, components,
 routes, actions and jobs derived from inspector observations. A page entry is
 titled by its first registration identity (a web page's URL path), else by the
 page title. Each list stops at
-20,000 entries, 5,000 of them tests (`ENTRY_POINTS_TRUNCATED`, `partial`).
+20,000 entries, 5,000 of them tests (`ENTRY_POINTS_TRUNCATED`). The discovery is
+heuristic, so `capabilities.entryPoints` is `partial` unless the inspectors
+declared `entryPoints: 'complete'` (every merged document, as for any optional
+coverage) and no cap cut the list.
 `functionIds` are filled only from a call web.
 
 `validateCityDocument(city, kind)` is the single validator for both document

@@ -242,18 +242,19 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
   for (const record of ui?.entryPoints || []) {
     add({ id: record.id.startsWith('entry:') ? record.id : `entry:${record.kind}:${record.id}`, kind: record.kind, title: record.title, file: record.file, pageId: record.pageId ?? null, componentId: record.componentId ?? null, operationKey: record.operationKey ?? null, actionId: record.actionId ?? null, evidence: record.evidence }, { ids: record.functionIds });
   }
-  return capEntryPoints([...entries.values()]);
+  // Discovery is heuristic, so the list is complete only when the inspectors declared complete entry-point coverage.
+  return capEntryPoints([...entries.values()], { declaredComplete: ui?.capabilities?.entryPoints === 'complete' });
 }
 
-/** Applies the 20,000 total / 5,000 test caps in a stable order. */
-export function capEntryPoints(entries, { total = MAX_ENTRY_POINTS, tests = MAX_TEST_ENTRY_POINTS } = {}) {
+/** Applies the 20,000 total / 5,000 test caps in a stable order; `complete` needs declared coverage and no cut. */
+export function capEntryPoints(entries, { total = MAX_ENTRY_POINTS, tests = MAX_TEST_ENTRY_POINTS, declaredComplete = false } = {}) {
   const sorted = [...entries].sort((left, right) => KIND_ORDER.get(left.kind) - KIND_ORDER.get(right.kind) || compareText(left.file, right.file) || compareText(left.id, right.id));
   let testCount = 0;
   const kept = sorted.filter(entry => entry.kind !== 'test' || ++testCount <= tests).slice(0, total);
   const truncated = kept.length < sorted.length;
   return {
     entries: kept,
-    capability: truncated ? 'partial' : 'complete',
+    capability: !truncated && declaredComplete ? 'complete' : 'partial',
     diagnostics: truncated ? [{ code: 'ENTRY_POINTS_TRUNCATED', message: `Only ${kept.length} of ${sorted.length} entry points are listed (at most ${total}, of which ${tests} tests).` }] : [],
   };
 }
