@@ -116,7 +116,9 @@ manifest commands (npm `bin`, pyproject scripts, Cargo binaries, gemspec
 executables, composer `bin`), language `main` functions, C# top-level
 `Program.cs`, executable shebang files, the declared package API (npm entry
 exports, a pyproject package's `__init__.py`, Rust `src/lib.rs`, exported Go
-functions outside `main`; otherwise public functions outside commands and tests),
+functions outside `main`; otherwise public functions outside commands and tests;
+never a Rust function restricted to its crate or a parent module, such as
+`pub(crate)`),
 Program operations, test files by language convention, and pages, components,
 routes, actions and jobs derived from inspector observations. A page entry is
 titled by its first registration identity (a web page's URL path), else by the

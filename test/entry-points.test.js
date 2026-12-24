@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import { ARCHITECTURE_OBSERVATIONS_SCHEMA, indexCodebase } from '../src/index.js';
 import { validateArchitectureFacts } from '../src/index/architecture.js';
 import { attachEntryFunctions, capEntryPoints, discoverEntryPoints } from '../src/index/entry-points.js';
+import { sha256 } from '../src/index/utils.js';
 import { usageWebProject, writeSubsystemMap } from './helpers.js';
 
 const view = entries => entries.map(entry => `${entry.id} ${entry.file} [${entry.functionIds.join(', ')}]`);
@@ -135,6 +137,24 @@ test('declared package APIs, C# top-level programs and module targets', async ()
   assert.deepEqual(attachEntryFunctions(discovered.entries, callWeb).map(entry => entry.functionIds), [['fn:src/index.js#1:8'], ['fn:app/Program.cs#module']]);
   assert.deepEqual(attachEntryFunctions(discovered.entries, null).map(entry => entry.functionIds), [[], []]);
   assert.equal(Object.hasOwn(attachEntryFunctions(discovered.entries, null)[0], 'target'), false);
+});
+
+test('Rust functions public only within the crate or a parent module are no library exports', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-entry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const manifest = '[package]\nname = "demo"\n';
+  await writeFile(path.join(root, 'Cargo.toml'), manifest);
+  const file = (filePath, hash = `sha256:${filePath}`) => ({ path: filePath, hash, language: filePath.endsWith('.rs') ? 'rust' : 'unknown', mode: 0o100644 });
+  const range = { start: { line: 1, column: 1 }, end: { line: 1, column: 20 } };
+  const fn = (filePath, name, visibilityScope) => ({ path: filePath, name, language: 'rust', visibility: 'public', visibilityScope, container: null, role: 'source', ...range });
+  const ids = discovered => discovered.entries.filter(entry => entry.kind === 'library-export').map(entry => entry.id);
+  const crate = await discoverEntryPoints({ projectRoot: root, architecture: { files: [file('Cargo.toml', sha256(manifest)), file('src/lib.rs')], packages: [], ui: null },
+    functions: [fn('src/lib.rs', 'open', 'public'), fn('src/lib.rs', 'internal', 'crate'), fn('src/lib.rs', 'shared', 'super')] });
+  assert.deepEqual(ids(crate), ['entry:library-export:src/lib.rs#open']);
+  // Without a declared API, the public functions that stand in for it are public outside the crate too.
+  const fallback = await discoverEntryPoints({ projectRoot: root, architecture: { files: [file('src/util.rs')], packages: [], ui: null },
+    functions: [fn('src/util.rs', 'open', 'public'), fn('src/util.rs', 'internal', 'crate'), fn('src/util.rs', 'scoped', 'in crate::util')] });
+  assert.deepEqual(ids(fallback), ['entry:library-export:src/util.rs#open']);
 });
 
 test('entry points beyond the caps are truncated and reported as partial', async () => {

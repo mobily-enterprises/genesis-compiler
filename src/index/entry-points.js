@@ -13,6 +13,8 @@ const TEST_FILE = [
 ];
 const KIND_ORDER = new Map(ENTRY_POINT_KINDS.map((kind, index) => [kind, index]));
 const isTestFile = filePath => TEST_FILE.some(pattern => pattern.test(filePath));
+// Rust `pub(crate)`, `pub(super)` and `pub(in path)` are public within the crate only, never its API.
+const isApiPublic = entry => entry.visibility === 'public' && (entry.visibilityScope === undefined || entry.visibilityScope === 'public');
 
 const lineRange = (source, needle) => {
   const lines = source.split('\n');
@@ -123,7 +125,7 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
     const crate = sections.find(entry => entry.name === 'package')?.values.name || path.posix.basename(directory === '.' ? projectRoot : directory);
     add({ id: `entry:cli-command:${manifest}#main`, kind: 'cli-command', title: crate, file: main, evidence: evidence(manifest, lineRange(source, '[package]')) }, { name: 'main', file: main });
     const library = join(directory, 'src/lib.rs');
-    for (const entry of (byFile.get(library) || []).filter(entry => entry.visibility === 'public' && !entry.container)) {
+    for (const entry of (byFile.get(library) || []).filter(entry => isApiPublic(entry) && !entry.container)) {
       libraryExports++;
       add({ id: `entry:library-export:${library}#${entry.name}`, kind: 'library-export', title: entry.name, file: library, evidence: evidence(manifest, lineRange(source, '[package]')) }, { name: entry.name, file: library });
     }
@@ -193,7 +195,7 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
   }
   if (!libraryExports) {
     // Without a declared package API, public functions outside commands and tests stand in for it.
-    for (const entry of functions.filter(value => value.visibility === 'public' && !value.container && value.role !== 'test' && !isTestFile(value.path) && !commandFiles.has(value.path) && value.start && value.end)) {
+    for (const entry of functions.filter(value => isApiPublic(value) && !value.container && value.role !== 'test' && !isTestFile(value.path) && !commandFiles.has(value.path) && value.start && value.end)) {
       add({ id: `entry:library-export:${entry.path}#${entry.name}`, kind: 'library-export', title: entry.name, file: entry.path, evidence: evidence(entry.path, { start: entry.start, end: entry.end }) }, { name: entry.name, file: entry.path, within: { start: entry.start, end: entry.end } });
     }
   }
