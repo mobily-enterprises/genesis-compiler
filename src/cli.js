@@ -2,7 +2,16 @@ import process from 'node:process';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { CLAUDE_SESSION_PARTS, claudeSessionPart, hostPartCharacters } from './index/claude-session.js';
+import {
+  CLAUDE_SESSION_FRESH_MS,
+  CLAUDE_SESSION_PARTS,
+  CLAUDE_SESSION_WAIT_MS,
+  claudeSessionPart,
+  claudeSessionRenderFile,
+  hostPartCharacters,
+  readClaudeSessionRender,
+  writeClaudeSessionRender,
+} from './index/claude-session.js';
 import { asDiagnostic, cliDiagnosticText, fail } from './index/errors.js';
 import { projectTurnContext } from './index/host-context.js';
 import {
@@ -802,6 +811,7 @@ export async function runCli(argv = process.argv.slice(2)) {
 
 // One command line's exit status; `listen` starts passing an interrupt or termination on to `signal`.
 async function runCommandLine(argv, signal, listen) {
+  const startedAt = Date.now();
   // A refusal of the arguments themselves is written as JSON too when --json asks for one result.
   let options = { json: ownArguments(argv).includes('--json') };
   try {
@@ -814,6 +824,9 @@ async function runCommandLine(argv, signal, listen) {
     const projectRoot = options.projectRoot || process.cwd();
     let hookResult = null;
     let hostContext = null;
+    // A Claude part's session render file, and the host's characters in a render another part read from it.
+    let claudeRender = null;
+    let sharedHostCharacters = null;
     if (parsed.command === 'hook' && parsed.operands[0] !== 'discover') {
       const scope = parsed.operands[0];
       if ((scope === 'turn' && process.env.GENESIS_TURN_CONTEXT_ENABLED === '0') ||
@@ -821,10 +834,30 @@ async function runCommandLine(argv, signal, listen) {
         hookResult = { kind: scope, status: 'ready', output: '' };
       } else {
         const nativeSession = await hookSessionInput();
-        hostContext = await resolveConfiguredHostContext({ projectRoot, ...nativeSession, scope });
-        // A validated owner supplies the complete delivery; project composition is unused.
-        if (hostContext?.kind === 'delivery') {
-          hookResult = { kind: 'session', status: 'ready', output: hostContext.text };
+        if (options.claudePart !== undefined) {
+          claudeRender = await claudeSessionRenderFile(projectRoot, nativeSession.providerSessionId);
+          if (claudeRender && options.claudePart !== '1') {
+            const shared = await readClaudeSessionRender(claudeRender, { since: startedAt - CLAUDE_SESSION_FRESH_MS })
+              .catch((error) => ({ status: 'failed', error }));
+            if (shared.status === 'read') {
+              hookResult = { kind: 'session', status: 'ready', output: shared.text };
+              sharedHostCharacters = shared.hostCharacters;
+            } else {
+              const reason = {
+                timeout: `did not arrive within ${CLAUDE_SESSION_WAIT_MS / 1000} seconds`,
+                mismatch: 'does not match its hash',
+                failed: `could not be read: ${shared.error?.message}`,
+              }[shared.status];
+              line(process.stderr, `WARNING: CLAUDE_SESSION_RENDER_UNAVAILABLE: Part 1's render for this session ${reason}. Part ${options.claudePart} rendered the guide itself.`);
+            }
+          }
+        }
+        if (!hookResult) {
+          hostContext = await resolveConfiguredHostContext({ projectRoot, ...nativeSession, scope });
+          // A validated owner supplies the complete delivery; project composition is unused.
+          if (hostContext?.kind === 'delivery') {
+            hookResult = { kind: 'session', status: 'ready', output: hostContext.text };
+          }
         }
       }
     }
@@ -848,7 +881,14 @@ async function runCommandLine(argv, signal, listen) {
     if (options.claudePart !== undefined) {
       // Claude spills each hook output over 10,000 characters to a file; its session hooks deliver the exact text in
       // bounded parts instead.
-      const part = claudeSessionPart(result.output, Number(options.claudePart), hostPartCharacters(result.output, hostContext));
+      const hostCharacters = sharedHostCharacters ?? hostPartCharacters(result.output, hostContext);
+      // Part 1 renders once for the session; the others slice its render (see above).
+      if (options.claudePart === '1' && claudeRender) {
+        await writeClaudeSessionRender(claudeRender, { text: result.output, hostCharacters }).catch((error) => {
+          line(process.stderr, `WARNING: CLAUDE_SESSION_RENDER_UNSAVED: The other parts render the guide themselves: ${error.message}`);
+        });
+      }
+      const part = claudeSessionPart(result.output, Number(options.claudePart), hostCharacters);
       if (part) process.stdout.write(part);
     } else if (options.json) line(process.stdout, JSON.stringify(result));
     else writeResult(parsed.command, result);

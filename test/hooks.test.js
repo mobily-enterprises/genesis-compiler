@@ -508,6 +508,55 @@ process.stdout.write(JSON.stringify({ kind: readFileSync(${JSON.stringify(kindFi
   assert.deepEqual(projectRest, projectRest.map(() => ''));
 });
 
+// 24 Dec 2026 (review question 2): each Claude part ran the resolver, Git, a skills sync and the whole render, and kept
+// only its own slice, with nothing to show the slices came from one text. Part 1 now renders once for the session.
+test('Claude session start renders the guide once, in part 1, and the other parts slice that render', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const calls = path.join(root, 'resolver-calls');
+  const resolver = path.join(root, 'counted-owner.mjs');
+  await writeFile(resolver, `#!${process.execPath}
+import { appendFileSync } from 'node:fs';
+for await (const chunk of process.stdin) void chunk;
+appendFileSync(${JSON.stringify(calls)}, 'called\\n');
+process.stdout.write(JSON.stringify({ kind: 'contribution', text: 'Host rules. '.repeat(1500) }));
+`, { mode: 0o700 });
+  const environment = { GENESIS_HOST_CONTEXT_RESOLVER: resolver };
+  const input = JSON.stringify({ session_id: 'render-once' });
+  const resolverCalls = async () => (await readFile(calls, 'utf8')).split('\n').filter(Boolean).length;
+  const strip = (part) => part.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, '');
+  const plain = await runCli(root, ['hook', 'session'], { environment, input });
+  assert.equal(plain.code, 0, plain.stderr);
+  await rm(calls);
+
+  const first = await runCli(root, ['hook', 'session', '--claude-part', '1'], { environment, input });
+  assert.equal(first.code, 0, first.stderr);
+  const record = JSON.parse(await readFile(path.join(root, '.git/genesis/claude-session/render-once.json'), 'utf8'));
+  assert.equal(record.text, plain.stdout.trimEnd());
+  // A change after part 1 rendered is not in the other parts: they slice part 1's render, and run no resolver.
+  const collaborationFile = path.join(root, 'genesis/collaboration.md');
+  const collaboration = await readFile(collaborationFile, 'utf8');
+  await writeFile(collaborationFile, `${collaboration.trimEnd()}\n\n- Changed after part 1.\n`);
+  const parts = [strip(first.stdout)];
+  for (let part = 2; part <= CLAUDE_SESSION_PARTS; part++) {
+    const result = await runCli(root, ['hook', 'session', '--claude-part', String(part)], { environment, input });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    parts.push(strip(result.stdout));
+  }
+  assert.ok(parts[1], 'the guide reaches part 2');
+  assert.equal(parts.join(''), plain.stdout.trimEnd());
+  assert.equal(await resolverCalls(), 1);
+
+  // A render that does not match its hash is never sliced: the part renders the guide itself and says so.
+  const recordFile = path.join(root, '.git/genesis/claude-session/render-once.json');
+  await writeFile(recordFile, JSON.stringify({ ...record, renderedAt: Date.now(), text: `${record.text} tampered` }));
+  const fallback = await runCli(root, ['hook', 'session', '--claude-part', '2'], { environment, input });
+  assert.equal(fallback.code, 0, fallback.stderr);
+  assert.match(fallback.stderr, /^WARNING: CLAUDE_SESSION_RENDER_UNAVAILABLE: Part 1's render for this session does not match its hash\. Part 2 rendered the guide itself\.\n/u);
+  assert.doesNotMatch(fallback.stdout, /tampered/u);
+  assert.equal(await resolverCalls(), 2);
+});
+
 test('Codex session hook resolves host context from its native session id', async (t) => {
   const root = await testProject(t, { stack: [] });
   const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-codex-resolver-'));

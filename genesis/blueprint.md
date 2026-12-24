@@ -247,7 +247,9 @@ session hook; Claude Code uses project SessionStart and UserPromptSubmit hooks;
 Claude receives the complete guide through bounded native hook outputs so long
 guidance does not depend on the agent opening a separate output file; there are
 enough of them for the project guidance at its cap beside the host's part at
-its bound, and a guide over them names the part over its own bound.
+its bound, and a guide over them names the part over its own bound. A Claude
+session start renders the guide once, and every part delivers a slice of that
+one text.
 OpenCode retains one rendered copy per session and includes it in
 model context without adding a transcript message or agent turn.
 The common guide includes the names, descriptions and canonical paths of the

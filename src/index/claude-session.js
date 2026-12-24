@@ -1,4 +1,10 @@
+import { readdir, readFile, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { HOST_CONTEXT_MAX_BYTES } from './host-context.js';
+import { runGitText } from './process.js';
+import { sha256, writeFileAtomic } from './utils.js';
 
 // Claude spills each hook output over 10,000 characters to a file, so its session hooks deliver the guide in parts of
 // at most this many characters, each below that spill with its heading.
@@ -57,4 +63,69 @@ export function claudeSessionPart(output, part, hostCharacters) {
   return text
     ? `Genesis session guidance, part ${part} of ${Math.ceil(output.length / CLAUDE_PART_CHARACTERS)} (read in numeric order):\n${text}`
     : '';
+}
+
+// Claude starts the session parts together: part 1 renders the guide once into a file of the session, and the others
+// read it instead of each running the resolver, Git, a skills sync and the whole render for a slice.
+// How long a part waits for part 1's render before rendering the guide itself, well within the hooks' 30 seconds.
+export const CLAUDE_SESSION_WAIT_MS = 10_000;
+// A render is this start's when part 1 wrote it at most this long before the reading part started. A resume, clear or
+// compaction keeps the session id, and an earlier start's render is older.
+export const CLAUDE_SESSION_FRESH_MS = 5_000;
+const CLAUDE_SESSION_RETENTION_MS = 24 * 60 * 60 * 1000;
+const POLL_MS = 50;
+// Claude's session ids are UUIDs; anything else that could leave the folder or hide in it has no shared render.
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+
+/**
+ * Where a Claude session's render lives: `<Git common directory>/genesis/claude-session/<session id>.json`, which Git
+ * never lists. Null, so each part renders the guide itself, for no or an unusual session id, or outside Git.
+ */
+export async function claudeSessionRenderFile(projectRoot, sessionId) {
+  if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return null;
+  try {
+    const common = await runGitText(projectRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+    return path.join(common, 'genesis', 'claude-session', `${sessionId}.json`);
+  } catch {
+    return null;
+  }
+}
+
+/** Part 1 writes its render whole, with its hash, then removes the sessions' renders older than a day. */
+export async function writeClaudeSessionRender(file, { text, hostCharacters }) {
+  const renderedAt = Date.now();
+  await writeFileAtomic(file, `${JSON.stringify({ hash: sha256(text), renderedAt, hostCharacters, text })}\n`);
+  const directory = path.dirname(file);
+  await Promise.all((await readdir(directory)).map(async (name) => {
+    const entry = path.join(directory, name);
+    try {
+      if (renderedAt - (await stat(entry)).mtimeMs > CLAUDE_SESSION_RETENTION_MS) await rm(entry, { force: true });
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }));
+}
+
+/**
+ * Part 1's render for this start of the session: `read` with its text and host characters once a render written at
+ * or after `since` is there and matches its hash, `mismatch` at once when it does not, or `timeout` after `waitMs`.
+ */
+export async function readClaudeSessionRender(file, { since, waitMs = CLAUDE_SESSION_WAIT_MS, pollMs = POLL_MS }) {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    let record = null;
+    try {
+      record = JSON.parse(await readFile(file, 'utf8'));
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+    }
+    if (typeof record?.renderedAt === 'number' && record.renderedAt >= since) {
+      if (typeof record.text !== 'string' || record.hash !== sha256(record.text) || !Number.isInteger(record.hostCharacters)) {
+        return { status: 'mismatch' };
+      }
+      return { status: 'read', text: record.text, hostCharacters: record.hostCharacters };
+    }
+    if (Date.now() >= deadline) return { status: 'timeout' };
+    await delay(pollMs);
+  }
 }

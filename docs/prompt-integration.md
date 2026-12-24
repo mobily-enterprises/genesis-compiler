@@ -269,7 +269,12 @@ are enough of them (12) for the project guidance at its 36,000-character cap
 beside the host's part at its 64 KiB bound. Empty parts emit nothing. A guide
 above the 108,000 characters the parts carry delivers an explicit
 guidance-unavailable warning instead of a partial guide; it gives the host's
-part and the project guidance's sizes and names the one over its own bound. Claude does not enforce startup hook stop
+part and the project guidance's sizes and names the one over its own bound.
+Part 1 alone renders the guide, once per session start, into
+`.git/genesis/claude-session/<session id>.json` with its hash; the other parts
+wait up to 10 seconds for it, check the hash and slice it, and render the guide
+themselves, with a `CLAUDE_SESSION_RENDER_UNAVAILABLE` warning, when it does not
+arrive or does not match. Renders older than a day are removed. Claude does not enforce startup hook stop
 requests; this warning instructs the model to report the problem before work,
 and is not a runtime admission control. Turn guidance is already bounded at 512
 bytes and uses the ordinary turn command. This is provider transport only;

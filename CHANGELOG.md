@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A Claude session start renders the guide once: part 1 writes it with its hash
+  to `.git/genesis/claude-session/<session id>.json` and the other parts slice
+  it, rendering it themselves only when it does not arrive or match.
 - Claude's session hooks deliver the guide in 12 parts, sized from the project
   guidance's 36,000-character cap and the host's 64 KiB bound, instead of 4;
   an overflow names the part over its bound. Projects' `.claude/settings.json`
