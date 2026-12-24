@@ -2120,7 +2120,8 @@ test('the Master ledger keeps a Steps section for the running pass, in one exact
     'a total grows as work is found and never drops below its done.',
     'The current step is the first whose done is below its total; when none is, every step is done.',
     'Mark a step `[x]` when its done equals its total, the current step `[~]`, and later steps `[ ]`; the numbers decide, the marks only show them.',
-    'Rewrite the section when the pass starts (its first step\'s total from its checklist\'s parts), as each step starts and ends, and whenever a done or total changes; it ends at the next heading.',
+    // 24 Dec 2026 (review): the checklist lost its parts to the ledger; the first step counts what the ledger lists.
+    'Rewrite the section when the pass starts (its first step\'s total from the files or ranges its ledger lists), as each step starts and ends, and whenever a done or total changes; it ends at the next heading.',
     // 24 Dec 2026 (review): "Record" read as recording the pass, which only the person's declaration does.
     'The Record step is the Master ledger updated with the pass\'s commits and checklist count and the pass marked done there; it never records the pass in `genesis/passes.json`.',
   ]) assert.ok(skill.includes(sentence), sentence);
