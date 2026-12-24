@@ -134,6 +134,12 @@ test('shots take photographs every listed screen at every width and theme with t
   // A camera that writes no picture stops the take, naming the shot and saying why.
   const silent = [process.execPath, '-e', 'process.stderr.write("no browser here")', '{output}'];
   await assert.rejects(take({ camera: silent }), { code: 'SHOTS_CAMERA_FAILED', message: new RegExp(`${expected[0]}.*no browser here`, 'su') });
+  // The earlier picture at that path, and what the index knew of it, are gone: nothing passes for the camera's.
+  assert.equal((await readIndex(root))[expected[0]], undefined);
+  await assert.rejects(readFile(path.join(shotsFolder(root), expected[0])), { code: 'ENOENT' });
+  // A camera that fails says what it printed.
+  const failing = [process.execPath, '-e', 'process.stderr.write("lens cap on"); process.exit(3)', '{output}'];
+  await assert.rejects(take({ camera: failing }), { code: 'SHOTS_CAMERA_FAILED', message: new RegExp(`${expected[0]}.*lens cap on`, 'su') });
 
   // The command line: screens add and list, and take with the camera after --.
   const added = await runCliInProcess(['shots', 'screens', 'add', 'about', '/about', '--state', 'empty', '--project-root', root]);
@@ -209,6 +215,46 @@ test('shots changed lists only pictures that differ from the previous commit\'s,
   assert.match(cliAgain.stdout, new RegExp(`${again.changed.length} changed, ${again.unchanged.length} unchanged, ${again.seen.length} already viewed\\n$`, 'u'), cliAgain.stderr);
 });
 
+// A picture is compared with the same shot at the most recent earlier commit that has one, never an older one: the
+// screen changed at b, so c's picture is unchanged from b's although it differs from a's.
+test('shots changed compares with the most recent earlier commit\'s picture', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: camera(root) });
+  await writeFile(path.join(root, 'content.txt'), '/home=2\n');
+  const b = await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: camera(root) });
+  await writeFile(path.join(root, 'work.txt'), 'unrelated\n');
+  const c = await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) });
+  const compared = await changedScreenshots({ projectRoot: root, pass: 'ui-pass' });
+  assert.deepEqual(compared, { commit: c, changed: [], unchanged: shotsOf(c, 'home'), seen: [] });
+  const index = await readIndex(root);
+  shotsOf(c, 'home').forEach((name, position) => assert.equal(index[name].unchanged.previous, shotsOf(b, 'home')[position], name));
+});
+
+// A picture taken on another branch is not an earlier picture of HEAD's: only commits HEAD descends from count.
+test('shots changed ignores pictures of commits HEAD does not descend from', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: camera(root) });
+  await git(root, ['checkout', '-q', '-b', 'side']);
+  await writeFile(path.join(root, 'content.txt'), '/home=2\n');
+  await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: camera(root) });
+  await git(root, ['checkout', '-q', '-']);
+  // The same content as the side branch's picture, on a commit that does not descend from it (and is not the same
+  // commit: another file differs).
+  await writeFile(path.join(root, 'content.txt'), '/home=2\n');
+  await writeFile(path.join(root, 'work.txt'), 'main\n');
+  const head = await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) });
+  assert.deepEqual(await changedScreenshots({ projectRoot: root, pass: 'ui-pass' }), { commit: head, unchanged: [], seen: [],
+    changed: shotsOf(head, 'home').map((name) => ({ name, path: path.join(shotsFolder(root), name) })) });
+});
+
 // 21 Dec 2026: prune with no option deleted pictures a pass that followed still needed. Each prune names whose
 // pictures go: other commits', one pass's, or everyone's.
 test('shots prune removes stale pictures, one pass\'s, or all, with their index entries', async (t) => {
@@ -276,12 +322,21 @@ test('shots handover refuses until the pass\'s pictures of HEAD are taken, the c
     + `- [x] Fix and prove: 2 of 2 findings\n- [x] Checkpoint: 1 of 1 run\n- [~] Catch-ups: ${done} of 2 catch-ups\n`;
   await writeFile(ledger, roundOf('ux-pass', 1));
   await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
+  // Steps that name this pass but list no reading and fixing are not done either.
+  await writeFile(ledger, '# Master pass\n\n## Steps\n\nPass: ui-pass\n');
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /no reading and fixing steps/u });
   await writeFile(ledger, steps('ui-pass', 2));
   const handed = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--json', '--project-root', root]);
   assert.deepEqual(JSON.parse(handed.stdout), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 }, handed.stderr);
 
   // A finished Master pass leaves its ledger behind; a pass run on its own afterwards is not held to it.
   const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+  // A stopped one does too.
+  await log({ kind: 'start', request: 'Master pass', startCommit: a, passes: ['ux-pass', 'ui-pass'] });
+  await writeFile(ledger, steps('ux-pass', 2));
+  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
+  await log({ kind: 'end', state: 'stopped' });
+  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
   await log({ kind: 'start', request: 'Master pass', startCommit: a, passes: ['ux-pass', 'ui-pass'] });
   await writeFile(ledger, steps('ux-pass', 2));
   await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });

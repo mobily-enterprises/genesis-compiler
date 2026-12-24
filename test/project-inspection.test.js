@@ -8,13 +8,13 @@ import { promisify } from 'node:util';
 import { initialize, inspectProject } from '../src/index.js';
 import { checkProject } from '../src/index/check.js';
 import { inspectProjectContent } from '../src/index/project-inspection.js';
-import { testProject } from './helpers.js';
+import { initGitRepository, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 async function project(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-opening-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await exec('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
   return root;
 }
 
@@ -119,6 +119,18 @@ test('opening excludes dependency paths at enumeration but retains ignored appli
   assert.ok(content.existingPaths.includes('private-app/main.py'));
   assert.ok(content.paths.every((file) => !file.split('/').includes('node_modules')));
   assert.equal((await inspectProject({ projectRoot: root })).templateEligible, false);
+});
+
+// The kind alone skips listing ignored files only while visible files already hold content; with none visible, an
+// application Git ignores is still found.
+test('a kind-only inspection still finds an application only Git ignores', async (t) => {
+  const root = await project(t);
+  await mkdir(path.join(root, '.git', 'info'), { recursive: true });
+  await writeFile(path.join(root, '.git', 'info', 'exclude'), 'private-app/\n');
+  await mkdir(path.join(root, 'private-app'));
+  await writeFile(path.join(root, 'private-app', 'main.py'), 'print("hello")');
+  assert.deepEqual(await inspectProjectContent(root, { kindOnly: true }), { kind: 'existing' });
+  assert.deepEqual(await inspectProjectContent(root), { kind: 'existing', existingPaths: ['private-app/main.py'], paths: ['private-app/main.py'] });
 });
 
 test('old, missing, invalid, and future format markers require attention, never seeding', async (t) => {
