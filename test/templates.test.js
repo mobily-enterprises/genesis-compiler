@@ -242,9 +242,14 @@ test('a failed template application removes its scratch with its lock', async (t
 });
 
 test('two template requests never both apply', async (t) => {
-  const { options } = await fixture(t);
+  const { target, options } = await fixture(t);
   const results = await Promise.allSettled([applyTemplate(options), applyTemplate(options)]);
   assert.equal(results.filter(({ status }) => status === 'fulfilled').length, 1);
+  // The other is refused by the lock or by the project the first one filled, never by anything else.
+  const [refused] = results.filter(({ status }) => status === 'rejected');
+  assert.ok(['TEMPLATE_PROJECT_BUSY', 'TEMPLATE_PROJECT_NOT_EMPTY'].includes(refused.reason.code), refused.reason.stack);
+  assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
+  await assert.rejects(lstat(path.join(target, '.git/genesis-template.lock')), { code: 'ENOENT' });
 });
 
 test('a bare Git destination receives regenerated Claude links without following template links', async (t) => {
