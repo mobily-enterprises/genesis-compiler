@@ -245,15 +245,19 @@ export async function withoutParsers(t, operation) {
 
 /**
  * What `work` costs in processes and file reads: each child process it starts, as `{ command, args }`, and each file
- * under `under` (an absolute folder) it opens or reads, by its path from there. A sanity check compares these at a few
- * items and at a realistic number, never against a fixed ceiling. Only one counted work runs at a time.
- * @returns {Promise<{ result: unknown, processes: { command: string, args: string[] }[], git: number, reads: string[] }>}
+ * under `under` (an absolute folder) it opens or reads, by its path from there. `calls` names further fs/promises
+ * functions whose every path argument is recorded, in full, under `calls[name]`. A sanity check compares these at a
+ * few items and at a realistic number, never against a fixed ceiling. Only one counted work runs at a time.
+ * @returns {Promise<{ result: unknown, processes: { command: string, args: string[] }[], git: number, reads: string[],
+ *   calls: Record<string, string[]> }>}
  */
-export async function countedWork(work, { under = null } = {}) {
+export async function countedWork(work, { under = null, calls: named = [] } = {}) {
   const processes = [];
   const reads = [];
+  const calls = Object.fromEntries(named.map((name) => [name, []]));
   const { spawn: start } = ChildProcess.prototype;
-  const { open, readFile: read } = fsPromises;
+  const names = [...new Set(['open', 'readFile', ...named])];
+  const saved = Object.fromEntries(names.map((name) => [name, fsPromises[name]]));
   const record = (file) => {
     const relative = under === null ? null : path.relative(under, String(file));
     if (relative !== null && relative && !relative.startsWith('..') && !path.isAbsolute(relative)) reads.push(relative.split(path.sep).join('/'));
@@ -262,16 +266,20 @@ export async function countedWork(work, { under = null } = {}) {
     processes.push({ command: path.basename(String(options?.file ?? '')), args: (options?.args ?? []).slice(1) });
     return start.call(this, options, ...rest);
   };
-  fsPromises.open = function countedOpen(file, ...rest) { record(file); return open.call(this, file, ...rest); };
-  fsPromises.readFile = function countedRead(file, ...rest) { record(file); return read.call(this, file, ...rest); };
+  for (const name of names) {
+    fsPromises[name] = function countedCall(file, ...rest) {
+      if (name === 'open' || name === 'readFile') record(file);
+      calls[name]?.push(String(file));
+      return saved[name].call(this, file, ...rest);
+    };
+  }
   syncBuiltinESMExports();
   try {
     const result = await work();
-    return { result, processes, git: processes.filter(({ command }) => command === 'git').length, reads };
+    return { result, processes, git: processes.filter(({ command }) => command === 'git').length, reads, calls };
   } finally {
     ChildProcess.prototype.spawn = start;
-    fsPromises.open = open;
-    fsPromises.readFile = read;
+    Object.assign(fsPromises, saved);
     syncBuiltinESMExports();
   }
 }

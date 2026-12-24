@@ -1,32 +1,13 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import fsPromises, { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 
 import { inspectProgram } from '../src/index/program.js';
 import { readStack } from '../src/index/stack.js';
-import { testProject, writeSubsystemMap } from './helpers.js';
-
-/** Runs `operation` and returns its result with the paths it passed to the counted fs/promises functions. */
-async function counted(names, operation) {
-  const saved = Object.fromEntries(names.map((name) => [name, fsPromises[name]]));
-  const calls = Object.fromEntries(names.map((name) => [name, []]));
-  for (const name of names) {
-    fsPromises[name] = function countedCall(file, ...rest) {
-      calls[name].push(String(file));
-      return saved[name].call(this, file, ...rest);
-    };
-  }
-  syncBuiltinESMExports();
-  try {
-    return { result: await operation(), calls };
-  } finally {
-    Object.assign(fsPromises, saved);
-    syncBuiltinESMExports();
-  }
-}
+import { countedWork, testProject, writeSubsystemMap } from './helpers.js';
 
 const module = (title, sources) => `# ${title}\n\n## Sources\n\n${sources.map((source, index) => `- ${index ? '' : 'Main: '}\`${source}\``).join('\n')}\n\n## Public contract\n\n${title} does its work.\n`;
 
@@ -50,7 +31,7 @@ async function citingProject(t, { files = {}, sources }) {
 test('Program inspection lists each folder its modules cite once, and stats none of the files it listed', async (t) => {
   const root = await citingProject(t, { sources: ['src/a/three.js', 'src/a/one.js', 'src/b/five.js'] });
   for (const pass of ['first', 'again']) {
-    const { result, calls } = await counted(['stat', 'readdir'], () => inspectProgram(root));
+    const { result, calls } = await countedWork(() => inspectProgram(root), { calls: ['stat', 'readdir'] });
     assert.equal(result.status, 'valid', pass);
     assert.deepEqual(result.modules.map(({ sources }) => sources), [
       ['src/a/one.js', 'src/a/two.js', 'src/b/four.js'],
