@@ -189,7 +189,7 @@ type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, a focused engineering approach, an
-empty optional Stack, the current `genesis/version`, thirteen project Agent Skills,
+empty optional Stack, the current `genesis/version`, fourteen project Agent Skills,
 and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and one for each pass (`genesis-deslop`, `genesis-ui-pass`, `genesis-identity-pass`,
@@ -855,9 +855,10 @@ runs once, at the end, only with the person's OK; once the Master pass is
 declared finished, it and every pass it ran are recorded; a pass with questions
 for the person stops it there until they are answered; a ledger lets an
 interrupted Master pass continue, and one combined report covers every pass.
-Once a Master pass is committed, it also runs over the changes since it: each
-pass checks every changed file, the code those changes call or replace, and the
-whole app for what they duplicate or leave dead.
+Once a Master pass is declared finished, it also offers a run over the changes
+since then: each pass reads its own diff since the commit it was recorded at,
+the code those changes call or replace, and the whole app for what they
+duplicate or leave dead.
 
 ```bash
 genesis prompt --task master-pass
@@ -948,7 +949,8 @@ genesis prompt --task describe                      # create/refresh Blueprint a
 genesis prompt --task review                        # compare intent, code, and explanation
 ```
 
-The eight task types are deliberately explicit:
+The non-pass task types are deliberately explicit (each pass is a task too,
+listed by `inspectPasses()`; see [Passes](docs/passes.md)):
 
 - `start` opens the project conversation. For a new project it establishes what
   is being built, who or what will use or invoke it, and the first useful
@@ -1105,19 +1107,21 @@ platform dependency. See [Stack components](docs/stack-components.md).
 
 ### The current JSKIT command contract
 
-Selecting `jskit` currently proposes the following operations. These are the
-only commands in the base JSKIT Stack proposal; an application may deliberately
-add or replace complete project sections when its real scripts differ.
+Selecting `jskit` currently proposes the following operations; the piece
+(`packages/genesis-stack/stacks/pieces/jskit.md`) is the source, and an
+application may deliberately add or replace complete project sections when its
+real scripts differ.
 
 | Project contract | Command or probe | Purpose | Executor |
 | --- | --- | --- | --- |
 | `Workspace setup` | `npm install` | Install development dependencies when `package.json` exists. It names the files it reads (`package.json`, `package-lock.json`, `packages/*/package.json`, `.npmrc`), so the host may skip it while they are unchanged. | The operator or host preparing a workspace. |
 | `Outputs` | `npm run develop` | Start the interactive development web application. | The operator or output host. |
 | `Outputs` readiness | `GET /api/health` → `200` | Decide when the development output is ready; preferred port is `3000`. | The output host. |
-| `Verification` | `npm run verify` | Run the application's finite declared checks. | `genesis verify` executes this one directly. |
+| `Outputs` test target | `node_modules/.bin/jskit browser-test-server {host} {port} {workers}` | Serve the app on the test database for browser tests (`test-app`). | The output host. |
+| `Verification` | `npm run jskit:check`, `npm run lint`, `npm test`, `npm run test:client`, `npm run test:e2e` | Run the application's finite declared checks, each a part of its own. | `genesis verify` executes them directly. |
 | `Deployment` prepare | `npm ci` | Recreate production dependencies from the lockfile. | The deployment consumer. |
 | `Deployment` build | `npm run build` | Produce the deployable application build. | The deployment consumer. |
-| `Deployment` serve | `npm start` | Start the built production application. | The deployment consumer. |
+| `Deployment` serve | `env NODE_ENV=production npm start` | Start the built production application. | The deployment consumer. |
 | `Deployment` readiness | `GET /api/health` → `200` | Prove that the deployed service is ready. | The deployment consumer. |
 | `Deployment` generated secrets | `AUTH_LOCAL_SESSION_SECRET` | Let the deployment create the local-authentication session secret instead of committing or inventing it. | The deployment consumer. |
 
@@ -1128,7 +1132,7 @@ does not mark built output disposable.
 Selecting `jskit-mysql` additionally selects `mysql`, `jskit`, and `nodejs`,
 sets the public default `DB_CLIENT=mysql2`, and declares either
 `DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` or `DATABASE_URL` as the
-database input contract, with optional `TEST_DB_NAME`. It does **not** invent a
+database input contract, with optional `TEST_DB_NAME` and `BROWSER_TEST_DB_NAME`. It does **not** invent a
 database-preparation command. If the application implements a real migration or
 seed script, the agent records that exact command in the complete project
 sections whose consumers need it. Local authentication similarly requires the
@@ -1313,7 +1317,7 @@ import {
 ```
 
 `initialize()` installs the project files, Genesis workflow skills, selected
-Stack skills, and local Codex hooks.
+Stack skills, and the local Codex, Claude Code and OpenCode integration.
 Extra language parsers install on first use, outside the project's dependencies.
 The CLI can also prepare and verify parsers for an offline host; see
 [language parser management](docs/parsers.md).
@@ -1347,7 +1351,7 @@ it: the context names the file, the line and the text Genesis found there, so
 the agent can repair it. That includes an Agent Skill source and an agent
 integration file such as `.claude/settings.json`. `projectTurnContext()` invokes that same optional
 driver for the separate untrusted turn lane without accepting user-message
-text. `HOST_CONTEXT_MAX_BYTES` gives each lane's bound for the host's part (32
+text. `HOST_CONTEXT_MAX_BYTES` gives each lane's bound for the host's part (64
 KiB for a session, 512 bytes for a turn); over it, Genesis cuts that part at a
 line, says so in the text, and warns with `HOST_CONTEXT_TRUNCATED`, and
 `boundedHostContext(text, scope)` applies the same bound to a contribution a
@@ -1454,10 +1458,11 @@ own starter starts each command outside Windows, and through `kill()`
 otherwise.
 
 Normalized results identify their stable public contract in the `contract`
-field: `genesis.collaboration.v1`, `genesis.engineering.v1`,
+field (every one is in the exported `GENESIS_CONTRACTS`), for example
+`genesis.collaboration.v1`, `genesis.engineering.v1`,
 `genesis.environment.v2`, `genesis.session-context.v1`,
 `genesis.stack-section.v1`, `genesis.turn-context.v1`,
-`genesis.verification.v1`, or `genesis.verification-inspection.v1`. A consumer defines any schema embedded inside the
+`genesis.verification.v1` and `genesis.verification-inspection.v1`. A consumer defines any schema embedded inside the
 opaque section body.
 
 A host can send the generated prompt to its existing agent:
@@ -1556,10 +1561,12 @@ Initialization creates an empty map without replacing one.
 
 ## Publishing this repository
 
-Genesis has no release command of its own. `genesis-compiler` and
-`genesis-stack` are released by an external operator workflow, which runs the
-published JSKIT release tool against a clean clone of this repository's `main`.
-Genesis does not depend on that tool.
+Genesis has no release command of its own, and only the person releases it.
+A release is a release commit on `main`, made with the published JSKIT release
+tool (`jskit-release prepare`, which Genesis does not depend on), then the
+person runs the Publish workflow (`.github/workflows/publish.yml`, from `main`
+only, once Verify has passed on that commit), which publishes to npm with
+trusted publishing and no token.
 
 The release covers both packages: the root `genesis-compiler` and
 `packages/genesis-stack`, which the root reaches through its `file:`
@@ -1569,8 +1576,8 @@ version and are not republished. The catalog is published before the compiler.
 The root `package.json` `jskitRelease.versionFiles` entry keeps the packaged
 Codex plugin version in `plugins/genesis/.codex-plugin/plugin.json` equal to
 the compiler version, because Codex compares an installed plugin with that
-manifest. The release commits the version changes to `main` as
-`Release <package@version, ...>` and pushes them.
+manifest. The release commit is named `Release <package@version, ...>`; the
+Publish workflow itself commits and pushes nothing.
 
-Changes reach npm only through that deploy. Commit and push them to `main` as
-usual; there is nothing to version or publish by hand.
+Changes reach npm only through that workflow. Commit them to `main` as usual;
+nobody versions or publishes by hand.

@@ -1,8 +1,9 @@
 # Publish a Genesis package
 
-Declares what the external release of `genesis-compiler` and `genesis-stack`
-needs from this repository. Genesis owns no release command or release tool
-dependency; an external operator workflow releases this repository's `main`.
+Declares what the release of `genesis-compiler` and `genesis-stack` needs from
+this repository. Genesis owns no release command or release tool dependency: the
+person makes a release commit on `main` with the JSKIT release tool, then runs
+the Publish workflow (`.github/workflows/publish.yml`) once Verify has passed.
 
 ## Sources
 
@@ -25,5 +26,5 @@ updates it with the compiler version and refuses to publish a mismatch.
 
 A package whose packed contents differ from its current npm version receives a
 patch increment; unchanged packages are not republished. Version changes are
-committed to `main` by the release. Credentials come from the operator's
-environment and never from repository source.
+the release commit on `main`; the Publish workflow publishes from `main` with
+npm trusted publishing, no token, and commits nothing.

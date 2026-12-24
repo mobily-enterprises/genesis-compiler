@@ -1,15 +1,16 @@
 # Project opening and templates
 
 The official JSKIT choices are **Basic app**, **App with no users, but a database**,
-**App with users** and **Accounts hub**. Basic keeps the existing `jskit/public` ID and
-`public` branch. Database uses `jskit/database` and the `database` branch,
-adding MySQL without login. Accounts keeps `jskit/accounts` and the `accounts`
-branch. Accounts hub uses `jskit/accounts-hub` and the `accounts-hub` branch:
-an OpenID Connect hub that gives an owner's other apps one sign-in. These are
+**App with users** and **Accounts hub**, each a folder of the `main` branch of the
+JSKIT seed repository: Basic is `jskit/public` (folder `public`), Database is
+`jskit/database` (folder `database`), adding MySQL without login, Accounts is
+`jskit/accounts` (folder `accounts`), and Accounts hub is `jskit/accounts-hub`
+(folder `accounts-hub`), an OpenID Connect hub that gives an owner's other apps
+one sign-in. These are
 complete starter projects with ready tests; importing source still runs no
 setup commands.
 
-Each framework component also has one official **Basic app**: `django/basic`,
+Django, Rails, Spring Boot, Express and Next.js each also have one official **Basic app**: `django/basic`,
 `rails/basic`, `spring-boot/basic`, `express/basic` and `nextjs/basic`. Each is
 the `basic` branch of its `vibe64-dev/seed-<technology>` repository and stores
 notes from one form: SQLite for Django, Rails, Express and Next.js, and
@@ -40,13 +41,15 @@ is independent of the npm package version. A Stack description can use selected
 components or authored project contracts when no catalogue technology matches.
 
 The exact bootstrap allowlist is `GENESIS_BOOTSTRAP_PATHS` in
-`src/index/project-inspection.js`: the four core Markdown documents and version,
-the two derived Cities, Genesis's Codex/OpenCode integration files, its managed
-skills manifest, the relative Claude discovery link, and the SKILL.md/openai.yaml
-pair for each of the three Genesis workflow skills. Whole `.agents/`, `.codex/`, or `genesis/` directories are not
+`src/index/project-inspection.js`: the core Markdown documents (Blueprint,
+subsystems, Stack, collaboration and engineering) and version, the derived
+Cities and call web, Genesis's Codex, Claude Code and OpenCode integration
+files, its managed skills manifest, and each core Genesis skill
+(`CORE_SKILL_NAMES`) with its files and relative Claude discovery link. Whole `.agents/`, `.codex/`, or `genesis/` directories are not
 exempt. A README, `.gitignore`, application manifest, unfamiliar source file, or
 custom agent tool counts as existing content, except a `.gitignore` containing
-only the two City lines `genesis init` writes. Ignored files also count, except
+only lines Genesis writes (its derived-artifact lines and the managed-copies
+block). Ignored files also count, except
 installed `node_modules` dependencies. Source recognition does not depend on a
 language detector or an AI model.
 
@@ -75,7 +78,7 @@ genesis templates apply official:jskit/public
 ```
 
 The first-party JSKIT repository is
-the [JSKIT seed repository](https://github.com/vibe64-dev/seed-jskit). `public` supplies
+the [JSKIT seed repository](https://github.com/vibe64-dev/seed-jskit), whose `main` branch holds each starter in a folder. `public` supplies
 an adaptive public app; `accounts` adds local accounts, private Home and MySQL;
 `accounts-hub` is an OpenID Connect hub for one sign-in across apps.
 The framework starters live in `seed-django`, `seed-rails`, `seed-spring-boot`,
