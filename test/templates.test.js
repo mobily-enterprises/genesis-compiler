@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { addStack, applyTemplate, check, initialize, inspectProject, listTemplates } from '../src/index.js';
 import { resolveTemplate } from '../src/index/template-catalog.js';
 // Loaded for its Git isolation: this file's own Git commands read none of the machine's configuration.
-import './helpers.js';
+import { runCliInProcess } from './helpers.js';
 
 const exec = promisify(execFile);
 const stackPackages = ['genesis-stack'];
@@ -283,6 +283,20 @@ test('a remote catalogue lists its templates whatever else its branch holds', as
   await commit(source);
   const { templates } = await listTemplates({ projectRoot: target, templateSources: [{ namespace: 'remote', repository: source, branch: 'public' }] });
   assert.deepEqual(templates.map(({ id }) => id), ['remote:nodejs/public']);
+});
+
+test('genesis templates apply applies the named template of a --template-source catalogue', async (t) => {
+  const { source, target, catalog } = await fixture(t);
+  // The catalogue on a branch of its own, beside the starter's public branch.
+  await exec('git', ['switch', '--quiet', '--create', 'catalogue'], { cwd: source });
+  await writeFile(path.join(source, 'genesis.templates.json'), JSON.stringify(catalog));
+  await commit(source);
+  const revision = (await exec('git', ['rev-parse', 'public'], { cwd: source })).stdout.trim();
+  const result = await runCliInProcess(['templates', 'apply', 'remote:nodejs/public', '--project-root', target,
+    '--template-source', `remote=${source}#catalogue`]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, new RegExp(`^Applied remote:nodejs/public from .+ \\(public at ${revision}\\)\\.$`, 'mu'));
+  assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
 });
 
 test('an installed package whose template catalogue is not valid JSON is refused as a template catalogue', async (t) => {

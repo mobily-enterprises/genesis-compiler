@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { installCodex } from '../src/index.js';
+import { runCliInProcess } from './helpers.js';
 
 test('Codex plugin installer adds the Genesis marketplace and plugin idempotently', async (t) => {
   const packageManifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -46,7 +47,12 @@ fs.writeFileSync(statePath, JSON.stringify(state));
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
   };
 
-  const first = await installCodex({ environment });
+  // The first install through the command line, which hands its own environment to the installer.
+  const installed = await runCliInProcess(['codex', 'install', '--project-root', root, '--json'], {
+    environment: { FAKE_CODEX_STATE: statePath, PATH: environment.PATH },
+  });
+  assert.equal(installed.code, 0, installed.stderr);
+  const first = JSON.parse(installed.stdout);
   const second = await installCodex({ environment });
   const state = JSON.parse(await readFile(statePath, 'utf8'));
 
