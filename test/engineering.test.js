@@ -307,6 +307,48 @@ test('engineering grammar rejects ambiguous or unknown selections', async (t) =>
   assert.equal(await readFile(path.join(root, 'genesis/engineering.md'), 'utf8'), before);
 });
 
+// 24 Dec 2026 (test pass): the file's grammar refusals had no test, so a parser that took a second title, a repeated or
+// unknown section, stray text or a malformed profile id would have passed, and a broken file read as the default. Each
+// refusal is its own subtest, so one run names every one that stops refusing.
+const engineeringFile = ({ before = '', title = '# Engineering approach\n\n', profile = '- `focused.v1`', after = '' } = {}) =>
+  `${before}${title}## Profile\n\n${profile}\n\n## Project requirements\n\n- Nothing.\n${after}`;
+
+test('the engineering file refuses a missing or second title, a repeated or unknown section, stray text and a bad profile id', async (t) => {
+  for (const [name, source, code, message] of [
+    ['no title', engineeringFile({ title: '' }), 'ENGINEERING_INVALID', /needs exactly one `# Engineering approach` title/u],
+    ['a second title', engineeringFile({ after: '\n# Engineering approach\n' }), 'ENGINEERING_INVALID', /needs exactly one `# Engineering approach` title/u],
+    ['a repeated section', engineeringFile({ after: '\n## Profile\n\n- `durable.v1`\n' }), 'ENGINEERING_INVALID', /^Duplicate engineering section: Profile\.$/u],
+    ['text before the title', engineeringFile({ before: 'A preface.\n\n' }), 'ENGINEERING_INVALID', /contains content outside an engineering section/u],
+    ['text before the first section', engineeringFile({ title: '# Engineering approach\n\nAn introduction.\n\n' }), 'ENGINEERING_INVALID', /contains content outside an engineering section/u],
+    ['an unknown section', engineeringFile({ after: '\n## Notes\n\n- Extra.\n' }), 'ENGINEERING_INVALID', /needs only Profile and Project requirements sections/u],
+    ['no Project requirements', '# Engineering approach\n\n## Profile\n\n- `focused.v1`\n', 'ENGINEERING_INVALID', /needs only Profile and Project requirements sections/u],
+    ['two profiles', engineeringFile({ profile: '- `focused.v1`\n- `durable.v1`' }), 'ENGINEERING_INVALID', /exactly one bullet containing a backticked profile id/u],
+    ['a malformed profile id', engineeringFile({ profile: '- `Focused`' }), 'ENGINEERING_PROFILE_INVALID', /lowercase name followed by a version/u],
+  ]) {
+    await t.test(name, () => assert.throws(() => parseEngineeringSource(source), (error) => error.code === code && message.test(error.message)));
+  }
+});
+
+test('a broken engineering file is refused, never read as the default, and a project without one gets it from selection', async (t) => {
+  const root = await testProject(t);
+  const location = path.join(root, 'genesis/engineering.md');
+  await t.test('a broken file is refused and selecting a profile leaves it untouched', async () => {
+    const broken = engineeringFile({ after: '\n## Notes\n\n- Extra.\n' });
+    await writeFile(location, broken);
+    await assert.rejects(inspectEngineering({ projectRoot: root }), { code: 'ENGINEERING_INVALID' });
+    await assert.rejects(setEngineeringProfile({ projectRoot: root, profile: 'durable.v1' }), { code: 'ENGINEERING_INVALID' });
+    await assert.rejects(setEngineeringProfile({ projectRoot: root, profile: 'Durable' }), { code: 'ENGINEERING_PROFILE_INVALID' });
+    assert.equal(await readFile(location, 'utf8'), broken);
+  });
+  await t.test('without a file, selecting a profile writes one with no requirements', async () => {
+    await rm(location, { force: true });
+    const created = await setEngineeringProfile({ projectRoot: root, profile: 'durable.v1' });
+    assert.equal(created.status, 'updated');
+    assert.deepEqual(created.changedFiles, ['genesis/engineering.md']);
+    assert.equal(await readFile(location, 'utf8'), '# Engineering approach\n\n## Profile\n\n- `durable.v1`\n\n## Project requirements\n\n- Nothing.\n');
+  });
+});
+
 // 24 Dec 2026 (review, owner's answer to question 12): engineering requirements took Markdown headings collaboration
 // refused; both now refuse a heading line outside fenced code and keep a `#` line inside it.
 test('engineering requirements refuse Markdown headings outside fenced code and keep `#` lines inside it', () => {
