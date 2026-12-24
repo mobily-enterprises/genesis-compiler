@@ -30,6 +30,7 @@ import {
   pendingStackDecisionDiagnostics,
   pendingStackSectionsDiagnostic,
   projectOwnedStackContracts,
+  unadoptedVerificationLines,
   stackPieceContractNames,
 } from './stack-project-contracts.js';
 import { parseStackVerificationLines, requireDistinctVerificationLabels } from './stack-verification.js';
@@ -272,6 +273,10 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
       // Resources is reviewed only where the project's own declaration of a new component's resource was kept.
       reviewSections: [...new Set(newlySelectedPieces.flatMap(stackPieceContractNames))]
         .filter((name) => sections.has(name) && (name !== 'Resources' || keptResources.length > 0)),
+      // Verification stays the project's own; the prompt lists what the selected components propose that it lacks.
+      unadoptedVerification: sections.has('Verification')
+        ? unadoptedVerificationLines(stack.components, stack.verificationCommands)
+        : [],
       unresolvedSections,
     }),
   };

@@ -795,6 +795,27 @@ test('project Verification commands remain authoritative after materialization',
   }]);
 });
 
+test('stack add keeps the project Verification and lists each selected Verify line it has not adopted', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs', 'jskit'], commands: ['- Verify `unit`: `npm` `test`'] });
+  const stackPath = path.join(root, 'genesis/stack.md');
+  const section = (source) => source.match(/\n## Verification\n([\s\S]*?)(?=\n## |$)/u)[1];
+  const before = section(await readFile(stackPath, 'utf8'));
+  const added = await addStackPieces({ pieces: ['mysql', 'jskit-mysql'], projectRoot: root });
+  assert.equal(section(await readFile(stackPath, 'utf8')), before);
+  const listed = added.prompt.match(/not adopted:\n\n~~~markdown\n([\s\S]*?)\n~~~/u)[1].split('\n');
+  // jskit's `npm test` is the project's `unit` under another label: adopted. Every other line is listed, the new
+  // piece's migration history included.
+  assert.ok(listed.includes('- Verify `migration history`: `node_modules/.bin/jskit` `migration-history`'), listed.join('\n'));
+  assert.ok(listed.includes('- Verify `lint`: `npm` `run` `lint`'), listed.join('\n'));
+  assert.equal(listed.some((line) => line.endsWith(': `npm` `test`')), false, listed.join('\n'));
+
+  // A project that runs every proposed command gets no such list.
+  const all = await testProject(t, { stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'] });
+  const allAdded = await addStackPieces({ pieces: ['redis'], projectRoot: all });
+  assert.match(allAdded.prompt, /Genesis selected/u);
+  assert.doesNotMatch(allAdded.prompt, /not adopted/u);
+});
+
 /** A project that selected its Stack and then wrote its own Resources section in place of the proposed one. */
 async function projectWithOwnResources(t, { resources, ...options }) {
   const root = await testProject(t, options);

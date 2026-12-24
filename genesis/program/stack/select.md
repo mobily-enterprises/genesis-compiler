@@ -27,7 +27,11 @@ matching customization files. Resources, Environment defaults, Environment
 files, Verification, and opaque consumer sections declared by components are
 catalog proposals: selection composes each missing proposal once and writes it
 into the project Stack. Existing project sections remain authoritative and are
-identified for review rather than overwritten. Resources has one addition for
+identified for review rather than overwritten. An existing `## Verification`
+stays the project's own, its order and labels included; the preparation prompt
+lists each Verify line the selected components propose whose command it does
+not run under any label, for the agent to add where it is true of the
+application. Resources has one addition for
 the components a selection newly adds: their resources join an existing
 `## Resources` section after the project's own declarations, which stay byte
 for byte (a section declaring nothing, empty or `- Nothing.`, becomes the

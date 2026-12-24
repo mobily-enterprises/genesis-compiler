@@ -148,12 +148,23 @@ function environmentFileLines(components) {
   return files.map(({ path }) => `- Dotenv \`${path}\``);
 }
 
+const verifyLine = ({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`;
+
 function verificationLines(components) {
   const commands = distinctVerificationCommands(components);
   if (commands.length === 0) return null;
-  return commands.map(({ label, argv }) => (
-    `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`
-  ));
+  return commands.map(verifyLine);
+}
+
+/**
+ * The selected components' Verify lines, as selection would write them, whose command the project's own Verification
+ * does not run under any label. Selection never adds them to an existing section; its prompt lists them.
+ */
+export function unadoptedVerificationLines(components, projectCommands) {
+  const run = new Set(projectCommands.map(({ argv }) => JSON.stringify(argv)));
+  return distinctVerificationCommands(components)
+    .filter(({ argv }) => !run.has(JSON.stringify(argv)))
+    .map(verifyLine);
 }
 
 function componentGenesisContracts(components, sections, adopt) {
@@ -330,6 +341,7 @@ export function renderStackPreparationPrompt({
   newlySelected = [],
   projectContracts = [],
   reviewSections = [],
+  unadoptedVerification = [],
   unresolvedSections = [],
 } = {}) {
   if (newlySelected.length === 0 && materializedSections.length === 0
@@ -369,6 +381,16 @@ export function renderStackPreparationPrompt({
     ...(reviewSections.length > 0 ? [
       '',
       `These existing project contracts remained authoritative while the new components were added: ${reviewSections.map((name) => `\`## ${name}\``).join(', ')}. Reconcile them against the newly selected technology using source evidence; Genesis deliberately did not overwrite them.`,
+    ] : []),
+    ...(unadoptedVerification.length > 0 ? [
+      '',
+      'Verify lines the selected components propose that the project\'s `## Verification` has not adopted:',
+      '',
+      '~~~markdown',
+      ...unadoptedVerification,
+      '~~~',
+      '',
+      'Genesis left `## Verification` as the project wrote it. Add each line that is true of this application where the project runs it (a component\'s own Guidance may say where), and leave out the rest.',
     ] : []),
     ...(unresolvedSections.length > 0 ? [
       '',
