@@ -14,7 +14,7 @@ import { inspectProgram } from './program.js';
 import { inspectSubsystemsAtRoot } from './subsystems.js';
 import { buildArchitectureFacts } from './architecture.js';
 import { CALL_WEB_PATH, buildCallWeb } from './call-web.js';
-import { absentExtractions, extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions, storeExtractions } from './extraction-cache.js';
+import { absentExtractions, extractionCachePath, extractionCacheRoot, extractionPruneDue, loadExtractions, markExtractionsPruned, pruneExtractions, storeExtractions } from './extraction-cache.js';
 import { attachEntryFunctions, discoverEntryPoints } from './entry-points.js';
 import { runGit } from './process.js';
 import { CITY_SCHEMA_VERSION, MACHINE_CITY_SCHEMA, PROGRAM_CITY_SCHEMA } from './city-documents.js';
@@ -349,11 +349,16 @@ async function trackedCityDiagnostics(root) {
 // Call sites are only checked for presence up front. Their values are read
 // when the call web is built, after the observation reader, so a host's
 // inspector never runs beside them.
-async function prepareCallSites(root, indexers, files) {
+async function callSiteEntries(root, indexers, files) {
   const cacheRoot = await extractionCacheRoot(root, 'call-sites');
   const version = await extractorIdentity();
   const candidates = extractionCandidates(indexers, files)
     .map(entry => ({ ...entry, location: extractionCachePath(cacheRoot, { version, ...entry }) }));
+  return { cacheRoot, candidates };
+}
+
+async function prepareCallSites(root, indexers, files) {
+  const { cacheRoot, candidates } = await callSiteEntries(root, indexers, files);
   return { cacheRoot, candidates, misses: await absentExtractions(candidates), extracted: 0 };
 }
 
@@ -557,8 +562,14 @@ export async function buildProjectIndex({
     if (callWebSource !== null && await writeIfChanged(root, CALL_WEB_PATH, callWebSource)) changedFiles.push(CALL_WEB_PATH);
     if (await writeIfChanged(root, MACHINE_CITY_PATH, machine)) changedFiles.push(MACHINE_CITY_PATH);
     if (await writeIfChanged(root, PROGRAM_CITY_PATH, program)) changedFiles.push(PROGRAM_CITY_PATH);
-    await pruneExtractions(extractionRoot, cacheLocations);
-    if (callSites) await pruneExtractions(callSites.cacheRoot, callSites.candidates.map(entry => entry.location));
+    // Pruning walks the entries every worktree left, so it runs at most once a
+    // day, for both kinds, whether or not this build asked for the call web.
+    if (await extractionPruneDue(extractionRoot)) {
+      const sites = callSites || await callSiteEntries(root, indexers, files);
+      await pruneExtractions(extractionRoot, cacheLocations);
+      await pruneExtractions(sites.cacheRoot, sites.candidates.map(entry => entry.location));
+      await markExtractionsPruned(extractionRoot);
+    }
   }
   const allMatches = functions.filter((entry) => functionMatches(entry, queries));
   // Entry-point, call-web and tracked-City diagnostics are already part of the architecture's.

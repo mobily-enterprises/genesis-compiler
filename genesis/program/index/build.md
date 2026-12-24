@@ -161,8 +161,9 @@ skipping a source over 4 MiB (`CODE_INDEX_FILE_TOO_LARGE`) or one that is not
 valid UTF-8 (`CODE_INDEX_SOURCE_NOT_UTF8`) included: a failed read, a source
 that changed during indexing, an unavailable parser or a failed parse is tried
 again. Unreadable
-entries are extracted again; after each written build, entries the snapshot
-does not use and older than 14 days are deleted. Machine City is serialized in
+entries are extracted again; a written build, at most once a day (the
+`genesis-cache/pruned` marker), deletes the entries of both caches its snapshot
+does not use and older than 14 days, whether or not it built the call web. Machine City is serialized in
 parts beside its destination and compared there, so neither version is held
 whole in memory. The parent prepares missing parsers without loading them. A missing
 parser uses Genesis's pinned parser installation operation, outside the project.

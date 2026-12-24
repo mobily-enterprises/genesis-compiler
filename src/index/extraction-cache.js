@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
-import { access, readFile, readdir, rm, rmdir, stat } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { runGitText } from './process.js';
 import { compareText, writeFileAtomic } from './utils.js';
 
 export const EXTRACTION_CACHE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+// Pruning reads every entry every worktree left, so it runs at most this often.
+export const EXTRACTION_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const STORE_BATCH = 64;
 
 // Git never lists its own directory, so worktrees of one repository share
@@ -58,6 +60,22 @@ export async function storeExtractions(entries) {
   }
 }
 
+/** The file whose modification time is the cache's last pruning; `root` is one kind's root. */
+export function extractionPruneMarker(root) {
+  return path.join(path.dirname(root), 'pruned');
+}
+
+/** Whether the cache holding `root` was last pruned at least a prune interval ago, or never. */
+export async function extractionPruneDue(root, { now = Date.now() } = {}) {
+  try { return now - (await stat(extractionPruneMarker(root))).mtimeMs >= EXTRACTION_PRUNE_INTERVAL_MS; }
+  catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return true; throw error; }
+}
+
+export async function markExtractionsPruned(root) {
+  await mkdir(path.dirname(extractionPruneMarker(root)), { recursive: true });
+  await writeFile(extractionPruneMarker(root), '');
+}
+
 /** Deletes entries this snapshot does not use once they are older than the retention period. */
 export async function pruneExtractions(root, referenced, { now = Date.now(), retentionMs = EXTRACTION_CACHE_RETENTION_MS } = {}) {
   const keep = new Set(referenced);
@@ -66,13 +84,17 @@ export async function pruneExtractions(root, referenced, { now = Date.now(), ret
     let names;
     try { names = await readdir(directory); }
     catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return; throw error; }
-    for (const name of names) {
-      const location = path.join(directory, name);
-      if (depth < 2) { await visit(location, depth + 1); continue; }
-      if (keep.has(location)) continue;
-      try {
-        if (now - (await stat(location)).mtimeMs > retentionMs) { await rm(location, { force: true }); removed++; }
-      } catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
+    if (depth < 2) {
+      for (const name of names) await visit(path.join(directory, name), depth + 1);
+    } else {
+      const unused = names.map(name => path.join(directory, name)).filter(location => !keep.has(location));
+      for (let index = 0; index < unused.length; index += STORE_BATCH) {
+        await Promise.all(unused.slice(index, index + STORE_BATCH).map(async location => {
+          try {
+            if (now - (await stat(location)).mtimeMs > retentionMs) { await rm(location, { force: true }); removed++; }
+          } catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
+        }));
+      }
     }
     if (depth > 0) await rmdir(directory).catch(() => {});
   }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, symlink, utimes, writeFile } from 'node:fs/promises';
+import { readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { indexCodebase } from '../src/index.js';
@@ -7,7 +7,7 @@ import { validateArchitectureFacts } from '../src/index/architecture.js';
 import { parsePackageDiscovery } from '../src/index/stack-package-discovery.js';
 import { extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
 import { recheckNpmInputs } from '../src/index/code-indexers/npm-packages.js';
-import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot } from '../src/index/extraction-cache.js';
+import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot, extractionPruneMarker } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
 
@@ -93,6 +93,8 @@ test('installed package entry files are read from the extraction cache on the ne
   await writeFile(location, JSON.stringify(stored));
   const past = new Date(Date.now() - EXTRACTION_CACHE_RETENTION_MS - 60_000);
   await utimes(location, past, past);
+  // The second run is due to prune, as the first was.
+  await rm(extractionPruneMarker(await extractionCacheRoot(root, 'extractions')));
   assert.deepEqual(await names(), ['cachedOpen']);
   // The run that used the old entry did not prune it.
   assert.deepEqual(JSON.parse(await readFile(location, 'utf8')), stored);

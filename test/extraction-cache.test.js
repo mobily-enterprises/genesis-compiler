@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { indexCodebase } from '../src/index.js';
 import { extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
-import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions } from '../src/index/extraction-cache.js';
+import { EXTRACTION_CACHE_RETENTION_MS, EXTRACTION_PRUNE_INTERVAL_MS, extractionCachePath, extractionCacheRoot, extractionPruneMarker, loadExtractions, pruneExtractions } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
 import { usageWebProject, withoutParsers } from './helpers.js';
 
@@ -143,4 +143,28 @@ test('a source that is too large or not UTF-8 is skipped once per content, and s
     assert.deepEqual([stored.record, stored.diagnostics.map(entry => entry.code)], [null, [code]]);
   }
   assert.deepEqual(skipped(await indexCodebase({ projectRoot: root })), skipped(first));
+});
+
+test('written builds prune both caches at most once a prune interval, with or without the call web', async t => {
+  const root = await usageWebProject(t, 'python');
+  const past = new Date(Date.now() - EXTRACTION_CACHE_RETENTION_MS - 60_000);
+  const plant = async kind => {
+    const location = extractionCachePath(await extractionCacheRoot(root, kind), { version: 'old', language: 'python', variant: 'python', hash: `sha256:${kind}` });
+    await mkdir(path.dirname(location), { recursive: true });
+    await writeFile(location, '{}');
+    await utimes(location, past, past);
+    return location;
+  };
+  const present = location => readFile(location).then(() => true, () => false);
+  await indexCodebase({ projectRoot: root });
+  const unused = [await plant('extractions'), await plant('call-sites')];
+  // Pruned a moment ago: the next build walks neither cache.
+  await indexCodebase({ projectRoot: root });
+  assert.deepEqual(await Promise.all(unused.map(present)), [true, true]);
+  // A prune interval later, a build without the call web prunes both.
+  const marker = extractionPruneMarker(await extractionCacheRoot(root, 'extractions'));
+  const due = new Date(Date.now() - EXTRACTION_PRUNE_INTERVAL_MS - 60_000);
+  await utimes(marker, due, due);
+  await indexCodebase({ projectRoot: root });
+  assert.deepEqual(await Promise.all(unused.map(present)), [false, false]);
 });
