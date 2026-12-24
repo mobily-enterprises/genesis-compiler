@@ -3,7 +3,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
-import { check, inspectEnvironment } from '../src/index.js';
+import { check, inspectEnvironment, verify } from '../src/index.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 import {
   composeStackEnvironmentDefaults,
@@ -142,7 +142,7 @@ test('database integration defaults complete the selected driver without overrid
   };
   assert.equal((await inspectEnvironment({ environment: supplied, projectRoot: mysql })).status, 'ready');
 
-  const postgresql = await testProject(t, { stack: ['jskit-postgresql'] });
+  const postgresql = await testProject(t, { stack: ['jskit-postgresql'], files: { 'package.json': '{}\n' } });
   const inspected = await inspectEnvironment({ environment: {
     ...supplied,
     DB_CLIENT: 'custom-driver',
@@ -153,6 +153,12 @@ test('database integration defaults complete the selected driver without overrid
     value: 'pg',
     sources: ['project'],
   }]);
+  // The commands run with the default where the host gives none, and with the host's own value where it does.
+  for (const [environment, client] of [[supplied, 'pg'], [{ ...supplied, DB_CLIENT: 'custom-driver' }, 'custom-driver']]) {
+    const seen = [];
+    await verify({ environment, processRunner: async (_command, _args, options) => seen.push(options.env.DB_CLIENT), projectRoot: postgresql });
+    assert.ok(seen.length > 0 && seen.every((value) => value === client), `${client}: ${seen}`);
+  }
 });
 
 test('stack add preserves project environment files and they affect Stack identity', async (t) => {

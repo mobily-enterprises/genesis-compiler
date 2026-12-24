@@ -317,6 +317,8 @@ test('shots handover reads a Master run\'s state with the same Git processes how
     const cost = await gitWork(() => assert.rejects(handoverScreenshots({ projectRoot: root, pass: 'ux-pass' }), { code: 'SHOTS_HANDOVER_REFUSED' }));
     processes[passes.length] = cost.processes;
   }
+  // The counter saw the hand-over's Git processes: equal counts of none would prove nothing.
+  assert.ok(processes[1] > 0, 'the hand-over\'s Git processes are counted');
   assert.equal(processes[all.length], processes[1]);
 });
 
@@ -339,6 +341,7 @@ test('shots changed reads no more history than the commits its pictures were tak
   const cost = await gitWork(async () => { changed = await changedScreenshots({ projectRoot: root, pass: 'ui-pass' }); });
   // The earlier commit's pictures are still found.
   assert.deepEqual([changed.unchanged, changed.changed.length], [shotsOf(b, 'home'), shotsOf(a, 'settings').length]);
-  // A full commit id is 41 bytes a line: far fewer than the 300 old commits' were read.
+  // A full commit id is 41 bytes a line: far fewer than the 300 old commits' were read, though some were.
+  assert.ok(cost.processes > 0 && cost.bytes > 0, `${cost.processes} Git processes printed ${cost.bytes} bytes`);
   assert.ok(cost.bytes < 41 * 30, `${cost.bytes} bytes read from Git`);
 });

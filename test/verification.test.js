@@ -192,6 +192,15 @@ test('checking verification evidence reads no file Git knows unchanged, so its w
     const { result, opened } = await projectFilesOpened(root, verification);
     assert.equal(result, 'current');
     assert.deepEqual(opened.filter((file) => file.startsWith('src/')), [], `${count} files`);
+    // The recorder sees the reads Genesis makes: a new file whose name holds a line break is read in this process to
+    // be hashed, so an empty list above is no blind recorder's.
+    if (count === 3 && process.platform !== 'win32') {
+      const unusual = 'src/line\nbreak.js';
+      await writeFile(path.join(root, unusual), 'export const unusual = 1;\n');
+      const control = await projectFilesOpened(root, verification);
+      assert.deepEqual([control.result, control.opened.filter((file) => file.startsWith('src/'))], ['stale', [unusual]]);
+      await rm(path.join(root, unusual));
+    }
 
     await writeFile(path.join(root, 'src/part0.js'), 'export const part0 = -1;\n');
     assert.equal(await verification(), 'stale');
