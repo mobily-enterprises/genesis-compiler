@@ -1197,7 +1197,8 @@ test('a pass run commits its own work as it goes and says what now behaves diffe
   for (const { pass, prompt } of await deepRuns(t)) {
     assert.match(prompt, /Commit your own work as you go, in small commits of one checklist item or\s+concern each, every message saying what changed and why/u, pass.id);
     assert.match(prompt, /Stage only this run's changes, never other\s+people's edits\./u, pass.id);
-    assert.match(prompt, /Nothing of this run stays uncommitted at the end; this replaces the skill's\s+instruction to leave the pass as uncommitted work\./u, pass.id);
+    // 24 Dec 2026 (review): the override named only the skill, while the prompt's own head says the same thing.
+    assert.match(prompt, /Nothing of this run stays uncommitted at the end; this replaces the\s+instruction, in this prompt and in the skill, to leave the pass as uncommitted\s+work\./u, pass.id);
     assert.match(prompt, /List every unticked item with its reason, and every commit of the run\./u, pass.id);
     assert.match(prompt, /A pass whose contract keeps behaviour, such as Deslop, states that behaviour\s+is unchanged and how that was proven; any other pass states plainly what now\s+behaves differently\./u, pass.id);
     // It never records the pass: the person, or the host on their behalf, declares it finished.

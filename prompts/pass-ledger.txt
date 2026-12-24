@@ -109,8 +109,9 @@ Changes and commits
   concern each, every message saying what changed and why, so each step can be
   reviewed and undone on its own. Stage only this run's changes, never other
   people's edits.
-- Nothing of this run stays uncommitted at the end; this replaces the skill's
-  instruction to leave the pass as uncommitted work.
+- Nothing of this run stays uncommitted at the end; this replaces the
+  instruction, in this prompt and in the skill, to leave the pass as uncommitted
+  work.
 - The run's own changes are checked by one review: every change since the
   commit the run started from, diff by diff. Where the host reviews the run's
   changes after it, such as a plan's Review and Deslop, that is this review;
