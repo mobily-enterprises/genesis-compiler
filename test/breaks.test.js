@@ -6,8 +6,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { applyBreak, breakStatus, revertBreak, runWithBreak } from '../src/index.js';
-import { countedWork, runCliInProcess, testProject } from './helpers.js';
+import { applyBreak, breakStatus, revertBreak, runWithBreak, setProcessStarter } from '../src/index.js';
+import { countedWork, hostStarter, runCliInProcess, testProject } from './helpers.js';
 
 const SOURCE = 'export function allowed(user) {\n  return user.isOwner;\n}\n\nexport const other = 1;\n';
 
@@ -371,6 +371,32 @@ test('break run in a repository with no commit yet is refused, leaving no copy b
   });
   const git = (args) => promisify(execFile)('git', args, { cwd: root });
   assert.equal((await git(['worktree', 'list', '--porcelain'])).stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1);
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
+});
+
+// 24 Dec 2026 (test pass): when Git cannot remove the copy, it is deleted and Git's record of it pruned; this had no test.
+test('break run deletes its copy and prunes Git\'s record of it when Git cannot remove it', async (t) => {
+  if (process.platform === 'win32') return;
+  const { root, worktrees } = await breakProject(t);
+  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  const calls = [];
+  const own = hostStarter(calls);
+  // Git refuses to remove the worktree, as when a file in it is held open.
+  const previous = setProcessStarter((command, args, options) => {
+    if (command === 'git' && args.includes('worktree') && args.includes('remove')) throw new Error('worktree remove refused');
+    return own(command, args, options);
+  });
+  let output = '';
+  let status;
+  try {
+    status = await runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, stdout: { write: (chunk) => { output += chunk; } },
+      command: [process.execPath, '-e', 'process.stdout.write(process.cwd())'] });
+  } finally {
+    setProcessStarter(previous);
+  }
+  const pruned = calls.some(({ command, args }) => command === 'git' && args.includes('worktree') && args.includes('prune'));
+  assert.deepEqual({ status, copyLeft: existsSync(output), pruned, worktrees: await worktrees() },
+    { status: 0, copyLeft: false, pruned: true, worktrees: 1 });
   assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
 });
 
