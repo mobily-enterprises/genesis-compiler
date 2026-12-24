@@ -174,3 +174,19 @@ test('on Windows, parsers install with npm itself even when pnpm or Yarn started
   for (const other of ['C:\\pnpm\\bin\\pnpm.cjs', 'C:\\yarn\\bin\\yarn.js', undefined]) assert.equal(npmCliPath({ npm_execpath: other }, 'win32', node), bundled, other);
   assert.equal(npmCliPath({ npm_execpath: 'C:\\pnpm\\bin\\pnpm.cjs' }, 'linux', '/usr/bin/node'), null);
 });
+
+test('a damaged installation is kept and refused with the folder to remove and the install to rerun', async (t) => {
+  const f = await fixture(t);
+  const options = { directory: f.directory, languages: ['python'], environment: f.environment };
+  await installParsers(options);
+  const installed = path.join(f.directory, 'python/0.0.6', `${process.platform}-${process.arch}`);
+  await rm(path.join(installed, 'node_modules/@ast-grep/lang-python/index.js'));
+  const fix = `Remove ${installed}, then run genesis parsers install python.`;
+  for (const operation of [verifyParsers, installParsers]) {
+    await assert.rejects(operation(options), error => error.code === 'PARSER_INSTALL_INVALID' && error.message.endsWith(fix), operation.name);
+  }
+  await access(installed);
+  await rm(installed, { recursive: true });
+  await installParsers(options);
+  await verifyParsers(options);
+});

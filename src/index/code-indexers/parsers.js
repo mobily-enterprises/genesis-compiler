@@ -76,7 +76,8 @@ async function installedParser(definition, directory) {
     await access(entry);
     return { entry, packageRoot };
   } catch (error) {
-    throw new GenesisError('PARSER_INSTALL_INVALID', `Parser installation is invalid at ${directory}: ${error.message}`, { directory });
+    // A damaged version is kept for inspection, so the message names the deliberate fix.
+    throw new GenesisError('PARSER_INSTALL_INVALID', `Parser installation is invalid at ${directory}: ${error.message} Remove ${directory}, then run genesis parsers install ${definition.language}.`, { directory });
   }
 }
 
