@@ -98,17 +98,17 @@ recorded commit records the pass when it is declared finished. Requests Genesis 
 the changes since commit <commit>, …` and `<Title> deeply: the changes since
 base commit <commit>, …`), are still read as these runs.
 
-Both are worked through with a checklist, as [How a pass reads every
-file](#how-a-pass-reads-every-file) says, and both are the pass, recorded once
-declared finished, so a whole run followed by runs since the last one covers
-every change. A pass that has never completed offers the whole run only. When a
-prompt's request is one of these requests, alone or as the last paragraph after
-a host's own framing, Genesis adds a `PASS RUN` section stating the run's scope
-and a `PASS LEDGER` section. Genesis recognises the exact text it wrote and reads
-nothing into other wording: a bare `Deslop`, a Deslop of one commit or of the
-agent's own changes, a narrowed pass, or other wording of a run request
-(`Deslop the whole app` without its full stop, or inside a longer paragraph)
-gets neither and is never the pass.
+Both are worked through with a ledger and a checklist, as [How a pass reads
+every file](#how-a-pass-reads-every-file) says, and both are the pass, recorded
+once declared finished, so a whole run followed by runs since the last one
+covers every change. A pass that has never completed offers the whole run only.
+When a prompt's request is one of these requests, alone or as the last
+paragraph after a host's own framing, Genesis adds a `PASS RUN` section stating
+the run's scope and a `PASS LEDGER` section. Genesis recognises the exact text
+it wrote and reads nothing into other wording: a bare `Deslop`, a Deslop of one
+commit or of the agent's own changes, a narrowed pass, or other wording of a
+run request (`Deslop the whole app` without its full stop, or inside a longer
+paragraph) gets neither and is never the pass.
 
 ```bash
 genesis prompt --task deslop "Deslop the whole app."
@@ -210,14 +210,15 @@ pass's skill adds only what its lens puts on the checklist, under its own
   a commit; or the command and the refusal it saw. Prose alone never ticks an
   item the pass asks to prove, and an item not done stays unticked with its
   reason: work for the run's next turn, or a question for the person.
-- **Parts and agents.** The run follows the subsystem map
-  (`genesis/subsystems.md`, otherwise the top-level source folders), biggest
-  files first. Where the host can run several agents, each part goes to its
-  own agent, as many as the host's test budget and limits allow, with the
-  checklist as their shared record; the agents run focused checks only, and the
-  coordinating agent does the cross-subsystem pass, which each lens names, and
-  the end of the run: the whole-suite question, and the run if the person allows
-  it. A host that runs one agent works through the parts in turn.
+- **Several agents.** The run shares the ledger's files along the subsystem
+  map (`genesis/subsystems.md`, otherwise the top-level source folders),
+  biggest files first. Where the host can run several agents, each share goes
+  to its own agent, as many as the host's test budget and limits allow, and
+  each helper writes its report, listing the files it read in full, in the
+  pass's folder; the agents run focused checks only, and the coordinating agent
+  does the cross-subsystem item, which each lens names, and the end of the run:
+  the whole-suite question, and the run if the person allows it. A host that
+  runs one agent works through the ledger itself.
 - **Changes.** The engineering approach's refactor rule applies, and each pass
   keeps its own limits: Deslop's cleanups still keep behaviour, and a defect it
   finds is a separate fix with its own test.
@@ -226,12 +227,13 @@ pass's skill adds only what its lens puts on the checklist, under its own
   uncommitted, and ends with lint and the tests covering its changes passing,
   in one run, on the final tree, and the question about one whole-suite run.
   It never records the pass: see [The pass record](#the-pass-record).
-- **Report.** It opens with the checklist count, for example "212 of 212 items
-  ticked with evidence", says how many ticks rest on each kind of evidence,
-  lists every unticked item with its reason and every commit, says whether it
-  ran with several agents or as one, and states what now behaves differently,
-  or, for a pass that keeps behaviour, that behaviour is unchanged and how that
-  was proven.
+- **Report.** It opens with the files read in full out of the ledger, for
+  example "196 of 196 files read in full", and the checklist count, for example
+  "24 of 24 items ticked with evidence", says how many ticks rest on each kind
+  of evidence, lists every unticked item with its reason and every commit, says
+  whether it ran with several agents or as one, and states what now behaves
+  differently, or, for a pass that keeps behaviour, that behaviour is unchanged
+  and how that was proven.
 
 ## Reports
 
@@ -326,7 +328,7 @@ end, only with the person's OK. It is explicit, like every pass.
   `PASS LEDGER` guidance is written once and never copied into the Master pass. Each pass
   reads every file of its ledger in full under its own lens, never one
   reading for several passes' lenses. The pass's
-  parts go to several agents where the host can run them; the passes
+  files go to several agents where the host can run them; the passes
   themselves run one after another, because each starts from the tree the last
   one committed. A pass that does not apply to the software, such as the UI
   pass for software with no screens, is skipped with its reason; none is
@@ -651,10 +653,10 @@ newer code when the person runs the Master pass again later: each pass then
 reads only its diff since the commit it was recorded at (the Master pass's
 `MASTER PASS` section gives each pass its own commit; a pass with none runs
 over the whole app), and whether to run it again is the person's call. A run's own commits move the lines below them, so
-a run since a commit never trusts the line numbers its checklist was written
-with: right before reading each part it lists the ranges again (same `--since`
+a run since a commit never trusts the line numbers its ledger was written
+with: right before reading a file's ranges it lists them again (same `--since`
 commit), which works them out in the code as it is now, and reads them there.
-The checklist stays as written; its numbers only name each range. Passes that
+The ledger stays as written; its numbers only name each range. Passes that
 take screenshots (quality, user experience and UI, with visual identity or UI
 masterclass when named) sit next to each other in the order, so each pass's
 handover screenshots show the very commit the next one starts from. The whole

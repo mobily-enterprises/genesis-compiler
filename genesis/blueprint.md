@@ -364,7 +364,7 @@ the ones a person names, one after another in a fixed order
 its changes passing in one run before the next starts and a pass's questions stopping it until they are
 answered; the whole test suite runs once, at its end, only with the person's
 OK, and no pass inside it, the Test pass's measurement included, starts a whole
-run of its own, since the person decides when one happens; it keeps a ledger so an interrupted Master pass
+run of its own, since the person decides when one happens; it keeps a Master ledger so an interrupted Master pass
 continues, gives one combined report, is recorded with every pass it ran once
 it is declared finished,
 and, once one has completed, also runs over the changes since it, each pass
@@ -378,7 +378,7 @@ changes within it. They see newer code when the person runs the Master pass
 again later, each pass then reading only its changes since its own recorded
 commit, a pass with none running over the whole app, and whether to do so is
 the person's call. A run works its changed ranges out again right before
-reading each part, never trusting the line numbers its checklist was written
+reading a file's ranges, never trusting the line numbers its ledger was written
 with. Each pass is recorded at the
 commit it saw through, a pass that never settled keeps its old record, and
 every step is logged as events from which Genesis keeps a status a host can
@@ -398,7 +398,7 @@ one plain line on where the run stands, and
 in the pass folder. A pass's run over the changes since any commit in the history reads
 every changed range, but only a run
 since the pass's own recorded commit records it; requests name the run plainly, without "deeply", and
-those written before still work. The ledger shows the running pass's steps in one shape a host can show.
+those written before still work. The Master ledger shows the running pass's steps in one shape a host can show.
 Passes that prove their work with screenshots (quality, user experience and UI, and the identity and
 UI masterclass passes when named) run back to back in a Master pass, after the speed pass,
 all shooting one width and theme set; they keep their screenshots in
