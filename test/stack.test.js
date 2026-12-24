@@ -1472,3 +1472,12 @@ test('a malformed project Resources section is refused as the project Stack, not
   await assert.rejects(readStack(root), (error) => error.code === 'STACK_RESOURCES_INVALID'
     && error.details.path === 'genesis/stack.md');
 });
+
+test('a project Verification of - Nothing. declares no commands, as every other contract section may', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs', 'express'], materializeContracts: false, syncSkills: false, commands: ['- Nothing.'],
+  });
+  const stack = await readStack(root);
+  assert.deepEqual(stack.verificationCommands, []);
+  assert.equal(stack.pendingSections.some(({ name }) => name === 'Verification'), false);
+});

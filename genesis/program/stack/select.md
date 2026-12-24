@@ -88,6 +88,8 @@ until the project re-runs `genesis stack add` or authors the section. A catalog
 update therefore neither breaks reading the Stack nor silently substitutes new
 operational behavior; Environment defaults the selected components now propose
 with conflicting values stay such a pending proposal, which adopting refuses.
+A project `## Verification` of `- Nothing.`, like an empty one, declares no
+commands, as in every other contract section.
 
 ## Implementation map
 

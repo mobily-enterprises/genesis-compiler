@@ -209,11 +209,14 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
     sections,
   });
   const { addedResources, keptResources } = projectContracts;
-  const verificationLines = projectContracts.verificationLines === null ? null : parseStackVerificationLines(
+  const verificationCommands = projectContracts.verificationLines === null ? null : parseStackVerificationLines(
     projectContracts.verificationLines,
     { path: STACK_PATH },
-  )
-    .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
+  );
+  // A Verification that declares none (empty, or `- Nothing.`) stays as the project wrote it.
+  const verificationLines = verificationCommands === null ? null : verificationCommands.length === 0
+    ? projectContracts.verificationLines
+    : verificationCommands.map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
   const resourceLines = projectContracts.resourceLines;
   parseStackResourceLines(resourceLines === null ? undefined : resourceLines, { path: STACK_PATH });
   const environmentDefaultLines = projectContracts.environmentDefaultLines;
