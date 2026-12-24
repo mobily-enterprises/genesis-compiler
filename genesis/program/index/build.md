@@ -147,9 +147,13 @@ The files are derived navigation data: warnings are reported without blocking
 ordinary work, and neither projection claims complete runtime behavior,
 semantic correctness, or actual duplication.
 
-Indexing uses one finite child per request, for the files whose extraction is
-not cached. It registers the required languages once (as required by ast-grep),
-returns extracted facts and exits, releasing native parser memory; while it
+Indexing uses finite children, one at a time, for the files whose extraction
+is not cached, in batches of at most 2,000 files or 16 MiB of source (a larger
+file alone), each with its own time and output limit. A failed batch is one
+`CODE_INDEXER_FAILED` diagnostic naming its files; cached results and the
+other batches are kept, and nothing of it is cached. Each child registers the
+required languages once (as required by ast-grep), returns extracted facts and
+exits, releasing native parser memory; while it
 runs, it collects garbage after every 512 Ki characters of parsed source so
 released syntax trees do not accumulate. Per-file functions, symbols,
 dependencies and parse diagnostics are cached under

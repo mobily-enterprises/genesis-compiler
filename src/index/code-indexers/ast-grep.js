@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { open, readFile } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -999,11 +999,34 @@ export const astGrepCodeIndexers = new Map(
 // an unavailable parser or a failed parse is tried again by the next run.
 const CONTENT_DIAGNOSTICS = new Set(['CODE_INDEX_PARSE_RECOVERED', 'CODE_INDEX_PYTHON_EXPORTS_PARTIAL', 'CODE_INDEX_FILE_TOO_LARGE', 'CODE_INDEX_SOURCE_NOT_UTF8']);
 
+// Each worker parses a bounded batch, so its time, memory and output stay
+// bounded whatever the project's size; its output limit leaves room for call
+// sites, which are larger than the source they describe.
+const WORKER_BATCH = Object.freeze({ files: 2000, bytes: 16 * 1024 * 1024, outputBytes: 512 * 1024 * 1024, timeoutMs: 180_000 });
+
+// Consecutive files up to the batch's file count and source bytes; a file
+// larger than the byte budget is a batch of its own.
+async function workerBatches(projectRoot, files, limits) {
+  const sizes = [];
+  for (let index = 0; index < files.length; index += 64) {
+    sizes.push(...await Promise.all(files.slice(index, index + 64).map(file => stat(path.join(projectRoot, file.path)).then(info => info.size, () => 0))));
+  }
+  const batches = [];
+  let current = []; let bytes = 0;
+  files.forEach((file, index) => {
+    if (current.length && (current.length >= limits.files || bytes + sizes[index] > limits.bytes)) { batches.push(current); current = []; bytes = 0; }
+    current.push(file); bytes += sizes[index];
+  });
+  if (current.length) batches.push(current);
+  return batches;
+}
+
 // ast-grep permits one registration per process. A finite indexing child loads
 // this request's languages once and releases every native parser when it exits.
 // With a cache root, it parses only files whose extraction is not cached; the
 // result is the same as extracting every file.
-export async function extractCodeIndexes({ indexers, files, projectRoot, signal, callSites = [], cacheRoot = null }) {
+export async function extractCodeIndexes({ indexers, files, projectRoot, signal, callSites = [], cacheRoot = null, batch = {} }) {
+  const limits = { ...WORKER_BATCH, ...batch };
   const selected = indexers.filter(id => astGrepCodeIndexers.has(id));
   const diagnostics = indexers.filter(id => !astGrepCodeIndexers.has(id)).map(id => ({
     code: 'CODE_INDEXER_UNAVAILABLE', message: `No installed code indexer exists for ${id}.`,
@@ -1017,6 +1040,7 @@ export async function extractCodeIndexes({ indexers, files, projectRoot, signal,
   for (const [id, entries] of candidates) cached.set(id, cacheRoot ? await loadExtractions(cacheRoot, entries) : { values: new Map(), misses: entries });
   const wanted = new Set([...[...cached.values()].flatMap(value => value.misses.map(entry => entry.path)), ...callSites]);
   let extracted = [];
+  const failed = new Set();
   if (wanted.size) {
     const sent = files.filter(file => wanted.has(file.path));
     const languages = [];
@@ -1028,17 +1052,27 @@ export async function extractCodeIndexes({ indexers, files, projectRoot, signal,
       }
     }
     const { registrations, errors } = await prepareCodeParsers(languages);
-    try {
-      const result = await runProcess(process.execPath, ['--expose-gc', fileURLToPath(new URL('./worker.js', import.meta.url))], {
-        input: JSON.stringify({ indexers: selected, files: sent, projectRoot, registrations, errors, callSites }),
-        signal: signal || parserAbortSignal(), timeoutMs: 180_000, code: 'CODE_INDEXER_FAILED',
-      });
-      extracted = JSON.parse(result.stdout.toString('utf8'));
-    } catch (error) {
-      if (error.code === 'PROCESS_ABORTED') throw error;
-      return { contributions: [], diagnostics: [...diagnostics, {
-        ...asDiagnostic(error), code: 'CODE_INDEXER_FAILED',
-      }], cacheLocations };
+    extracted = selected.map(() => ({ files: [], diagnostics: [] }));
+    // A failed batch loses only its own files: cached results and the other
+    // batches stay, and nothing of it is cached, so the next run tries it again.
+    for (const chunk of await workerBatches(projectRoot, sent, limits)) {
+      const paths = new Set(chunk.map(file => file.path));
+      try {
+        const result = await runProcess(process.execPath, ['--expose-gc', fileURLToPath(new URL('./worker.js', import.meta.url))], {
+          input: JSON.stringify({ indexers: selected, files: chunk, projectRoot, registrations, errors, callSites: callSites.filter(file => paths.has(file)) }),
+          signal: signal || parserAbortSignal(), timeoutMs: limits.timeoutMs, maxBytes: limits.outputBytes, code: 'CODE_INDEXER_FAILED',
+        });
+        JSON.parse(result.stdout.toString('utf8')).forEach((value, index) => {
+          extracted[index].files.push(...value.files);
+          extracted[index].diagnostics.push(...value.diagnostics);
+        });
+      } catch (error) {
+        if (error.code === 'PROCESS_ABORTED') throw error;
+        for (const file of chunk) failed.add(file.path);
+        const { message } = asDiagnostic(error);
+        diagnostics.push({ ...asDiagnostic(error), code: 'CODE_INDEXER_FAILED', path: chunk[0].path,
+          message: `${message} ${chunk.length === 1 ? 'This file was' : `These ${chunk.length} files, from ${chunk[0].path}, were`} not indexed.` });
+      }
     }
   }
   // Reassemble each indexer's files and per-file diagnostics in candidate order.
@@ -1061,7 +1095,7 @@ export async function extractCodeIndexes({ indexers, files, projectRoot, signal,
         const { bytes, lines, functions, symbols, dependencies } = value.record || {};
         record = value.record && { path: entry.path, language: id, role: fileRole(entry.path), mode: entry.mode, bytes, lines, hash: entry.hash, functions, symbols, dependencies };
         fileDiagnostics = value.diagnostics.map(diagnostic => ({ ...diagnostic, path: entry.path }));
-      } else if (cacheRoot && missed.has(entry.path) && fileDiagnostics.every(diagnostic => CONTENT_DIAGNOSTICS.has(diagnostic.code))) {
+      } else if (cacheRoot && missed.has(entry.path) && !failed.has(entry.path) && fileDiagnostics.every(diagnostic => CONTENT_DIAGNOSTICS.has(diagnostic.code))) {
         const value = record ? { bytes: record.bytes, lines: record.lines, functions: record.functions, symbols: record.symbols, dependencies: record.dependencies } : null;
         // Diagnostics keep their member order; the path is the reader's own.
         stored.push({ location: entry.location, value: { record: value, diagnostics: fileDiagnostics.map(diagnostic => ({ ...diagnostic, path: '' })) } });

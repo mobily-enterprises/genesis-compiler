@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, readdir, rename, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import { indexCodebase } from '../src/index.js';
-import { extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
+import { extractCodeIndexes, extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
 import { EXTRACTION_CACHE_RETENTION_MS, EXTRACTION_PRUNE_INTERVAL_MS, extractionCachePath, extractionCacheRoot, extractionPruneMarker, loadExtractions, pruneExtractions } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
 import { usageWebProject, withoutParsers } from './helpers.js';
@@ -167,4 +168,31 @@ test('written builds prune both caches at most once a prune interval, with or wi
   await utimes(marker, due, due);
   await indexCodebase({ projectRoot: root });
   assert.deepEqual(await Promise.all(unused.map(present)), [false, false]);
+});
+
+test('extraction runs in bounded worker batches, and a failed batch loses only its own files', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-batches-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cacheRoot = path.join(root, '.cache');
+  const sources = { 'a.js': 'export function a() {}\n', 'b.js': 'export function b() {}\n', 'c.js': 'export function c() {}\n' };
+  for (const [file, source] of Object.entries(sources)) await writeFile(path.join(root, file), source);
+  const files = names => names.map(name => ({ path: name, hash: sha256(sources[name]), mode: 0o100644 }));
+  const extract = (names, batch) => extractCodeIndexes({ indexers: ['javascript'], files: files(names), projectRoot: root, cacheRoot, batch });
+  const indexed = result => result.contributions.flatMap(contribution => contribution.files.map(file => file.path)).sort();
+  const location = name => extractionCachePath(cacheRoot, { version, language: 'javascript', variant: 'JavaScript', hash: sha256(sources[name]) });
+  const version = await extractorIdentity();
+  const cached = name => readFile(location(name)).then(() => true, () => false);
+
+  // One file per worker: every file is still indexed and cached.
+  const split = await extract(['a.js', 'b.js'], { files: 1 });
+  assert.deepEqual([indexed(split), split.diagnostics], [['a.js', 'b.js'], []]);
+  assert.deepEqual([await cached('a.js'), await cached('b.js')], [true, true]);
+
+  // A worker whose output passes its limit fails; the cached files stay and the failed one is named and not cached.
+  const failed = await extract(['a.js', 'b.js', 'c.js'], { outputBytes: 16 });
+  assert.deepEqual(indexed(failed), ['a.js', 'b.js']);
+  assert.deepEqual(failed.diagnostics.map(entry => [entry.code, entry.path]), [['CODE_INDEXER_FAILED', 'c.js']]);
+  assert.match(failed.diagnostics[0].message, /This file was not indexed\./u);
+  assert.equal(await cached('c.js'), false);
+  assert.deepEqual(indexed(await extract(['a.js', 'b.js', 'c.js'])), ['a.js', 'b.js', 'c.js']);
 });
