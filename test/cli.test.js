@@ -370,7 +370,7 @@ test('missing Stack resources remain visible in prompts and block only verificat
   const verification = await runCliInProcess(['verify', '--project-root', root, '--json'], { environment });
   assert.equal(verification.code, 2);
   assert.equal(JSON.parse(verification.stdout).status, 'blocked');
-  await assert.rejects(readFile(path.join(root, '.genesis/verification.json'), 'utf8'));
+  await assert.rejects(readFile(path.join(root, '.genesis/verification.json'), 'utf8'), { code: 'ENOENT' });
 });
 
 test('CLI verify runs declared commands and records passing evidence', async (t) => {
@@ -436,6 +436,34 @@ test('the CLI names the line and text of a Stack section entry it refuses', asyn
   assert.ok(failed.stderr.includes(`STACK_VERIFICATION_INVALID: ${where}`), failed.stderr);
   const checked = await runCliInProcess(['check', '--project-root', root]);
   assert.ok(checked.stdout.includes(`STACK_VERIFICATION_INVALID: ${where}`), checked.stdout);
+});
+
+// A check that stops at a malformed file names that area invalid, leaves the areas it never read unknown, says what is
+// wrong, and exits 2.
+const checkAreasUnread = (from) => ['Collaboration approach', 'Engineering approach', 'Stack', 'Agent Skills', 'Program', 'Environment',
+  'Stack extensions', 'Resource inputs', 'Verification'].slice(from).map((area) => `${area}: unknown`);
+
+test('CLI check names a Blueprint without a description invalid, and every area after it unknown', async (t) => {
+  const root = await testProject(t, { stack: [], syncSkills: false });
+  await writeFile(path.join(root, 'genesis/blueprint.md'), '# Blueprint\n\n');
+  const checked = await runCliInProcess(['check', '--project-root', root]);
+  assert.equal(checked.code, 2, checked.stderr);
+  assert.deepEqual(checked.stdout.split('\n'), [
+    'Project format: 3 (current; CLI supports 3)', 'Blueprint: invalid', ...checkAreasUnread(0),
+    'BLUEPRINT_INVALID: Blueprint needs a product description.', 'Blueprint needs a product description.', 'Check: invalid', '',
+  ]);
+});
+
+test('CLI check names a malformed engineering approach invalid, after a valid Blueprint', async (t) => {
+  const root = await testProject(t, { stack: [], syncSkills: false });
+  await writeFile(path.join(root, 'genesis/engineering.md'), '# Engineering approach\n\nStray words.\n');
+  const checked = await runCliInProcess(['check', '--project-root', root]);
+  assert.equal(checked.code, 2, checked.stderr);
+  const outside = 'genesis/engineering.md contains content outside an engineering section.';
+  assert.deepEqual(checked.stdout.split('\n'), [
+    'Project format: 3 (current; CLI supports 3)', 'Blueprint: valid', 'Collaboration approach: unknown', 'Engineering approach: invalid',
+    ...checkAreasUnread(2), `ENGINEERING_INVALID: ${outside}`, outside, 'Check: invalid', '',
+  ]);
 });
 
 // 24 Dec 2026: the CLI took -h or --help anywhere for the help, even among the words after --.
@@ -512,30 +540,67 @@ test('CLI help names exactly the prompt tasks', async () => {
   assert.deepEqual(tasks?.toSorted(), [...PROMPT_TASKS].sort());
 });
 
-// Each refusal of the command line itself names its own code, before anything runs.
-test('CLI refuses extra arguments, a template source without a namespace and an unknown or inapplicable root mode', async (t) => {
+// Each refusal of the command line itself names its own code, before anything runs. A code several refusals share
+// (an option outside its commands, a malformed argument) is told apart by its message, which names what to change.
+test('CLI refuses each malformed command line with its own code, and an option outside its commands by name', async (t) => {
   // A folder of no project: a command line wrongly accepted fails there too, and changes nothing anywhere.
   const empty = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
   t.after(() => rm(empty, { recursive: true, force: true }));
   const cases = [
     [['init', 'extra'], 'CLI_EXTRA_ARGUMENT'],
     [['verify', 'extra'], 'CLI_EXTRA_ARGUMENT'],
+    [['migrate', 'extra'], 'CLI_EXTRA_ARGUMENT'],
     [['stack', 'list', 'extra'], 'CLI_EXTRA_ARGUMENT'],
     [['engineering', 'list', 'extra'], 'CLI_EXTRA_ARGUMENT'],
+    [['engineering', 'show', 'focused.v1', 'durable.v1'], 'CLI_EXTRA_ARGUMENT'],
     [['collaboration', 'show', 'extra'], 'CLI_EXTRA_ARGUMENT'],
+    [['parsers', 'list', 'go'], 'CLI_EXTRA_ARGUMENT'],
     [['templates', 'list', '--template-source', 'repository-only'], 'CLI_TEMPLATE_SOURCE_INVALID'],
     [['templates', 'list', '--template-source', '=repository'], 'CLI_TEMPLATE_SOURCE_INVALID'],
-    [['check', '--root-mode', 'nested'], 'CLI_ARGUMENT_INVALID'],
+    [['check', '--root-mode', 'nested'], 'CLI_ARGUMENT_INVALID', 'Use --root-mode repository or --root-mode directory.'],
     [['parsers', 'list', '--root-mode', 'directory'], 'CLI_OPTION_NOT_APPLICABLE'],
+    [['parsers', 'remove'], 'CLI_PARSER_ACTION_REQUIRED'],
+    [['templates', 'apply'], 'CLI_TEMPLATE_ACTION_REQUIRED'],
+    [['collaboration', 'reset'], 'CLI_COLLABORATION_ACTION_REQUIRED'],
+    [['stack', 'remove', 'nodejs'], 'CLI_STACK_ACTION_REQUIRED'],
+    [['stack', 'add'], 'CLI_STACK_PIECE_REQUIRED'],
+    [['engineering', 'drop'], 'CLI_ENGINEERING_ACTION_REQUIRED'],
+    [['engineering', 'set'], 'CLI_ENGINEERING_PROFILE_REQUIRED'],
+    [['skills'], 'CLI_SKILLS_ACTION_REQUIRED'],
+    [['skills', 'list'], 'CLI_SKILLS_ACTION_REQUIRED'],
+    [['codex'], 'CLI_CODEX_ACTION_REQUIRED'],
+    [['context'], 'CONTEXT_PATH_REQUIRED'],
+    [['inspect', 'everything'], 'CLI_INSPECT_TARGET_REQUIRED'],
+    [['inspect', 'section'], 'CLI_INSPECT_TARGET_REQUIRED'],
+    [['hook', 'start'], 'CLI_HOOK_ACTION_REQUIRED'],
+    [['shots', 'prune'], 'CLI_SHOTS_PRUNE_OWNER_REQUIRED'],
+    [['shots', 'prune', '--stale', '--all'], 'CLI_SHOTS_PRUNE_OWNER_REQUIRED'],
+    [['shots', 'list', '--stale'], 'CLI_OPTION_NOT_APPLICABLE', 'Option --stale applies only to shots prune.'],
+    [['check', '--pass', 'review'], 'CLI_OPTION_NOT_APPLICABLE',
+      'Option --pass applies only to inspect changes and shots take, changed, handover and prune.'],
+    [['check', '--seen', 'review=abc1234'], 'CLI_OPTION_NOT_APPLICABLE', 'Option --seen applies only to passes done.'],
+    [['passes', 'done', 'review', '--seen', 'review'], 'CLI_ARGUMENT_INVALID', 'Use --seen <pass>=<commit>, such as --seen review=abc1234.'],
+    [['check', '--run', 'review'], 'CLI_OPTION_NOT_APPLICABLE', 'Option --run applies only to inspect run.'],
+    ...[['--all'], ['--directory', 'parsers']].map((option) => [['check', ...option], 'CLI_OPTION_NOT_APPLICABLE',
+      'Options --all and --directory apply only to parsers commands; --all also to shots prune.']),
+    [['shots', 'list', '--width', '390'], 'CLI_OPTION_NOT_APPLICABLE',
+      'Options --width apply only to shots path; --state and --role also to shots screens add.'],
+    // A screen list entry takes a state and a role, never a screen, a width or a theme.
+    [['shots', 'screens', 'add', 'home', '/', '--screen', 'home'], 'CLI_OPTION_NOT_APPLICABLE',
+      'Options --screen apply only to shots path; --state and --role also to shots screens add.'],
+    [['check', '--template-source', 'test=repository'], 'CLI_OPTION_NOT_APPLICABLE', 'Option --template-source is not applicable to check.'],
+    [['check', '--task', 'work'], 'CLI_OPTION_NOT_APPLICABLE', 'Option --task is not applicable to check.'],
+    [['check', '--connected-root', empty], 'CLI_OPTION_NOT_APPLICABLE', 'Option --connected-root is not applicable to check.'],
   ];
   const refused = [];
-  for (const [args] of cases) {
+  for (const [args, , message] of cases) {
     const result = await runCliInProcess([...args, '--project-root', empty, '--json']);
-    let code;
-    try { code = JSON.parse(result.stderr).code; } catch { code = `exit ${result.code}: ${result.stderr.slice(0, 200)}`; }
-    refused.push([args.join(' '), result.code === 1 ? code : `exit ${result.code}`]);
+    let diagnostic;
+    try { diagnostic = JSON.parse(result.stderr); } catch { diagnostic = { code: `exit ${result.code}: ${result.stderr.slice(0, 200)}` }; }
+    const code = result.code === 1 ? diagnostic.code : `exit ${result.code}`;
+    refused.push([args.join(' '), code, ...(message === undefined ? [] : [diagnostic.message])]);
   }
-  assert.deepEqual(refused, cases.map(([args, code]) => [args.join(' '), code]));
+  assert.deepEqual(refused, cases.map(([args, code, message]) => [args.join(' '), code, ...(message === undefined ? [] : [message])]));
 });
 
 // `genesis ... | head` closes the reading end early: the CLI ends quietly with 0, never with a write error.
