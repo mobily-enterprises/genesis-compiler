@@ -423,12 +423,14 @@ test('the test helpers leave no host context or Git configuration of the session
 // 100 loose objects or more, packs them into the test project's .git while t.after removes it: "ENOTEMPTY: directory
 // not empty, rmdir '.../.git/objects/pack'". A commit that starts it names it in its trace, whatever it then does.
 test('the tests\' own Git commits start no automatic Git maintenance', async (t) => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-maintenance-'));
-  const traces = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-maintenance-trace-'));
-  t.after(() => Promise.all([root, traces].map((folder) => rm(folder, { recursive: true, force: true }))));
+  const home = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-maintenance-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  // The trace sits beside the project, so `git add -A` never commits it.
+  const root = path.join(home, 'project');
+  const trace = path.join(home, 'trace.json');
+  await mkdir(root);
   await initGitRepository(root);
   await writeFile(path.join(root, 'file.txt'), 'one\n');
-  const trace = path.join(traces, 'trace.json');
   const git = (args) => exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], {
     cwd: root, env: { ...process.env, GIT_TRACE2_EVENT: trace },
   });
