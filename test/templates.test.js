@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import fsPromises, { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { promisify } from 'node:util';
 import { addStack, applyTemplate, check, initialize, inspectProject, listTemplates } from '../src/index.js';
 import { resolveTemplate } from '../src/index/template-catalog.js';
+import { readGitSnapshot } from '../src/index/template-source.js';
 // Loaded for its Git isolation: this file's own Git commands read none of the machine's configuration.
 import './helpers.js';
 
@@ -304,4 +306,165 @@ test('a held template lock names its path and when it may be removed', async (t)
   await mkdir(lockPath);
   await assert.rejects(applyTemplate(options), (error) => error.code === 'TEMPLATE_PROJECT_BUSY'
     && error.details.lockPath === lockPath && error.message.includes(lockPath) && /no template operation is running/u.test(error.message));
+});
+
+test('a template id no catalogue offers is refused as not found', async (t) => {
+  const { target, catalog } = await fixture(t);
+  const { templates } = await listTemplates({ projectRoot: target, templateSources: [{ namespace: 'test', catalog }] });
+  assert.throws(() => resolveTemplate(templates, 'nodejs/missing'), (error) => error.code === 'TEMPLATE_NOT_FOUND'
+    && error.message === 'No configured template matches nodejs/missing.');
+  assert.throws(() => resolveTemplate(templates, 'other:nodejs/public'), { code: 'TEMPLATE_NOT_FOUND' });
+});
+
+test('a starter whose Stack lacks its advertised technology is refused, and nothing is applied', async (t) => {
+  const { target, catalog, options } = await fixture(t);
+  const python = { ...options, templateId: 'test:python/public', templateSources: [{ namespace: 'test',
+    catalog: { ...catalog, templates: [{ ...catalog.templates[0], id: 'python/public', technology: 'python' }] } }] };
+  await assert.rejects(applyTemplate(python), { code: 'TEMPLATE_STACK_MISMATCH' });
+  await assert.rejects(readFile(path.join(target, 'app.js')), { code: 'ENOENT' });
+});
+
+// A starter never brings installed dependencies or private environment files; .env.example is the one shareable one.
+for (const file of ['node_modules/left-pad/index.js', 'config/.env', 'config/.env.production']) {
+  test(`a starter holding ${file} is refused, and nothing is applied`, async (t) => {
+    const { source, target, options } = await fixture(t);
+    await mkdir(path.dirname(path.join(source, file)), { recursive: true });
+    await writeFile(path.join(source, file), 'private\n');
+    await exec('git', ['add', '--force', file], { cwd: source });
+    await commit(source);
+    await assert.rejects(applyTemplate(options), (error) => error.code === 'TEMPLATE_TREE_INVALID'
+      && error.message === `Template contains private environment or installed dependencies: ${file}.`);
+    await assert.rejects(readFile(path.join(target, 'app.js')), { code: 'ENOENT' });
+  });
+}
+
+// A branch built straight from Git objects: `count` entries of one blob, so the limits are reached without writing them.
+async function branchOfOneBlob(t, { count, bytes }) {
+  const repository = await mkdtemp(path.join(os.tmpdir(), 'genesis-templates-large-'));
+  t.after(() => rm(repository, { force: true, recursive: true }));
+  await exec('git', ['init', '--quiet', '--bare'], { cwd: repository });
+  const blobFile = path.join(repository, 'blob');
+  await writeFile(blobFile, Buffer.alloc(bytes));
+  const blob = (await exec('git', ['hash-object', '-w', blobFile], { cwd: repository })).stdout.trim();
+  const entries = Array.from({ length: count }, (_, index) => `100644 blob ${blob}\tfile${index}\n`).join('');
+  const tree = await new Promise((resolve, reject) => {
+    const child = execFile('git', ['mktree'], { cwd: repository }, (error, stdout) => (error ? reject(error) : resolve(stdout.trim())));
+    child.stdin.end(entries);
+  });
+  const commitId = (await exec('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit-tree', tree, '-m', 'Large'], { cwd: repository })).stdout.trim();
+  await exec('git', ['update-ref', 'refs/heads/large', commitId], { cwd: repository });
+  return repository;
+}
+
+test('a starter of more than 10,000 files is refused before any is read', async (t) => {
+  const scratchRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-templates-scratch-'));
+  t.after(() => rm(scratchRoot, { force: true, recursive: true }));
+  const within = await branchOfOneBlob(t, { count: 10_000, bytes: 1 });
+  assert.equal((await readGitSnapshot({ repository: within, branch: 'large', scratchRoot })).files.length, 10_000);
+  const over = await branchOfOneBlob(t, { count: 10_001, bytes: 1 });
+  await assert.rejects(readGitSnapshot({ repository: over, branch: 'large', scratchRoot }), (error) => error.code === 'TEMPLATE_TREE_TOO_LARGE'
+    && error.message === 'Template exceeds the source size limit.');
+});
+
+test('a starter of more than 64 MiB is refused before any is read', async (t) => {
+  const scratchRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-templates-scratch-'));
+  t.after(() => rm(scratchRoot, { force: true, recursive: true }));
+  const over = await branchOfOneBlob(t, { count: 3, bytes: 22 * 1024 * 1024 });
+  await assert.rejects(readGitSnapshot({ repository: over, branch: 'large', scratchRoot }), (error) => error.code === 'TEMPLATE_TREE_TOO_LARGE'
+    && error.message === 'Template exceeds the source size limit.');
+});
+
+// Replaces fs/promises functions for the run of `operation`, live in every module that imported them.
+async function withFileSystem(replacements, operation) {
+  const originals = Object.fromEntries(Object.keys(replacements).map((name) => [name, fsPromises[name]]));
+  Object.assign(fsPromises, Object.fromEntries(Object.entries(replacements).map(([name, replace]) => [name, replace(originals[name])])));
+  syncBuiltinESMExports();
+  try { return await operation(); } finally {
+    Object.assign(fsPromises, originals);
+    syncBuiltinESMExports();
+  }
+}
+
+// Every file of the project outside .git, with its contents or link target.
+async function projectFiles(root) {
+  const files = {};
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    const location = path.join(entry.parentPath, entry.name);
+    const name = path.relative(root, location);
+    if (name === '.git' || name.startsWith(`.git${path.sep}`)) continue;
+    if (entry.isSymbolicLink()) files[name] = `-> ${await readlink(location)}`;
+    else if (entry.isFile()) files[name] = await readFile(location, 'utf8');
+  }
+  return files;
+}
+
+// A new project file the copy writes: not Git's, not the lock's scratch, not an atomic write's temporary file.
+const copiedFile = (root, file, options) => options?.flag === 'wx' && String(file).startsWith(root + path.sep)
+  && !String(file).startsWith(path.join(root, '.git') + path.sep) && !String(file).endsWith('.tmp');
+
+test('a project changed while its template was prepared is refused, and nothing is applied', async (t) => {
+  const { target, options } = await fixture(t);
+  const root = await realpath(target);
+  const city = path.join(root, '.genesis/program-city.json');
+  await withFileSystem({
+    mkdtemp: (original) => async function changingMkdtemp(prefix, ...rest) {
+      if (String(prefix).endsWith('genesis-template-project-')) {
+        await mkdir(path.dirname(city), { recursive: true });
+        await writeFile(city, '{"changed":true}\n');
+      }
+      return original.call(this, prefix, ...rest);
+    },
+  }, async () => {
+    await assert.rejects(applyTemplate(options), (error) => error.code === 'TEMPLATE_DESTINATION_CHANGED'
+      && error.message.startsWith('Project context changed while the template was being prepared'));
+  });
+  await assert.rejects(readFile(path.join(target, 'app.js')), { code: 'ENOENT' });
+  assert.equal(await readFile(city, 'utf8'), '{"changed":true}\n');
+});
+
+test('project content that appears while a template is copied is kept, and the copy is undone', async (t) => {
+  const { target, options } = await fixture(t);
+  const root = await realpath(target);
+  const before = await projectFiles(root);
+  const appeared = { 'app.js': 'console.log("mine");\n', 'genesis/program/run.md': '# Mine\n' };
+  let first = null;
+  await withFileSystem({
+    writeFile: (original) => async function racingWriteFile(file, data, writeOptions) {
+      if (first === null && copiedFile(root, file, writeOptions)) {
+        first = path.relative(root, String(file));
+        for (const [name, contents] of Object.entries(appeared)) {
+          if (name === first) continue;
+          await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+          await original(path.join(root, name), contents);
+        }
+      }
+      return original.call(this, file, data, writeOptions);
+    },
+  }, async () => {
+    await assert.rejects(applyTemplate(options), (error) => error.code === 'TEMPLATE_DESTINATION_CHANGED'
+      && /^Existing project content was preserved: (app\.js|genesis\/program\/run\.md)\.$/u.test(error.message));
+  });
+  assert.ok(first, 'the copy wrote a file before it met the project content');
+  const kept = Object.fromEntries(Object.entries(appeared).filter(([name]) => name !== first));
+  assert.deepEqual(await projectFiles(root), { ...before, ...kept });
+});
+
+test('a copy that fails part way removes every file it had written', async (t) => {
+  const { target, options } = await fixture(t);
+  const root = await realpath(target);
+  const before = await projectFiles(root);
+  const written = [];
+  await withFileSystem({
+    writeFile: (original) => async function failingWriteFile(file, data, writeOptions) {
+      if (copiedFile(root, file, writeOptions)) {
+        written.push(path.relative(root, String(file)));
+        if (written.length === 2) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+      }
+      return original.call(this, file, data, writeOptions);
+    },
+  }, async () => {
+    await assert.rejects(applyTemplate(options), { code: 'ENOSPC' });
+  });
+  assert.equal(written.length, 2, 'one file was written before the failure');
+  assert.deepEqual(await projectFiles(root), before);
 });
