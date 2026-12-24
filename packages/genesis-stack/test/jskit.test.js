@@ -268,6 +268,9 @@ test("jskit's test databases are exactly TEST_DB_NAME and BROWSER_TEST_DB_NAME, 
   assert.match(guidance, /binds `testDatabase` to exactly `TEST_DB_NAME` and `browserTestDatabase` to exactly `BROWSER_TEST_DB_NAME`/u);
   assert.match(guidance, /`<name>_1`, `<name>_2`, \.\.\. up to the machine's test budget/u);
   assert.match(guidance, /restored from one stored snapshot/u);
+  // The snapshot's key is stated once: package-owned migrations change with the lockfile.
+  assert.match(guidance, /restore `TEST_DB_NAME` from the stored schema snapshot, rebuilt only when a migration or `package-lock\.json` changes/u);
+  assert.doesNotMatch(guidance, /keyed by a digest of the migration sources/u);
   assert.match(guidance, /browser run's `prepare` module then seeds each copy/u);
   assert.match(guidance, /`browserTestConfig\(\)` builds the production frontend once per run/u);
   // The copies are the database user's to make: MySQL reads `_` in a GRANT's database name as any one character.

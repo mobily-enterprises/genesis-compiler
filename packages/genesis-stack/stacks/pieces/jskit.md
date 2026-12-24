@@ -150,8 +150,8 @@ https://mobily-enterprises.github.io/jskit-ai/
   `.agents/skills/genesis-project/references/sanity-checks.md` with JSKIT's
   mechanics, described at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/sanity-checks`.
-  Integration tests restore `TEST_DB_NAME` from a stored schema snapshot keyed
-  by a digest of the migration sources, as
+  Integration tests restore `TEST_DB_NAME` from the stored schema snapshot,
+  rebuilt only when a migration or `package-lock.json` changes, as
   `https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/database-layer#integration-test-databases`
   describes; list, batch and write paths compare their query counts at
   realistic sizes, as
