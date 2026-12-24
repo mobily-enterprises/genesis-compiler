@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -9,6 +9,7 @@ import {
   projectSessionContext,
   setCollaboration,
 } from '../src/index.js';
+import { checkProject } from '../src/index/check.js';
 import { parseCollaborationSource } from '../src/index/collaboration.js';
 import { testProject } from './helpers.js';
 
@@ -199,4 +200,43 @@ test('an unknown Long checks choice fails with the valid options', async (t) => 
     await writeFile(file, before.replace('## Project requirements', `${section}## Project requirements`));
     await assert.rejects(inspectCollaboration({ projectRoot: root }), invalid);
   }
+});
+
+test('a project without its collaboration file fails check with COLLABORATION_REQUIRED', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await rm(path.join(root, 'genesis/collaboration.md'));
+
+  const result = await checkProject({ projectRoot: root });
+
+  assert.equal(result.status, 'invalid');
+  assert.deepEqual(
+    result.diagnostics.filter(({ code }) => code === 'COLLABORATION_REQUIRED').map(({ details }) => details.path),
+    ['genesis/collaboration.md'],
+  );
+});
+
+test('a session guide over an invalid collaboration file says so instead of guessing preferences', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const collaborationFile = path.join(root, 'genesis/collaboration.md');
+  await writeFile(collaborationFile, (await readFile(collaborationFile, 'utf8')).replace(/## Tone\n\n- `[^`]+`/u, '## Tone\n\n- `rude`'));
+
+  const { output } = await projectSessionContext({ projectRoot: root });
+
+  assert.match(
+    output.slice(output.indexOf('\nCOLLABORATION APPROACH\n')),
+    /^\nCOLLABORATION APPROACH\n\nThe project collaboration approach is invalid\. Do not infer replacement preferences; run the Genesis `check` operation\./u,
+  );
+});
+
+test('a session guide over an invalid engineering file keeps the universal gate and says the profile is invalid', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const engineeringFile = path.join(root, 'genesis/engineering.md');
+  await writeFile(engineeringFile, (await readFile(engineeringFile, 'utf8')).replace('`focused.v1`', '`retired.v9`'));
+
+  const { output } = await projectSessionContext({ projectRoot: root });
+
+  const engineering = output.slice(output.indexOf('\nENGINEERING APPROACH\n'), output.indexOf('\nCOLLABORATION APPROACH\n'));
+  assert.match(engineering, /^\nENGINEERING APPROACH\n\n## Universal complexity gate\n/u);
+  assert.match(engineering, /The project engineering profile is invalid\. Do not infer a replacement; run the Genesis `check` operation and ask the user before implementation if the selected approach matters\./u);
+  assert.match(output, /\nEngineering profile: invalid; run the Genesis `check` operation\.\n/u);
 });
