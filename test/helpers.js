@@ -29,10 +29,17 @@ for (const name of HOST_CONTEXT_VARIABLES) delete process.env[name];
 
 // The Git configuration the tests' own Git commands read, as Genesis's own Git calls do (src/index/process.js runGit):
 // none of the machine's or account's, so a global commit.gpgsign, core.hooksPath, init.templateDir or excludes file
-// changes no test. Every Git command a test file starts inherits it.
+// changes no test. Every Git command a test file starts inherits it. Nor does a commit or fetch start Git's automatic
+// maintenance (or, before Git 2.29, its automatic gc): it detaches, and from 100 loose objects it packs them into the
+// test project's .git while the test removes it, which then fails with ENOTEMPTY on .git/objects/pack.
 export const OWN_GIT_ENVIRONMENT = Object.freeze({
   GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'maintenance.auto',
+  GIT_CONFIG_VALUE_0: 'false',
+  GIT_CONFIG_KEY_1: 'gc.auto',
+  GIT_CONFIG_VALUE_1: '0',
 });
 Object.assign(process.env, OWN_GIT_ENVIRONMENT);
 // Node's own spawn, kept when this module loads: a test that refuses Node's process starts still runs its host
