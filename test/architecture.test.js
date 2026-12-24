@@ -139,11 +139,17 @@ test('multiple same-line Vue scripts retain distinct callable identities and ful
 });
 
 
-test('an authored map is the only owner list and uncovered source is rejected', () => {
+// One authored owner of app/, its one Program operation and one project-owned package, as facts are built from them.
+function authoredFacts() {
   const machine = { codeHash: 'code', functions: [], symbols: [], buildings: [{ id: 'file:app/run.js', path: 'app/run.js', hash: 'hash' }, { id: 'file:app/nested/package.json', path: 'app/nested/package.json', hash: 'manifest' }], presentationRegions: [], presentationCampuses: [{ id: 'suggestion', path: 'app/nested' }] };
   const subsystemMap = { status: 'valid', identity: 'map', subsystems: [{ id: 'app', title: 'Application', description: 'Runs work.', sourceRoot: 'app', program: ['genesis/program/run.md'] }] };
   const program = { status: 'valid', programHash: 'program', diagnostics: [], buildings: [{ id: 'operation:run', subsystem: 'app', path: 'genesis/program/run.md', title: 'Run', description: 'Runs work.', publicContract: 'Returns work.', implementationMap: '', mainSource: 'app/run.js', sources: ['app/run.js', 'shared/library.js'] }] };
   const facts = buildArchitectureFacts({ machine, subsystemMap, program, stackHash: 'stack', packages: [{ id: 'package:owned', root: 'app/nested', name: 'owned', opaque: false, manager: 'npm', manifest: 'app/nested/package.json', evidence: [{ path: 'app/nested/package.json', hash: 'manifest' }], symbolCoverage: 'partial', entryPoints: [] }] });
+  return { machine, subsystemMap, facts };
+}
+
+test('an authored map is the only owner list and uncovered source is rejected', () => {
+  const { machine, subsystemMap, facts } = authoredFacts();
   assert.deepEqual(facts.subsystems.map(owner => owner.root), ['app']);
   assert.equal(facts.packages[0].subsystemId, 'directory:app');
   assert.equal(facts.program.modules[0].subsystemId, 'directory:app');
@@ -161,6 +167,37 @@ test('an authored map is the only owner list and uncovered source is rejected', 
   assert.throws(() => buildArchitectureFacts({ machine: { ...machine, buildings: [...machine.buildings, { id: 'file:other/run.js', path: 'other/run.js' }] }, subsystemMap, stackHash: 'stack' }), { code: 'SUBSYSTEM_SOURCE_UNOWNED' });
 });
 
+test('saved facts whose owner, package, entry point or call web their evidence no longer supports are refused', () => {
+  const { facts } = authoredFacts();
+  const refused = (change, message) => {
+    const invalid = structuredClone(facts);
+    change(invalid);
+    assert.throws(() => validateArchitectureFacts(invalid), { code: 'ARCHITECTURE_INVALID', message });
+  };
+  // A Program operation needs the owner that lists it.
+  refused(invalid => { invalid.subsystems[0].program = []; }, 'Program operation requires its one declared subsystem owner.');
+  // A package's declaration evidence is its manifest as indexed now.
+  refused(invalid => { invalid.packages[0].evidence[0].hash = 'stale'; }, 'Package declaration evidence is stale.');
+  const withEntry = structuredClone(facts);
+  withEntry.entryPoints = [{ id: 'entry:run', kind: 'cli-command', title: 'Run', file: 'app/run.js', functionIds: [], evidence: [{ path: 'app/run.js', hash: 'hash' }] }];
+  assert.equal(validateArchitectureFacts(withEntry), withEntry);
+  assert.throws(() => validateArchitectureFacts({ ...withEntry, entryPoints: [{ ...withEntry.entryPoints[0], evidence: [{ path: 'app/run.js', hash: 'stale' }] }] }),
+    { code: 'ARCHITECTURE_INVALID', message: 'entry:run evidence is stale.' });
+  const withCallWeb = { ...structuredClone(facts), callWeb: { path: '.genesis/call-web.json', identity: 'web', sourceIdentity: 'source', coverage: {}, counts: { functions: 1, calls: 0, exact: 0, probable: 0, unresolved: 0 } } };
+  assert.equal(validateArchitectureFacts(withCallWeb), withCallWeb);
+  assert.throws(() => validateArchitectureFacts({ ...withCallWeb, callWeb: { ...withCallWeb.callWeb, counts: { ...withCallWeb.callWeb.counts, calls: -1 } } }),
+    { code: 'ARCHITECTURE_INVALID', message: 'Invalid call-web counts.' });
+});
+
+test('a fallback root never becomes the parent of a Stack owner', () => {
+  const machine = { codeHash: 'code', functions: [], symbols: [], buildings: [{ id: 'file:README.md', path: 'README.md', hash: 'readme' }, { id: 'file:app/run.js', path: 'app/run.js', hash: 'run' }],
+    presentationRegions: [{ id: 'rest', fallback: true }, { id: 'apps' }], presentationCampuses: [{ id: 'rest', path: '', regionId: 'rest' }, { id: 'app', path: 'app', regionId: 'apps' }] };
+  const facts = buildArchitectureFacts({ machine, subsystemMap: null, stackHash: 'stack' });
+  assert.deepEqual(facts.subsystems.map(({ root, provenance, parentId }) => ({ root, provenance, parentId })),
+    [{ root: '.', provenance: 'fallback', parentId: null }, { root: 'app', provenance: 'stack', parentId: null }]);
+  assert.equal(validateArchitectureFacts(facts), facts);
+});
+
 test('source-only indexing retains current UI observations and marks changed source for inspection', async t => {
   const root = await testProject(t, { files: { 'index.js': 'export function run() { return 1; }\n' } });
   const initial = (await indexCodebase({ projectRoot: root, write: false })).machine.architecture;
@@ -175,6 +212,11 @@ test('source-only indexing retains current UI observations and marks changed sou
   const retained = (await indexCodebase({ projectRoot: root })).machine.architecture;
   assert.deepEqual(retained.ui, inspected.ui);
   assert.equal(retained.snapshotId, inspected.snapshotId);
+  // Saved UI connections are the ones their observations give, never others.
+  assert.equal(validateArchitectureFacts(inspected), inspected);
+  const tampered = structuredClone(inspected);
+  tampered.ui.connections = [{ operationId: 'operation:invented' }];
+  assert.throws(() => validateArchitectureFacts(tampered), { code: 'ARCHITECTURE_INVALID', message: 'Controller connections disagree with their evidence.' });
   await writeFile(path.join(root, 'index.js'), 'export function run() { return 2; }\n');
   const changed = (await indexCodebase({ projectRoot: root })).machine.architecture;
   assert.equal(changed.ui, null);
