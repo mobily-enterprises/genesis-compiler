@@ -10,6 +10,7 @@ People can select a configured starter for an empty or bootstrap-only Git projec
 - `src/index/project-inspection.js`
 - `src/index/claude-hooks.js`
 - `test/templates.test.js`
+- `test/template-source.test.js`
 - `docs/templates.md`
 - `packages/genesis-stack/genesis.templates.json`
 

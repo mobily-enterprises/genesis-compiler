@@ -13,6 +13,7 @@ import { generatePrompt, getContext, inspectSkills, projectSessionContext, syncS
 import {
   CORE_SKILL_NAMES,
   inspectProjectSkills,
+  newerGenesisCopiesWriter,
   projectSkillPlan,
   syncProjectSkills,
 } from '../src/index/agent-skills.js';
@@ -740,4 +741,88 @@ test('a skill\'s frontmatter fields follow the Agent Skills format, and its tree
     }
   }
   assert.deepEqual(outcomes, outcomes.map(([label]) => [label, 'AGENT_SKILL_INVALID']));
+});
+
+test('a skill\'s SKILL.md opens with a YAML mapping whose name is its directory\'s, in the standard format', async (t) => {
+  // Each case: the directory, its SKILL.md, and the refusal's message.
+  const cases = [
+    ['no frontmatter', 'demo', '# Demo\n', /is missing YAML frontmatter: /u],
+    ['frontmatter not closed', 'demo', '---\nname: demo\ndescription: D.\n', /frontmatter is not closed: /u],
+    ['invalid YAML', 'demo', '---\nname: [demo\n---\n', /frontmatter is invalid YAML: /u],
+    ['not a mapping', 'demo', '---\n- demo\n---\n', /frontmatter must be a mapping: /u],
+    ['another directory\'s name', 'demo', '---\nname: other\ndescription: D.\n---\n', /name must match its directory/u],
+    ['uppercase', 'Demo', '---\nname: Demo\ndescription: D.\n---\n', /name must match its directory/u],
+    ['leading hyphen', '-demo', '---\nname: -demo\ndescription: D.\n---\n', /name must match its directory/u],
+    ['trailing hyphen', 'demo-', '---\nname: demo-\ndescription: D.\n---\n', /name must match its directory/u],
+    ['double hyphen', 'de--mo', '---\nname: de--mo\ndescription: D.\n---\n', /name must match its directory/u],
+    ['underscore', 'de_mo', '---\nname: de_mo\ndescription: D.\n---\n', /name must match its directory/u],
+    ['name of 65 characters', 'd'.repeat(65), `---\nname: ${'d'.repeat(65)}\ndescription: D.\n---\n`, /name must match its directory/u],
+    ['no description', 'demo', '---\nname: demo\n---\n', /description must contain 1-1024 characters/u],
+    ['blank description', 'demo', '---\nname: demo\ndescription: "  "\n---\n', /description must contain 1-1024 characters/u],
+    ['description of 1025 characters', 'demo', `---\nname: demo\ndescription: ${'d'.repeat(1025)}\n---\n`, /description must contain 1-1024 characters/u],
+  ];
+  const outcomes = [];
+  for (const [label, name, source, message] of cases) {
+    const root = await skillSource(t, name, 'description: D.', { 'SKILL.md': source });
+    outcomes.push([label, await planOutcome({ root, path: name }, message)]);
+  }
+  assert.deepEqual(outcomes, cases.map(([label]) => [label, 'AGENT_SKILL_INVALID']));
+
+  // The limits themselves, and Windows line endings, are accepted.
+  const longest = 'd'.repeat(64);
+  const accepted = await skillSource(t, longest, '', {
+    'SKILL.md': `---\r\nname: ${longest}\r\ndescription: ${'d'.repeat(1024)}\r\n---\r\n\r\nBody.\r\n`,
+  });
+  assert.equal((await projectSkillPlan(selecting({ root: accepted, path: longest }))).some(({ name }) => name === longest), true);
+});
+
+test('a skill\'s Markdown reference that does not decode is refused as malformed, naming it', async (t) => {
+  const root = await skillSource(t, 'demo', 'description: D.', {
+    'notes.md': '# Notes\n\n[Broken](references/%E0%A4%A.md)\n',
+  });
+  await assert.rejects(projectSkillPlan(selecting({ root, path: 'demo' })), (error) => {
+    assert.equal(error.code, 'AGENT_SKILL_INVALID');
+    assert.match(error.message, /contains 1 unresolved or non-portable local Markdown reference: /u);
+    assert.deepEqual(error.details.references, [
+      { path: 'notes.md', target: 'references/%E0%A4%A.md', line: 3, reason: 'malformed' },
+    ]);
+    return true;
+  });
+});
+
+// Whether a project's copies were written by a newer Genesis than the one serving it, by semantic versioning's
+// precedence: a Genesis source repository serves itself at the version its package.json gives.
+test('the copies\' writer is newer than the serving Genesis by semantic versioning\'s precedence', async (t) => {
+  const project = await mkdtemp(path.join(os.tmpdir(), 'genesis-skill-versions-'));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await mkdir(path.join(project, 'skills'), { recursive: true });
+  await mkdir(path.join(project, '.agents/skills'), { recursive: true });
+  const writer = async (running, written) => {
+    await writeFile(path.join(project, 'package.json'), JSON.stringify({ name: 'genesis-compiler', version: running }));
+    await writeFile(path.join(project, '.agents/skills/.genesis-managed.json'), JSON.stringify({
+      schemaVersion: 1, skills: {}, genesisVersion: written,
+    }));
+    return newerGenesisCopiesWriter(project);
+  };
+  // [serving Genesis, writer recorded, newer writer or null]
+  const cases = [
+    ['1.9.0', '1.10.0', '1.10.0'],
+    ['1.10.0', '1.9.0', null],
+    ['1.0.0', '1.0.0', null],
+    ['1.0.0', '2.0.0', '2.0.0'],
+    ['1.0.1', '1.0.0', null],
+    ['1.0.0', '1.0.0-rc.1', null],
+    ['1.0.0-rc.1', '1.0.0', '1.0.0'],
+    ['1.0.0-rc.2', '1.0.0-rc.10', '1.0.0-rc.10'],
+    ['1.0.0-rc.1', '1.0.0-rc.1.1', '1.0.0-rc.1.1'],
+    ['1.0.0-rc.1.1', '1.0.0-rc.1', null],
+    ['1.0.0-1', '1.0.0-alpha', '1.0.0-alpha'],
+    ['1.0.0-alpha', '1.0.0-1', null],
+    ['1.0.0-alpha', '1.0.0-beta', '1.0.0-beta'],
+    ['1.0.0+build.1', '1.0.0+build.2', null],
+    ['next', '99.0.0', null],
+  ];
+  const outcomes = [];
+  for (const [running, written] of cases) outcomes.push([running, written, await writer(running, written)]);
+  assert.deepEqual(outcomes, cases);
 });
