@@ -176,6 +176,15 @@ test("each JSKIT database piece names the one update command the jskit piece nam
   }
 });
 
+// An ordinary Prepare step runs on a staging host too, where the database comes from its own data and the Deployment's
+// Migrate; a step that prepares the development database is written `Prepare database`.
+test("each JSKIT database piece records its preparation command as a Prepare database step and the Deployment's Migrate step", async () => {
+  for (const id of ["jskit-mysql", "jskit-postgresql"]) {
+    const guidance = flat((await piece(id)).section("Guidance"));
+    assert.match(guidance, /Record that exact command as a `Prepare database` step of the project's Workspace setup, which a staging host leaves out, and as the Deployment's `Migrate` step/u, id);
+  }
+});
+
 // The piece is copied into every JSKIT project's session, where a bare `#241` reads as that project's own issue.
 test("the JSKIT pieces cite no bare issue number", async () => {
   for (const id of ["jskit", "jskit-mysql", "jskit-postgresql", "jskit-redis", "jskit-bucket"]) {

@@ -67,8 +67,9 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
 ## Guidance
 
 - Use the application-owned JSKIT database preparation command only after the
-  app implements it. Record that exact command in the project's Workspace
-  setup and Deployment contracts when database preparation is part of those
+  app implements it. Record that exact command as a `Prepare database` step of
+  the project's Workspace setup, which a staging host leaves out, and as the
+  Deployment's `Migrate` step, when database preparation is part of those
   operations; do not copy a command that the application does not provide.
 
 - Apply the inherited JSKIT integration guidance to `integrations.json`.
