@@ -35,7 +35,9 @@ only when named, such as the visual identity or the UI masterclass pass, which
 a Master pass runs only when its request names it. When the user names passes, pass `Master pass (<their names>) the whole app.` with the names
 separated by commas; a pass's id or title works, with or without "pass". When
 the user asks for the changes since the last completed Master pass, pass that
-run's request from `genesis inspect passes --json` exactly. Genesis refuses a
+run's request from `genesis inspect passes --json` exactly. For named passes
+over those changes, pass that run's `selectedRequest` with `{passes}` replaced
+by their names, separated by commas. Genesis refuses a
 name it offers no pass for and names the passes it does; tell the user. Treat
 the printed prompt as the instructions for this same turn and do not generate
 it again.
@@ -106,7 +108,9 @@ every step is done. Mark a step `[x]` when its done equals its total, the
 current step `[~]`, and later steps `[ ]`; the numbers decide, the marks only
 show them. Rewrite the section when the pass starts (its first step's total
 from its checklist's parts), as each step starts and ends, and whenever a done
-or total changes; it ends at the next heading.
+or total changes; it ends at the next heading. The Record step is the Master
+ledger updated with the pass's commits and checklist count and the pass marked
+done there; it never records the pass in `genesis/passes.json`.
 
 Everything the Master pass writes and reads again lives in the ledger's folder
 (`git rev-parse --git-path genesis/passes/master-pass`), and each pass's files
@@ -188,7 +192,10 @@ For each listed pass, in order:
    finished at, its own fixes included, and start the next pass from there.
    Running the Master pass again later is how earlier passes see newer code:
    each pass then reads only its diff since the commit it was recorded at, and
-   whether to run it again is the person's call.
+   whether to run it again is the person's call. When a pass would undo, in
+   the same lines, what an earlier pass of this Master pass changed, the two
+   passes pull against each other: log `bounce` naming both passes, the files
+   and the lines, stop and ask the person, and go on once they answer.
 
 No run of the Master pass deletes screenshots of the current commit, so the
 next pass starts from them; each pass hands over only once `shots handover`

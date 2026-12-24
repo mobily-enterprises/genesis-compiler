@@ -45,9 +45,10 @@ A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard changes as a prerequisite.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since its last completed run judged
-against the whole app) or a run over the changes since a base commit the
-request names, and its scope is the one that section states, whatever the
+runs (the whole app, or the changes since a commit, judged against the whole
+app: since its last completed run, since the last completed Master pass, or
+since a commit the request names) or a run over the changes since a base commit
+the request names, and its scope is the one that section states, whatever the
 defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
 section; follow it with "Pass ledger" below.
 
@@ -172,7 +173,7 @@ reads, what counts as read, the ledger, evidence, commits and report for every
 pass. This pass adds to the checklist these items:
 
 - every screen and flow, with each of its states (loading, empty, partial,
-  failed, refused, offline, first use) as an item of its own, and every
-  refusal message;
+  full, failed, refused, slow or offline, and first use) as an item of its
+  own, and every refusal message;
 - the cross-subsystem item: the same state or refusal handled or worded
   differently in different places.

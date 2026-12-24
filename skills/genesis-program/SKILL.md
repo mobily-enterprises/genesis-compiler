@@ -85,7 +85,8 @@ inventing intent.
 ## Subsystems
 
 Maintain `genesis/subsystems.md` alongside Program in description and refresh
-work. Blueprint-only work and review do not change the map.
+work. Blueprint-only work does not change the map. A review fixes the
+missing, stale or conflicting associations it finds, as its prompt says.
 The map is the authored association authority, but responsibilities and table
 references remain fallible explanations of application source and schema.
 

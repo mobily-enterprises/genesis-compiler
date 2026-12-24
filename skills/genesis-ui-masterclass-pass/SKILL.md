@@ -56,11 +56,12 @@ A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard other people's changes.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since its last completed run judged
-against the whole app), and its scope is the one that section states,
-whatever the defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
-section; follow it with "Pass ledger" below. This pass has no run over a base
-commit a host chooses.
+runs (the whole app, or the changes since a commit, judged against the whole
+app: since its last completed run, since the last completed Master pass, or
+since a commit the request names), and its scope is the one that section
+states, whatever the defaults below say. Each of the pass's own runs also has a
+`PASS LEDGER` section; follow it with "Pass ledger" below. This pass has no run
+over a base commit a host chooses.
 
 - **The whole app (default).** Every screen of the project's own source: every
   route, every generated screen and each of its variants, the shell and
@@ -228,7 +229,10 @@ The Stack guidance gives the design system's own values for each of these.
   390/768/1024/1280. If there is one browser, captures queue one after another
   and nothing else uses it meanwhile. Take each screen's pictures when its
   review starts, not all up front. Use the host's managed browser where it has
-  one, and close every browser you start.
+  one, and close every browser you start. The expert shots at four widths stay
+  in this pass's own folder, as the SCREENSHOTS section allows; the shared
+  screenshots, at the widths and themes that section names, are taken, viewed
+  and handed over with `shots handover` as it says.
 - **Discrete steps:** work in steps that each finish one screen or a small
   group of screens (expert rounds, fixes, focused checks), then commit. The app
   may be half-converted between steps but never broken, so the person can say
@@ -238,7 +242,10 @@ The Stack guidance gives the design system's own values for each of these.
   once, each in its own git worktree sharing the installed dependencies (never
   reinstall per worktree; remove the worktree when its work lands). Each step
   lands and is committed on its own as soon as it is done. Never shrink steps
-  to tiny nibbles.
+  to tiny nibbles. Genesis pass operations (`shots`, `break`, `passes log`)
+  run only in the main worktree, where the coordinator works: a linked
+  worktree has pass folders of its own, so they would read another ledger,
+  other breaks and other screenshots.
 - **Proof per step:** lint on the changed files, the framework's own UI/design
   checks, and the focused unit, component and database tests for what changed;
   every fix proven by a test that fails without it; never weaken or skip a

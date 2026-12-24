@@ -386,6 +386,7 @@ function builtFrom(connected = []) {
 
 // What a pass run covers, for every pass alike; `connected` names the repositories the app is built from. Every run
 // works through its scope item by item as PASS LEDGER says, but the lighter run over a base a host chooses (`base`).
+// The review's changed ranges leave out the declared test files, so its listing is `--pass review`, as PASS LEDGER says.
 function passRunScope(title, run, connected = [], task = null) {
   if (run.id === 'whole') {
     return `This request is a ${title} run over the whole app: the project's own source in every subsystem`
@@ -402,7 +403,6 @@ function passRunScope(title, run, connected = [], task = null) {
     return `This request is a ${title} run over the changes since commit `
       + `${run.commit}, ${from}, judged against the whole app and worked through item by item as PASS LEDGER says. `
       + `Start from those changes: the ranges the Genesis \`inspect changes --since ${run.commit}`
-      // The review leaves out the declared test files, as its inventory does.
       + `${task === 'review' ? ' --pass review' : ''}\` operation lists, `
       + `each read with its context, or the whole app where it reports the fallback. ${OWN_SOURCE}`;
   }
@@ -953,8 +953,12 @@ export async function generateProjectPrompt({
         warnings: inspection.diagnostics, verificationCommands: [] };
     }
   }
+  // A self-contained pass's prompt runs without its skill, but where the serving Genesis ships the skill, the prompt
+  // sends the agent to it: the skill holds the pass's PASS LEDGER lens, which its own prompt does not repeat.
   const [instructions, collaboration, engineering, passReport, ledger, screenshotGuidance] = await Promise.all([
-    readInstalledAsset(task),
+    readInstalledAsset(task).then((text) => (ownRuns && pass.selfContained
+      ? `Read and follow \`.agents/skills/genesis-${task}/SKILL.md\` completely.\n\n${text}`
+      : text)),
     collaborationForPrompt(root),
     readEngineering(root),
     pass || master ? readInstalledAsset('pass-report') : '',

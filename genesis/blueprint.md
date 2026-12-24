@@ -202,8 +202,9 @@ reported; changed behavior has tests, which the review writes; and a change
 that deletes, skips or loosens a test or raises a time limit is a finding, read
 from the change's own diff. It knows the test files from what the project
 declares (the Stack's test locations, which the Test pass keeps matching the
-suite and Genesis lists for hosts), never from names, leaves them out of its ledger, and judges the
-whole suite as before, saying so, only where the project declares neither. The
+suite and Genesis lists for hosts), never from names, leaves them out of its ledger, and judges
+every test file too (whether it runs in the suite, its speed and isolation),
+saying so, only where the project declares neither. The
 review fixes what it finds, writing each defect's failing test before the fix.
 It also reports what makes requests slower than their work: query counts that
 grow with the rows, history-sized access checks, paths never tested at
@@ -367,7 +368,7 @@ checking the changed code, the code around it and the whole app for what
 those changes duplicate or leave dead. A run since a commit reads the changed
 ranges Genesis lists, each with its context, rather than every file the
 changes touched, and covers the whole app instead once those changes reach half
-the project's source. Once a pass is done and recorded, the Master pass goes
+the project's source. Once a pass is done in the Master ledger, the Master pass goes
 straight to the next one: earlier passes do not catch up on later passes'
 changes within it. They see newer code when the person runs the Master pass
 again later, each pass then reading only its changes since its own recorded
@@ -525,8 +526,10 @@ persistence, and Accounts hub is an OpenID Connect hub that gives an owner's
 other apps one sign-in.
 
 Maintainers publish the compiler and catalog independently from reviewed,
-committed source. The repository's release command accepts environment-supplied
-npm credentials on local computers, CI runners and hosted development projects.
+committed source. The person commits the release commit on main, then runs the
+repository's Publish workflow from main once Verify has passed on it; it
+publishes through npm trusted publishing, with no token in the repository or
+the workflow, and commits nothing.
 Publication skips identical releases already on npm and rejects changed content
 under an existing version. Interrupted releases can be retried from the same
 committed source using npm as their publication record.

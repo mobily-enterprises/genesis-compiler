@@ -48,9 +48,10 @@ A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard changes as a prerequisite.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since its last completed run judged
-against the whole app) or a run over the changes since a base commit the
-request names, and its scope is the one that section states, whatever the
+runs (the whole app, or the changes since a commit, judged against the whole
+app: since its last completed run, since the last completed Master pass, or
+since a commit the request names) or a run over the changes since a base commit
+the request names, and its scope is the one that section states, whatever the
 defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
 section; follow it with "Pass ledger" below.
 
@@ -162,8 +163,9 @@ decides when a whole run happens, as the Master pass's skill says.
 
 - **A test fails without its behavior.** For each behavior in the scope, name
   the test that fails when it breaks. Where you doubt one, break the behavior
-  (revert the line, return the wrong value, drop the check), several at once
-  in one run, see which tests fail, then restore it. A behavior no test catches
+  in a copy with the Genesis `break run` operation (revert the line, return
+  the wrong value, drop the check), several breaks as one JSON array in one
+  run, and see which tests fail. A behavior no test catches
   gets one, seen to fail first.
 - **Nothing weakened.** No test is skipped, focused, retried, given a raised
   time limit, or loosened to pass (an assertion widened, an exact value
@@ -321,8 +323,10 @@ is a finding too, since it lets the next slowdown pass unseen.
   command's (output piped into a log without failing on the pipe), `|| true`
   or a status captured and never returned, a part started in the background
   and never waited for, and a script that reports its parts' output but not
-  their exit codes. Prove it: make one part fail on purpose, see the whole run
-  exit non-zero naming that part, then restore it.
+  their exit codes. Prove it: make one part fail through `break run`, with the
+  whole-run script as its command, and see the run exit non-zero naming that
+  part; inside a Master pass this item waits, marked `[~]`, for the person's
+  whole run.
 - **Each part fails on any failed test.** A failed, cancelled or timed-out test,
   a file that fails to load and a file the run's pattern leaves out all fail
   the part; the files the run lists match the test files on disk.
@@ -426,7 +430,9 @@ The whole suite runs once, at the end, only with the person's OK, as `PASS
 REPORT` says; until the end, run focused checks only. Work as the engineering
 approach's "Your own test loop" says: fix in groups, run the narrow files that
 cover each group once, then lint and the tests covering the pass's changes in
-one run, and leave the full run to the pass's end.
+one run, and leave the full run to the pass's end. The pass's own measurement
+("Measure the run") is the one exception: it is part of the pass the person
+asked for.
 
 Break the product on purpose only through the Genesis `break` operation, as
 `PASS REPORT` says.
