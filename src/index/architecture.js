@@ -171,11 +171,14 @@ export function validateArchitectureFacts(snapshot) {
     }
   }
   const roots = new Set();
+  // Proven unique below, so membership is a set lookup, not a search per file.
+  const members = new Map();
   for (const subsystem of subsystems.values()) {
     check(typeof subsystem.root === 'string' && subsystem.root.length > 0 && path.posix.normalize(subsystem.root) === subsystem.root && !path.posix.isAbsolute(subsystem.root) && !/[\\\0]/u.test(subsystem.root) && !subsystem.root.split('/').includes('..') && !roots.has(subsystem.root), 'Subsystems require unique canonical directory roots.');
     roots.add(subsystem.root);
     check(Array.isArray(subsystem.fileIds) && new Set(subsystem.fileIds).size === subsystem.fileIds.length, 'Invalid subsystem file membership.');
     for (const id of subsystem.fileIds) check(files.get(id)?.subsystemId === subsystem.id, 'Conflicting subsystem ownership.');
+    members.set(subsystem.id, new Set(subsystem.fileIds));
     if (subsystem.parentId != null) {
       const parent = subsystems.get(subsystem.parentId);
       check(parent && parent.id !== subsystem.id && owns(parent.root, subsystem.root), 'Subsystem parent must be an enclosing directory owner.');
@@ -186,7 +189,7 @@ export function validateArchitectureFacts(snapshot) {
     check(typeof file.path === 'string' && file.path.length > 0 && file.path !== '.' && path.posix.normalize(file.path) === file.path && !path.posix.isAbsolute(file.path) && !/[\\\0]/u.test(file.path) && !file.path.split('/').includes('..') && !paths.has(file.path), 'Invalid or duplicate file path.');
     paths.add(file.path);
     const owner = subsystems.get(file.subsystemId);
-    check(owner && owns(owner.root, file.path) && owner.fileIds.includes(file.id), 'File has no matching directory owner.');
+    check(owner && owns(owner.root, file.path) && members.get(owner.id).has(file.id), 'File has no matching directory owner.');
     check(typeof file.hash === 'string' && file.hash.length > 0, 'File requires a content hash.');
   }
   function range(start, end, file, label) {

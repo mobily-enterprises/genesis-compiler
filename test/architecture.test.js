@@ -202,3 +202,23 @@ test('an observation callback joins one scan and rejects inspection races before
     if (failure === 'stack') await writeFile(path.join(root, 'genesis/stack.md'), originalStack);
   }
 });
+
+// Synthetic facts at a size where work that grows with the square of the files takes seconds, and linear work a fraction
+// of one: the bounds below separate the two by a wide margin either way.
+const SCALE_FILES = 100_000;
+function scaleMachine(count, dependencies = () => []) {
+  return { codeHash: 'code', functions: [], symbols: [], presentationRegions: [], presentationCampuses: [], buildings: Array.from({ length: count }, (_, index) => (
+    { id: `file:src/f${index}.js`, path: `src/f${index}.js`, hash: `hash-${index}`, lines: 1, language: 'javascript', dependencies: dependencies(index) })) };
+}
+const elapsed = operation => { const started = performance.now(); const value = operation(); return { value, ms: performance.now() - started }; };
+
+test('validating architecture facts grows with the files of one owner, not with their square', () => {
+  const facts = buildArchitectureFacts({ machine: scaleMachine(SCALE_FILES), subsystemMap: null, stackHash: 'stack' });
+  assert.deepEqual(facts.subsystems.map(owner => [owner.root, owner.fileIds.length]), [['.', SCALE_FILES]]);
+  const { ms } = elapsed(() => validateArchitectureFacts(facts));
+  assert.ok(ms < 2000, `validation took ${Math.round(ms)} ms`);
+  // The faster membership check still refuses a file its owner does not list.
+  const orphan = structuredClone(facts);
+  orphan.subsystems[0].fileIds.pop();
+  assert.throws(() => validateArchitectureFacts(orphan), { code: 'ARCHITECTURE_INVALID', message: /no matching directory owner/u });
+});
