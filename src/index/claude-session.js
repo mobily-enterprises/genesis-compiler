@@ -45,10 +45,11 @@ export function claudeSessionPart(output, part, hostCharacters) {
   if (output.length > CLAUDE_SESSION_CAPACITY) {
     if (part !== 1) return '';
     const project = output.length - hostCharacters;
-    const over = hostCharacters > HOST_CONTEXT_MAX_BYTES.session
+    const hostOver = hostCharacters > HOST_CONTEXT_MAX_BYTES.session;
+    const over = hostOver
       ? `the host's part is ${count(hostCharacters)} characters, over its ${count(HOST_CONTEXT_MAX_BYTES.session)}, beside the project guidance of ${count(project)}`
       : `the project guidance is ${count(project)} characters, over its ${count(CLAUDE_GUIDE_MAX_CHARACTERS)}, beside the host's part of ${count(hostCharacters)}`;
-    const shorten = hostCharacters > HOST_CONTEXT_MAX_BYTES.session ? "the host's guidance" : 'the project guidance';
+    const shorten = hostOver ? "the host's guidance" : 'the project guidance';
     return `GENESIS GUIDANCE UNAVAILABLE: The session guide is ${count(output.length)} characters, over the `
       + `${count(CLAUDE_SESSION_CAPACITY)} the ${CLAUDE_SESSION_PARTS} Claude session hooks deliver: ${over}. The guide was `
       + `not delivered. Tell the user before doing project work. Shorten ${shorten} and restart the conversation to load `

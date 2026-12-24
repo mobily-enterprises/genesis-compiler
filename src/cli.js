@@ -827,6 +827,21 @@ function withProjectFormatWarning(result, projectFormat, diagnostic) {
   };
 }
 
+// Part 1's render of this session start, for a later Claude part, or null once stderr says why the part renders the
+// guide itself.
+async function sharedClaudeRender(file, part, startedAt) {
+  const shared = await readClaudeSessionRender(file, { since: startedAt - CLAUDE_SESSION_FRESH_MS })
+    .catch((error) => ({ status: 'failed', error }));
+  if (shared.status === 'read') return shared;
+  const reason = {
+    timeout: `did not arrive within ${CLAUDE_SESSION_WAIT_MS / 1000} seconds`,
+    mismatch: 'does not match its hash',
+    failed: `could not be read: ${shared.error?.message}`,
+  }[shared.status];
+  line(process.stderr, `WARNING: CLAUDE_SESSION_RENDER_UNAVAILABLE: Part 1's render for this session ${reason}. Part ${part} rendered the guide itself.`);
+  return null;
+}
+
 // 128 + SIGTERM: a run told to stop never reads as a full answer, even when the work it stopped then completes.
 const TERMINATED_STATUS = 143;
 
@@ -878,20 +893,11 @@ async function runCommandLine(argv, signal, listen) {
         const nativeSession = await hookSessionInput({ claudePart: options.claudePart !== undefined });
         if (options.claudePart !== undefined) {
           claudeRender = await claudeSessionRenderFile(projectRoot, nativeSession.providerSessionId);
-          if (claudeRender && options.claudePart !== '1') {
-            const shared = await readClaudeSessionRender(claudeRender, { since: startedAt - CLAUDE_SESSION_FRESH_MS })
-              .catch((error) => ({ status: 'failed', error }));
-            if (shared.status === 'read') {
-              hookResult = { kind: 'session', status: 'ready', output: shared.text };
-              sharedHostCharacters = shared.hostCharacters;
-            } else {
-              const reason = {
-                timeout: `did not arrive within ${CLAUDE_SESSION_WAIT_MS / 1000} seconds`,
-                mismatch: 'does not match its hash',
-                failed: `could not be read: ${shared.error?.message}`,
-              }[shared.status];
-              line(process.stderr, `WARNING: CLAUDE_SESSION_RENDER_UNAVAILABLE: Part 1's render for this session ${reason}. Part ${options.claudePart} rendered the guide itself.`);
-            }
+          const shared = claudeRender && options.claudePart !== '1'
+            ? await sharedClaudeRender(claudeRender, options.claudePart, startedAt) : null;
+          if (shared) {
+            hookResult = { kind: 'session', status: 'ready', output: shared.text };
+            sharedHostCharacters = shared.hostCharacters;
           }
         }
         if (!hookResult) {
