@@ -2,7 +2,7 @@ import process from 'node:process';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { asDiagnostic, fail } from './index/errors.js';
+import { asDiagnostic, cliDiagnosticText, fail } from './index/errors.js';
 import { projectTurnContext } from './index/host-context.js';
 import {
   HOST_CONTEXT_INPUT_ENV,
@@ -414,7 +414,7 @@ function writeCheck(result) {
   line(process.stdout, `Verification: ${result.verification}`);
   namedItems('Program files', result.programFiles);
   namedItems('Subsystems', result.subsystems);
-  for (const item of result.diagnostics) line(process.stdout, `${item.code}: ${item.message}`);
+  for (const item of result.diagnostics) line(process.stdout, `${item.code}: ${cliDiagnosticText(item)}`);
   if (result.guidance) line(process.stdout, result.guidance);
   line(process.stdout, `Check: ${result.status}`);
 }
@@ -826,7 +826,7 @@ export async function runCli(argv = process.argv.slice(2)) {
     const diagnostic = asDiagnostic(error);
     if (options.json) line(process.stderr, JSON.stringify(diagnostic));
     else {
-      line(process.stderr, `${diagnostic.code}: ${diagnostic.message}`);
+      line(process.stderr, `${diagnostic.code}: ${cliDiagnosticText(diagnostic)}`);
       diagnosticOutput(process.stderr, diagnostic);
     }
     return 1;

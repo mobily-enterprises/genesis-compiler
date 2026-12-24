@@ -204,6 +204,16 @@ export function parseStackResourceLines(lines, {
   path: resourcePath = 'stack resources',
   piece = false,
 } = {}) {
+  try {
+    return parseResourceLines(lines, resourcePath, piece);
+  } catch (error) {
+    // A project's own `## Resources` is the project Stack's, not a catalogue piece's.
+    if (piece || error?.code !== 'STACK_PIECE_INVALID') throw error;
+    throw new GenesisError('STACK_RESOURCES_INVALID', error.message, error.details);
+  }
+}
+
+function parseResourceLines(lines, resourcePath, piece) {
   if (lines === undefined) return [];
   const source = lines.join('\n').trim();
   if (!source) return [];

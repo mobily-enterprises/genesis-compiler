@@ -3,27 +3,12 @@ import { inspectAgentIntegrations } from './agent-integrations.js';
 import { inspectProjectSkills, renderAgentSkillCatalog, syncManagedCopies } from './agent-skills.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering, readEngineeringBaseline } from './engineering.js';
-import { asDiagnostic } from './errors.js';
+import { asDiagnostic, diagnosticText } from './errors.js';
 import { inspectionRoot } from './git.js';
-import { STACK_PATH } from './paths.js';
 import { inspectProjectAtRoot } from './project-inspection.js';
 import { readStack } from './stack.js';
 import { listStackCatalogPieces } from './stack-catalog.js';
 import { composedContext, hostContextContribution } from './host-context.js';
-
-/**
- * A diagnostic as the agent needs it to repair the file: the file, the line and the text found there,
- * when Genesis knows them. Stack section parsers number lines within their section.
- */
-function diagnosticText({ message, details }) {
-  const file = typeof details?.path === 'string' ? details.path : '';
-  const line = Number.isSafeInteger(details?.line)
-    ? ` (line ${details.line}${file === STACK_PATH ? ' of its section' : ''})`
-    : '';
-  const where = file && (line || !message.includes(file)) ? `${file}${line}: ` : '';
-  const found = typeof details?.observed === 'string' ? ` Found: ${JSON.stringify(details.observed)}.` : '';
-  return `${where}${message}${found}`;
-}
 
 async function optionalStack(projectRoot, stackPackages) {
   try { return await readStack(projectRoot, { stackPackages }); } catch { return null; }

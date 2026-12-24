@@ -1464,3 +1464,11 @@ test('a project resource missing its inputs is named as the project\'s, never as
   assert.match(missing.message, /^The project's `database` resource needs /u);
   assert.doesNotMatch(missing.message, /Stack component project/u);
 });
+
+test('a malformed project Resources section is refused as the project Stack, not as a Stack piece', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'], materializeContracts: false, syncSkills: false, resources: ['not a resource'],
+  });
+  await assert.rejects(readStack(root), (error) => error.code === 'STACK_RESOURCES_INVALID'
+    && error.details.path === 'genesis/stack.md');
+});
