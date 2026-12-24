@@ -632,7 +632,7 @@ takes its ranges from the same listing.
 ## One pass after another, and the run log
 
 A Master pass runs its passes one after another, with no catch-ups: once a
-pass is done and recorded, the next pass starts from the commit it finished
+pass is done in the Master ledger, the next pass starts from the commit it finished
 at, and no earlier pass runs again within that Master pass. Earlier passes see
 newer code when the person runs the Master pass again later: each pass then
 reads only its diff since the commit it was recorded at (the Master pass's

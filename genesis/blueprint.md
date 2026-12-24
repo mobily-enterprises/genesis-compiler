@@ -367,7 +367,7 @@ checking the changed code, the code around it and the whole app for what
 those changes duplicate or leave dead. A run since a commit reads the changed
 ranges Genesis lists, each with its context, rather than every file the
 changes touched, and covers the whole app instead once those changes reach half
-the project's source. Once a pass is done and recorded, the Master pass goes
+the project's source. Once a pass is done in the Master ledger, the Master pass goes
 straight to the next one: earlier passes do not catch up on later passes'
 changes within it. They see newer code when the person runs the Master pass
 again later, each pass then reading only its changes since its own recorded

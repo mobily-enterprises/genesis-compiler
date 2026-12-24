@@ -1924,7 +1924,9 @@ test('the Master pass goes straight to the next pass, with no catch-ups, and log
   const flatText = (text) => text.replace(/\s+/gu, ' ');
   const prompt = flatText(await masterPrompt(root, (await masterOf(root)).runs[0].request));
   for (const sentence of [
-    'Once a pass is done and recorded, the next pass starts: there are no catch-ups, and no earlier pass runs again within this Master pass.',
+    // 24 Dec 2026 (review): "done and recorded" used one word for the ledger and for the pass record, which only the
+    // person's declaration writes.
+    'Once a pass is done (committed, its checks passing, marked done in the Master ledger), the next pass starts: there are no catch-ups, and no earlier pass runs again within this Master pass.',
     'Earlier passes see newer code when the person runs the Master pass again later: each pass then reads only its diff since the commit it was recorded at, and whether to run it again is the person\'s call.',
     'Log every step with the Genesis `passes log master-pass` operation',
   ]) assert.ok(prompt.includes(sentence), sentence);
@@ -2003,6 +2005,8 @@ test('the Master ledger keeps a Steps section for the running pass, in one exact
     'The current step is the first whose done is below its total; when none is, every step is done.',
     'Mark a step `[x]` when its done equals its total, the current step `[~]`, and later steps `[ ]`; the numbers decide, the marks only show them.',
     'Rewrite the section when the pass starts (its first step\'s total from its checklist\'s parts), as each step starts and ends, and whenever a done or total changes; it ends at the next heading.',
+    // 24 Dec 2026 (review): "Record" read as recording the pass, which only the person's declaration does.
+    'The Record step is the Master ledger updated with the pass\'s commits and checklist count and the pass marked done there; it never records the pass in `genesis/passes.json`.',
   ]) assert.ok(skill.includes(sentence), sentence);
 });
 

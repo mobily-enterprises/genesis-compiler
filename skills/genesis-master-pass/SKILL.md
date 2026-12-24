@@ -106,7 +106,9 @@ every step is done. Mark a step `[x]` when its done equals its total, the
 current step `[~]`, and later steps `[ ]`; the numbers decide, the marks only
 show them. Rewrite the section when the pass starts (its first step's total
 from its checklist's parts), as each step starts and ends, and whenever a done
-or total changes; it ends at the next heading.
+or total changes; it ends at the next heading. The Record step is the Master
+ledger updated with the pass's commits and checklist count and the pass marked
+done there; it never records the pass in `genesis/passes.json`.
 
 Everything the Master pass writes and reads again lives in the ledger's folder
 (`git rev-parse --git-path genesis/passes/master-pass`), and each pass's files

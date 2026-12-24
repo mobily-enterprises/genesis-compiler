@@ -90,7 +90,7 @@ them next to each other.
 append one checked event to a run's events file in Git's own directory and
 write the status folded from every event (`genesis.pass-run.v1`), which
 `inspectPassRun()` and `genesis inspect run` read; a `pass-end` ends the pass's open run of the kind it names or
-is refused. The Master pass has no catch-ups: once a pass is done and recorded the next starts, and its run over the
+is refused. The Master pass has no catch-ups: once a pass is done in the Master ledger the next starts, and its run over the
 changes gives each pass its own request since the commit that pass was recorded at;
 recording it takes each settled pass's seen-through commit from that status.
 
