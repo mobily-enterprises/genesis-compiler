@@ -1885,8 +1885,14 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
     assert.match(error.message, /Deslop \(deslop\)\.$/u);
     return true;
   });
-  for (const request of ['Master pass everything.', 'Master pass () the whole app.', 'Master pass: the changes since commit 0000000, judged against the whole app.']) {
-    await assert.rejects(masterPrompt(root, request), { code: 'PASS_REQUEST_INVALID' }, request);
+  // Each refusal says what a request is: the runs a Master pass offers, or why its brackets name nothing.
+  const offeredRuns = 'A Master pass request is "Master pass the whole app.", naming the passes to run, if not all, in brackets after "Master pass", such as "Master pass (security, data, deslop) the whole app."';
+  for (const [request, message] of [
+    ['Master pass everything.', offeredRuns],
+    ['Master pass () the whole app.', 'The Master pass request names no pass in its brackets; leave them out to run every pass but those that run only when named.'],
+    ['Master pass: the changes since commit 0000000, judged against the whole app.', offeredRuns],
+  ]) {
+    await assert.rejects(masterPrompt(root, request), { code: 'PASS_REQUEST_INVALID', message }, request);
   }
 });
 
