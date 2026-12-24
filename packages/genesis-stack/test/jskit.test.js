@@ -167,6 +167,13 @@ test("each JSKIT database piece declares the full-history migration check, which
   assert.match(flat(section("Guidance")), /`npm run verify` runs exactly these sections, in the same order, browser included, and with a database piece `jskit migration-history` last/u);
 });
 
+// The piece is copied into every JSKIT project's session, where a bare `#241` reads as that project's own issue.
+test("the JSKIT pieces cite no bare issue number", async () => {
+  for (const id of ["jskit", "jskit-mysql", "jskit-postgresql", "jskit-redis", "jskit-bucket"]) {
+    assert.doesNotMatch((await piece(id)).source, /\(#\d+\)/u, id);
+  }
+});
+
 test("jskit-redis gives JSKIT's realtime its Redis by REALTIME_REDIS_URL, and points at JSKIT's own pages", async () => {
   const redis = await piece("jskit-redis");
   assert.deepEqual(redis.section("Requires").split("\n").filter((line) => line.trim()), ["- `jskit`", "- `redis`"]);

@@ -458,7 +458,7 @@ https://mobily-enterprises.github.io/jskit-ai/
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/ui-pass`
   completely, then follow the method for the resolved scope: the changes, a
   section, or the whole app.
-- Navigation and Up are must-fix at every scope (#241): plain
+- Navigation and Up are must-fix at every scope: plain
   `npx jskit check`, which `npm run verify` runs, fails on every `nav/*` rule.
 - Run `npx jskit check m3` on the scope (the changed UI files, the section's
   directory, or no paths for the whole app) until it reports nothing, and
@@ -619,7 +619,7 @@ https://mobily-enterprises.github.io/jskit-ai/
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3#a-finished-screen`:
   a flat or text-only screen, with no icons, no colour role carrying meaning
   or no focal point, is a finding however many rules it keeps.
-- Navigation and Up are must-fix (#241). After each step run
+- Navigation and Up are must-fix. After each step run
   `npx jskit check m3` on the step's UI files until it reports nothing and
   `npx jskit check` until it passes, with the focused tests of what changed.
 - Take the screenshots as JSKIT's UI pass method does (`emulateMedia` for the
