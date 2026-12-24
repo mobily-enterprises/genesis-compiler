@@ -80,7 +80,11 @@ test('directory root mode needs an explicit absolute directory, and no other roo
 // answers that name paths from the repository's root (status, diff) are named from the project.
 test('a project nested inside another project\'s repository is its own project in directory root mode', async (t) => {
   const outer = await testProject(t, { blueprint: 'The outer application.' });
-  const made = await testProject(t, { blueprint: 'The nested application.', files: { 'src/value.js': 'export const value = 1;\n' } });
+  const made = await testProject(t, { blueprint: 'The nested application.', files: {
+    'src/value.js': 'export const value = 1;\n',
+    'genesis/program/values/read.md': '# Read a value\n\n## Sources\n\n- Main: `src/value.js`\n\n## Public contract\n\nReturns the nested value.\n',
+  } });
+  await writeSubsystemMap(made, [['values', ['genesis/program/values/read.md'], '.']]);
   const nested = path.join(outer, 'public');
   await cp(made, nested, { recursive: true, filter: (source) => path.basename(source) !== '.git' });
   for (const copy of ['.agents', '.claude', '.opencode']) await rm(path.join(nested, copy), { recursive: true, force: true });
@@ -110,7 +114,11 @@ test('a project nested inside another project\'s repository is its own project i
   assert.match(prompt, /The nested application\./u);
   assert.doesNotMatch(prompt, /The outer application\./u);
   assert.equal((await check(scope)).blueprint, 'valid');
-  assert.ok(await getContext({ ...scope, paths: ['src/value.js'] }));
+  // Context names the path from the nested project and reads the nested project's Program, which cites it.
+  const context = await getContext({ ...scope, paths: ['src/value.js'] });
+  assert.deepEqual([context.paths, context.modules.map((module) => module.path)], [['src/value.js'], ['genesis/program/values/read.md']]);
+  assert.ok(context.context.includes('Requested paths: `src/value.js`'), context.context);
+  assert.match(context.context, /Returns the nested value\./u);
 
   // Git's status and diff name the nested project's files from the project, never from the repository's root.
   await writeFile(path.join(nested, 'src/value.js'), 'export const value = 2;\n');
