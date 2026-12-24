@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, chmod, cp, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +13,7 @@ import { generatePrompt, getContext, inspectSkills, projectSessionContext, syncS
 import {
   CORE_SKILL_NAMES,
   inspectProjectSkills,
+  projectSkillPlan,
   syncProjectSkills,
 } from '../src/index/agent-skills.js';
 import { initializeProject } from '../src/index/init.js';
@@ -630,4 +633,111 @@ test('check reports an invalid selected Agent Skill', async (t) => {
   assert.equal(result.status, 'invalid');
   assert.equal(result.skills, 'invalid');
   assert.equal(result.diagnostics.some(({ code }) => code === 'AGENT_SKILL_INVALID'), true);
+});
+
+// A skill directory `name` under a new temporary root, with this SKILL.md frontmatter and any other files.
+async function skillSource(t, name, fields, files = {}) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-skill-source-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, name), { recursive: true });
+  await writeFile(path.join(root, name, 'SKILL.md'), `---\nname: ${name}\n${fields}\n---\n\nBody.\n`);
+  for (const [file, source] of Object.entries(files)) await writeFile(path.join(root, name, file), source);
+  return root;
+}
+
+const selecting = (...skills) => ({
+  components: skills.map((skill, index) => ({ id: `component-${index}`, skill })),
+});
+
+test('two selected sources of one skill name must agree, or the plan names both', async (t) => {
+  const first = await skillSource(t, 'demo', 'description: The demo skill.');
+  const same = await skillSource(t, 'demo', 'description: The demo skill.');
+  const other = await skillSource(t, 'demo', 'description: Another demo skill.');
+
+  const agreed = await projectSkillPlan(selecting({ root: first, path: 'demo' }, { root: same, path: 'demo' }));
+  assert.equal(agreed.filter(({ name }) => name === 'demo').length, 1);
+
+  await assert.rejects(
+    projectSkillPlan(selecting({ root: first, path: 'demo', source: 'first' }, { root: other, path: 'demo', source: 'other' })),
+    (error) => error.code === 'AGENT_SKILL_COLLISION' && error.details.name === 'demo'
+      && error.details.sources.join() === 'first,other',
+  );
+  // A Stack skill named like a core skill must be that skill.
+  const core = await skillSource(t, 'genesis-review', 'description: Not the review skill.');
+  await assert.rejects(
+    projectSkillPlan(selecting({ root: core, path: 'genesis-review' })),
+    (error) => error.code === 'AGENT_SKILL_COLLISION' && error.details.name === 'genesis-review',
+  );
+});
+
+// What planning these selections gives: 'accepted', the error's code when its message is the expected one, or the code
+// and the unexpected message, so one run shows every case.
+async function planOutcome(skill, message) {
+  return projectSkillPlan(selecting(skill)).then(
+    () => 'accepted',
+    (error) => (message.test(error.message) ? error.code : `${error.code}: ${error.message}`),
+  );
+}
+
+test('a selected skill whose package or path is missing is unavailable, not invalid', async (t) => {
+  const project = await mkdtemp(path.join(os.tmpdir(), 'genesis-skill-packages-'));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await mkdir(path.join(project, 'node_modules/present-stack'), { recursive: true });
+  await writeFile(path.join(project, 'node_modules/present-stack/package.json'), JSON.stringify({ name: 'present-stack' }));
+  await mkdir(path.join(project, 'node_modules/broken-stack'), { recursive: true });
+  await writeFile(path.join(project, 'node_modules/broken-stack/package.json'), '{');
+
+  const cases = [
+    ['absent package', { package: 'genesis-absent-stack', path: 'skills/demo', resolveFrom: project }, /^Selected Agent Skill package is unavailable: genesis-absent-stack\.$/u],
+    ['unreadable package', { package: 'broken-stack', path: 'skills/demo', resolveFrom: project }, /^Cannot read selected Agent Skill package broken-stack: /u],
+    ['package without the skill', { package: 'present-stack', path: 'skills/demo', resolveFrom: project }, /^Selected Agent Skill is unavailable: .*present-stack[/\\]skills[/\\]demo\.$/u],
+    ['missing path', { root: project, path: 'demo' }, /^Selected Agent Skill is unavailable: /u],
+  ];
+  const outcomes = [];
+  for (const [label, skill, message] of cases) outcomes.push([label, await planOutcome(skill, message)]);
+  assert.deepEqual(outcomes, cases.map(([label]) => [label, 'AGENT_SKILL_UNAVAILABLE']));
+});
+
+test('a skill\'s frontmatter fields follow the Agent Skills format, and its tree holds only files and folders', async (t) => {
+  const accepted = await skillSource(t, 'demo', [
+    'description: The demo skill.',
+    'license: MIT',
+    'allowed-tools: Read',
+    `compatibility: ${'c'.repeat(500)}`,
+    'metadata:',
+    '  owner: someone',
+  ].join('\n'));
+  const plan = await projectSkillPlan(selecting({ root: accepted, path: 'demo' }));
+  assert.equal(plan.some(({ name }) => name === 'demo'), true);
+
+  const cases = [
+    ['unsupported field', 'description: D.\nversion: 1', /frontmatter contains unsupported fields: version\./u],
+    ['compatibility number', 'description: D.\ncompatibility: 5', /compatibility must be a string of at most 500 characters/u],
+    ['compatibility too long', `description: D.\ncompatibility: ${'c'.repeat(501)}`, /compatibility must be a string of at most 500 characters/u],
+    ['license number', 'description: D.\nlicense: 3', /license must be a string/u],
+    ['allowed-tools list', 'description: D.\nallowed-tools: [Read]', /allowed-tools must be a string/u],
+    ['metadata number value', 'description: D.\nmetadata:\n  count: 1', /metadata must map strings to strings/u],
+    ['metadata list', 'description: D.\nmetadata: [one]', /metadata must map strings to strings/u],
+  ];
+  const outcomes = [];
+  for (const [label, fields, message] of cases) {
+    const root = await skillSource(t, 'demo', fields);
+    outcomes.push([label, await planOutcome({ root, path: 'demo' }, message)]);
+  }
+
+  // A symbolic link, and a socket: an entry that is neither a file nor a folder, which reading fails on at once.
+  const linked = await skillSource(t, 'demo', 'description: D.', { 'target.md': 'Text.\n' });
+  await symlink('target.md', path.join(linked, 'demo/link.md'));
+  outcomes.push(['symbolic link', await planOutcome({ root: linked, path: 'demo' }, /contains a symbolic link: link\.md\./u)]);
+  if (process.platform !== 'win32') {
+    const socketed = await skillSource(t, 'demo', 'description: D.');
+    const server = net.createServer();
+    await new Promise((resolve) => server.listen(path.join(socketed, 'demo/socket'), resolve));
+    try {
+      outcomes.push(['socket', await planOutcome({ root: socketed, path: 'demo' }, /contains a non-file entry: socket\./u)]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+  assert.deepEqual(outcomes, outcomes.map(([label]) => [label, 'AGENT_SKILL_INVALID']));
 });

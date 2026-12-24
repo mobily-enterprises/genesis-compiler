@@ -273,3 +273,14 @@ test('migration completes and reports competing Stack sections as a project deci
   assert.equal(decided.prompt, undefined);
   assert.equal((await check({ projectRoot: root })).stack, 'valid');
 });
+
+test('migrate refuses a project Genesis was never initialized in, writing nothing', async (t) => {
+  const root = await testProject(t, LIGHT_PROJECT);
+  await rm(path.join(root, 'genesis'), { recursive: true });
+
+  await assert.rejects(
+    migrate({ projectRoot: root }),
+    (error) => error.code === 'PROJECT_INITIALIZATION_REQUIRED' && /Run `genesis init` first\./u.test(error.message),
+  );
+  await assert.rejects(access(path.join(root, 'genesis')));
+});
