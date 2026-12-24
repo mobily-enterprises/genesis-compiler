@@ -1785,8 +1785,10 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
     // Its passes end with lint and their tests in one run; the one whole-suite question waits for its end, and none of
     // them, nor the Master pass, records itself.
     assert.match(prompt, /Its passes end with lint and the tests\s+covering their changes in one run, and never start or ask about a whole run of\s+the suite, the Test pass's measurement before and after its work included: the\s+person decides when a whole run happens, and the Master pass asks once, at its\s+end, as PASS REPORT says\. Neither the Master pass nor its passes record\s+themselves: the person, or the host on their behalf, records them all when they\s+declare the Master pass finished\./u);
-    assert.match(prompt, /Open the report with the ending reached\./u);
-    assert.match(prompt, /its commits and the choices made for the person; then the passes\s+skipped and why, how the work was split across agents, the whole-suite run\s+at the end \(or the person's choice to finish without it\), the questions, and\s+one "Outside this scope" list for every pass\./u);
+    // 24 Dec 2026 (review): the prompt restated the report in another order than the skill's, without its coverage or
+    // its closing line of test runs; the skill's "Report" section is the one shape.
+    assert.match(prompt, /End with one combined report, in the order and with the contents\s+the skill's "Report" section gives, its closing line of test runs included\./u);
+    assert.doesNotMatch(prompt, /Open the report with the ending reached|then the passes\s+skipped and why/u);
     assert.doesNotMatch(prompt, /findings left\s+unchanged/u);
     assert.doesNotMatch(prompt, /PASS RECORD|passes done/u, 'the Master pass never records itself');
     // It adds the sequence only: each pass's deep guidance comes from that pass's own prompt.

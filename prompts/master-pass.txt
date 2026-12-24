@@ -22,10 +22,5 @@ end, as PASS REPORT says. Neither the Master pass nor its passes record
 themselves: the person, or the host on their behalf, records them all when they
 declare the Master pass finished.
 
-Open the report with the ending reached. Then report, for each pass in order,
-its checklist count, what changed (what now behaves differently, or, for a
-pass that keeps behaviour, that behaviour is unchanged and how that was
-proven), its commits and the choices made for the person; then the passes
-skipped and why, how the work was split across agents, the whole-suite run
-at the end (or the person's choice to finish without it), the questions, and
-one "Outside this scope" list for every pass.
+End with one combined report, in the order and with the contents
+the skill's "Report" section gives, its closing line of test runs included.
