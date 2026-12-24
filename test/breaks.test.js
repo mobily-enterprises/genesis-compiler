@@ -10,6 +10,8 @@ import { applyBreak, breakStatus, revertBreak, runWithBreak, setProcessStarter }
 import { countedWork, hostStarter, runCliInProcess, testProject } from './helpers.js';
 
 const SOURCE = 'export function allowed(user) {\n  return user.isOwner;\n}\n\nexport const other = 1;\n';
+// The break most tests make: SOURCE's owner check, swapped to let anyone in.
+const OWNER_CHECK = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
 
 // 20 Dec 2026: deliberate breaks in a Master pass went wrong three times: a whole-file "revert" wrote an old copy over
 // another agent's newer edits, a revert aborted on a duplicate match and left the break applied, and a stop left a
@@ -17,9 +19,8 @@ const SOURCE = 'export function allowed(user) {\n  return user.isOwner;\n}\n\nex
 test('a deliberate break swaps one exact text, is registered, and is reverted by that swap alone', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
   const file = path.join(root, 'src/access.js');
-  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
 
-  await applyBreak({ projectRoot: root, pass: 'security-pass', ...swap });
+  await applyBreak({ projectRoot: root, pass: 'security-pass', ...OWNER_CHECK });
   assert.match(await readFile(file, 'utf8'), /return true;/u);
   assert.deepEqual((await breakStatus({ projectRoot: root })).applied.map(({ id, pass }) => [id, pass]), [['owner-check', 'security-pass']]);
   // Another agent's edit elsewhere in the same file survives the revert: no whole-file restore.
@@ -31,13 +32,13 @@ test('a deliberate break swaps one exact text, is registered, and is reverted by
   // A find text that is not there exactly once, or a replace text already there, writes nothing.
   const before = await readFile(file, 'utf8');
   for (const bad of [{ find: 'missing text' }, { find: 'export' }, { replace: 'export function' }]) {
-    await assert.rejects(applyBreak({ projectRoot: root, pass: 'security-pass', ...swap, ...bad }), { code: 'BREAK_MATCH' }, JSON.stringify(bad));
+    await assert.rejects(applyBreak({ projectRoot: root, pass: 'security-pass', ...OWNER_CHECK, ...bad }), { code: 'BREAK_MATCH' }, JSON.stringify(bad));
   }
   assert.equal(await readFile(file, 'utf8'), before);
   assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
 
   // A revert whose break text was edited away refuses and changes nothing.
-  await applyBreak({ projectRoot: root, pass: 'security-pass', ...swap });
+  await applyBreak({ projectRoot: root, pass: 'security-pass', ...OWNER_CHECK });
   await writeFile(file, (await readFile(file, 'utf8')).replace('return true;', 'return false;'));
   const edited = await readFile(file, 'utf8');
   await assert.rejects(revertBreak({ projectRoot: root, id: 'owner-check' }), { code: 'BREAK_REVERT_MATCH' });
@@ -49,7 +50,7 @@ test('a deliberate break swaps one exact text, is registered, and is reverted by
   assert.equal(await readFile(file, 'utf8'), before);
 
   // A break recorded but never written (stopped between the two) only loses its record.
-  await applyBreak({ projectRoot: root, pass: 'security-pass', ...swap });
+  await applyBreak({ projectRoot: root, pass: 'security-pass', ...OWNER_CHECK });
   await writeFile(file, before);
   await revertBreak({ projectRoot: root, id: 'owner-check' });
   assert.equal(await readFile(file, 'utf8'), before);
@@ -65,14 +66,14 @@ test('a deliberate break swaps one exact text, is registered, and is reverted by
     assert.equal(result.code, 0, result.stderr);
     return JSON.parse(result.stdout);
   };
-  await cli(['break', 'apply', 'security-pass', JSON.stringify(swap)]);
+  await cli(['break', 'apply', 'security-pass', JSON.stringify(OWNER_CHECK)]);
   assert.deepEqual((await cli(['break', 'status'])).applied.map(({ id }) => id), ['owner-check']);
   assert.equal((await cli(['break', 'revert', 'owner-check'])).action, 'reverted');
   assert.equal(await readFile(file, 'utf8'), before);
   assert.deepEqual((await cli(['break', 'status'])).applied, []);
   // As text: what was done to which file, and each break applied, with its pass, file and time.
   const text = async (args) => (await runCliInProcess([...args, '--project-root', root])).stdout;
-  assert.equal(await text(['break', 'apply', 'security-pass', JSON.stringify(swap)]), 'owner-check: applied in src/access.js\n');
+  assert.equal(await text(['break', 'apply', 'security-pass', JSON.stringify(OWNER_CHECK)]), 'owner-check: applied in src/access.js\n');
   const { appliedAt } = (await breakStatus({ projectRoot: root })).applied[0];
   assert.equal(await text(['break', 'status']), `owner-check: security-pass, src/access.js, applied ${appliedAt}\n`);
   assert.equal(await text(['break', 'revert', 'owner-check']), 'owner-check: reverted in src/access.js\n');
@@ -151,11 +152,10 @@ async function breakProject(t) {
 test('break run breaks a copy of the tree of its own, never the working tree, and deletes the copy whatever happens', { skip: process.platform === 'win32' && 'the project links a package with a symbolic link' }, async (t) => {
   const { root, worktrees } = await breakProject(t);
   const file = path.join(root, 'src/access.js');
-  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
   const probe = (...args) => [process.execPath, 'probe.mjs', root, ...args];
 
   // The command line: the command runs in the copy with the break, its output and status pass on, the copy goes.
-  const cli = await runCliInProcess(['break', 'run', 'test-pass', JSON.stringify(swap), '--project-root', root, '--', ...probe()]);
+  const cli = await runCliInProcess(['break', 'run', 'test-pass', JSON.stringify(OWNER_CHECK), '--project-root', root, '--', ...probe()]);
   assert.equal(cli.code, 7, `${cli.stdout}\n${cli.stderr}`);
   const { here, problems } = JSON.parse(cli.stdout.split('\n').find((line) => line.startsWith('{')));
   assert.deepEqual(problems, []);
@@ -169,20 +169,20 @@ test('break run breaks a copy of the tree of its own, never the working tree, an
 
   // Several breaks at once, as one array.
   const other = { id: 'other', file: 'src/access.js', find: 'other = 1', replace: 'other = 2' };
-  assert.equal(await runWithBreak({ projectRoot: root, pass: 'test-pass', breaks: [swap, other], command: probe('both') }), 7);
-  const both = await runCliInProcess(['break', 'run', 'test-pass', JSON.stringify([swap, other]), '--project-root', root, '--', ...probe('both')]);
+  assert.equal(await runWithBreak({ projectRoot: root, pass: 'test-pass', breaks: [OWNER_CHECK, other], command: probe('both') }), 7);
+  const both = await runCliInProcess(['break', 'run', 'test-pass', JSON.stringify([OWNER_CHECK, other]), '--project-root', root, '--', ...probe('both')]);
   assert.equal(both.code, 7, `${both.stdout}\n${both.stderr}`);
 
   // The command is terminated, or a break cannot be made: nothing is left, in the tree or beside it.
-  assert.equal(await runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, command: [process.execPath, '-e', 'process.kill(process.pid, "SIGTERM")'] }), 1);
-  await assert.rejects(runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, find: 'missing text', command: probe() }), { code: 'BREAK_MATCH' });
+  assert.equal(await runWithBreak({ projectRoot: root, pass: 'test-pass', ...OWNER_CHECK, command: [process.execPath, '-e', 'process.kill(process.pid, "SIGTERM")'] }), 1);
+  await assert.rejects(runWithBreak({ projectRoot: root, pass: 'test-pass', ...OWNER_CHECK, find: 'missing text', command: probe() }), { code: 'BREAK_MATCH' });
   assert.equal(await worktrees(), 1);
   assert.equal(await readFile(file, 'utf8'), SOURCE);
 
   // `break run` itself is terminated: it passes the signal to its command and still deletes the copy before it exits.
   const killsItsRunner = `process.stdout.write(process.cwd() + '\\n'); process.kill(process.ppid, 'SIGTERM'); setTimeout(() => {}, 3000);`;
   const genesis = new URL('../bin/genesis.js', import.meta.url).pathname;
-  const run = await promisify(execFile)(process.execPath, [genesis, 'break', 'run', 'test-pass', JSON.stringify(swap), '--project-root', root,
+  const run = await promisify(execFile)(process.execPath, [genesis, 'break', 'run', 'test-pass', JSON.stringify(OWNER_CHECK), '--project-root', root,
     '--', process.execPath, '-e', killsItsRunner], { timeout: 20_000 }).catch((error) => error);
   // 143 (128 + SIGTERM), never the status of the command the signal ended (1 until 24 Dec 2026).
   assert.equal(run.code, 143, run.stderr);
@@ -234,7 +234,7 @@ test('break run runs a command that takes -h, and with --json keeps standard out
   const git = (args) => promisify(execFile)('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
   await git(['add', '-A']);
   await git(['commit', '-q', '-m', 'Start']);
-  const swap = JSON.stringify({ id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' });
+  const swap = JSON.stringify(OWNER_CHECK);
   const command = [process.execPath, '-e', 'process.stdout.write(`ran ${process.argv.at(-1)}\\n`); process.exit(7)', '--', '-h'];
 
   const help = await runCliInProcess(['break', 'run', 'test-pass', swap, '--project-root', root, '--', ...command]);
@@ -263,7 +263,7 @@ test('a break names a file inside the project, or is refused before anything is 
 // 24 Dec 2026 (test pass): the refusals of a break's own shape, and a swap whose texts hold `$` patterns, had no test.
 test('a break that is not one named swap by a pass is refused before anything is recorded or written', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
-  const swap = { pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  const swap = { pass: 'security-pass', ...OWNER_CHECK };
   const refusal = (work) => work.then(() => 'applied', (error) => `${error.code}: ${error.message}`);
   await applyBreak({ projectRoot: root, ...swap });
   const refused = [
@@ -301,14 +301,13 @@ test('a break that is not one named swap by a pass is refused before anything is
 // command run there sees the working tree's changes against HEAD, as it would in the working tree.
 test('break run runs its command in the folder asked for, in a copy whose Git sees the working tree\'s changes', { skip: process.platform === 'win32' && 'the project links a package with a symbolic link' }, async (t) => {
   const { root } = await breakProject(t);
-  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
   const report = `const { execFileSync } = require('node:child_process');
 const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8' });
 process.stdout.write(JSON.stringify({ folder: require('node:path').relative(top, process.cwd()), status: status.split('\\n').filter(Boolean).sort() }));`;
   let output = '';
   const stdout = { write: (chunk) => { output += chunk; } };
-  assert.equal(await runWithBreak({ projectRoot: path.join(root, 'src'), pass: 'test-pass', ...swap, stdout, command: [process.execPath, '-e', report] }), 0);
+  assert.equal(await runWithBreak({ projectRoot: path.join(root, 'src'), pass: 'test-pass', ...OWNER_CHECK, stdout, command: [process.execPath, '-e', report] }), 0);
   assert.deepEqual(JSON.parse(output), {
     folder: 'src',
     status: [' D src/gone.js', ' M packages/lib/index.js', ' M src/access.js', '?? probe.mjs', '?? src/access.original', '?? test/new.test.js'],
@@ -317,7 +316,7 @@ process.stdout.write(JSON.stringify({ folder: require('node:path').relative(top,
 
 test('a revert of a break that is not applied is refused, naming it, and changes nothing', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
-  await applyBreak({ projectRoot: root, pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' });
+  await applyBreak({ projectRoot: root, pass: 'security-pass', ...OWNER_CHECK });
   await assert.rejects(revertBreak({ projectRoot: root, id: 'owner-chek' }), { code: 'BREAK_UNKNOWN', message: 'No break named "owner-chek" is applied.' });
   assert.deepEqual((await breakStatus({ projectRoot: root })).applied.map(({ id }) => id), ['owner-check']);
   assert.match(await readFile(path.join(root, 'src/access.js'), 'utf8'), /return true;/u);
@@ -329,7 +328,7 @@ test('a revert of a break that is not applied is refused, naming it, and changes
 test('a break waits while another holds the lock, and is refused when the lock stays held, writing nothing', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
   const lock = path.join(root, '.git/genesis/passes/breaks.lock');
-  const swap = { pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  const swap = { pass: 'security-pass', ...OWNER_CHECK };
   const STEP_MS = 25;
   t.mock.timers.enable({ apis: ['setTimeout'] });
   // Each time the waiter parks on its next poll timer, counted, so the fake clock moves only once it waits on it: the
@@ -387,8 +386,7 @@ test('a break waits while another holds the lock, and is refused when the lock s
 
 test('break run in a repository with no commit yet is refused, leaving no copy behind', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
-  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
-  await assert.rejects(runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, command: [process.execPath, '-e', 'process.exit(7)'] }), {
+  await assert.rejects(runWithBreak({ projectRoot: root, pass: 'test-pass', ...OWNER_CHECK, command: [process.execPath, '-e', 'process.exit(7)'] }), {
     code: 'BREAK_NO_COMMIT', message: 'A break runs in a copy of the tree made from HEAD, and this repository has no commit yet.',
   });
   const git = (args) => promisify(execFile)('git', args, { cwd: root });
@@ -399,7 +397,6 @@ test('break run in a repository with no commit yet is refused, leaving no copy b
 // 24 Dec 2026 (test pass): when Git cannot remove the copy, it is deleted and Git's record of it pruned; this had no test.
 test('break run deletes its copy and prunes Git\'s record of it when Git cannot remove it', { skip: process.platform === 'win32' && 'the project links a package with a symbolic link' }, async (t) => {
   const { root, worktrees } = await breakProject(t);
-  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
   const calls = [];
   const own = hostStarter(calls);
   // Git refuses to remove the worktree, as when a file in it is held open.
@@ -410,7 +407,7 @@ test('break run deletes its copy and prunes Git\'s record of it when Git cannot 
   let output = '';
   let status;
   try {
-    status = await runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, stdout: { write: (chunk) => { output += chunk; } },
+    status = await runWithBreak({ projectRoot: root, pass: 'test-pass', ...OWNER_CHECK, stdout: { write: (chunk) => { output += chunk; } },
       command: [process.execPath, '-e', 'process.stdout.write(process.cwd())'] });
   } finally {
     setProcessStarter(previous);
@@ -434,10 +431,9 @@ test('break run copies 3 files and 300 with the same Git processes', { skip: pro
     await git(['commit', '-q', '-m', 'Start']);
     // As many new files, not committed yet, as committed ones.
     for (let index = 0; index < count; index += 1) await writeFile(path.join(root, `src/parts/new${index}.js`), `export const part = ${index};\n`);
-    const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
     // The command sees the break and every file in the copy.
     const sees = `const fs = require('node:fs'); process.exit(fs.readFileSync('src/access.js', 'utf8').includes('return true;') && fs.readdirSync('src/parts').length === ${2 * count} ? 7 : 1);`;
-    const run = await countedWork(() => runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, command: [process.execPath, '-e', sees] }));
+    const run = await countedWork(() => runWithBreak({ projectRoot: root, pass: 'test-pass', ...OWNER_CHECK, command: [process.execPath, '-e', sees] }));
     assert.equal(run.result, 7);
     assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
     work[count] = { git: run.git, others: run.processes.length - run.git };
