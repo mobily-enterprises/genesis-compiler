@@ -407,6 +407,12 @@ test("each framework piece's staging mail goes to the test address unless the ho
   }
 });
 
+// Genesis runs the project's Verification, so its proposed serial command stays serial until the project switches.
+test("the laravel piece says the project's Verification runs its tests in parallel once paratest is installed", async () => {
+  const laravel = await readFile(path.join(root, "stacks/pieces/laravel.md"), "utf8");
+  assert.match(laravel.replace(/\s+/gu, " "), /The proposed Verification runs plain `php artisan test` only because a new app lacks paratest: once it is installed, the project's Verification runs `php artisan test --parallel` too\./u);
+});
+
 // `app.env` falls back to `production`, so a check of it alone boots an app with no APP_ENV as production.
 test("a Laravel app with a missing or unknown APP_ENV refuses to boot", async () => {
   const laravel = (await readFile(path.join(root, "stacks/pieces/laravel.md"), "utf8")).replace(/\s+/gu, " ");

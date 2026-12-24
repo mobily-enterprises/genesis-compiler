@@ -109,7 +109,10 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
     as a development dependency and run `php artisan test --parallel`: each
     process gets its own `<database>_test_<token>` database, which Laravel
     creates, so the database user needs permission to create databases, and
-    `ParallelTesting::token()` names per-process ports and directories. After a
+    `ParallelTesting::token()` names per-process ports and directories. The
+    proposed Verification runs plain `php artisan test` only because a new app
+    lacks paratest: once it is installed, the project's Verification runs
+    `php artisan test --parallel` too. After a
     run, read `php artisan test --profile` (the ten slowest tests). Keep
     `--stop-on-failure` for diagnosis runs.
   - Feature tests use `RefreshDatabase`, which migrates only when the schema is

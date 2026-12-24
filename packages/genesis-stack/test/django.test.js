@@ -57,7 +57,8 @@ test("django proposes exact setup, run, verification and deployment lines", asyn
     "- Preferred port: `8000`",
     "- URL path: `/`",
     "- Ready when: `GET` `/admin/login/` returns `200`",
-    "- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--keepdb`",
+    // Django runs one test at a time unless asked, and Genesis runs the project's Verification.
+    "- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--keepdb` `--parallel` `auto`",
     "- Recreate on restore: `.venv`",
     "- Prepare `Create virtual environment`: `python3` `-m` `venv` `.venv`",
     "- Prepare `Install dependencies`: `.venv/bin/python` `-m` `pip` `install` `-r` `requirements.txt`",

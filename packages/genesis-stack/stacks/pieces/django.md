@@ -219,7 +219,7 @@ https://docs.djangoproject.com/
 
 ## Verification
 
-- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--keepdb`
+- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--keepdb` `--parallel` `auto`
 
 ## Deployment
 
