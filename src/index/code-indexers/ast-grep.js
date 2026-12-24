@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -815,6 +815,24 @@ function isCandidate(file, definition) {
     || (definition.shebang && file.mode === 0o100755 && path.posix.extname(file.path) === '');
 }
 
+// An extensionless executable is a candidate only by its shebang, so its
+// first line decides before any parser is prepared for it. A failed read
+// counts as a match: the worker reports it.
+const SHEBANG_HEAD_BYTES = 1024;
+async function shebangMatches(projectRoot, file, definition) {
+  if (hasSupportedExtension(file.path, definition)) return true;
+  let handle;
+  try {
+    handle = await open(path.join(projectRoot, file.path), 'r');
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(SHEBANG_HEAD_BYTES), 0, SHEBANG_HEAD_BYTES, 0);
+    return definition.shebang.test(buffer.subarray(0, bytesRead).toString('utf8'));
+  } catch {
+    return true;
+  } finally {
+    await handle?.close();
+  }
+}
+
 function fileRole(filePath) {
   return /(?:^|\/)(?:__tests__|tests?|spec)(?:\/|$)|\.(?:spec|test)\.[^.]+$|(?:Test|Spec)\.[^.]+$/u.test(filePath)
     ? 'test'
@@ -986,9 +1004,14 @@ export async function extractCodeIndexes({ indexers, files, projectRoot, signal,
   let extracted = [];
   if (wanted.size) {
     const sent = files.filter(file => wanted.has(file.path));
-    const languages = selected.flatMap(id => sent.filter(file => isCandidate(file, DEFINITIONS[id]))
-      .map(file => typeof DEFINITIONS[id].parser === 'function'
-        ? DEFINITIONS[id].parser(file.path) : DEFINITIONS[id].parser));
+    const languages = [];
+    for (const id of selected) {
+      const definition = DEFINITIONS[id];
+      for (const file of sent.filter(candidate => isCandidate(candidate, definition))) {
+        if (!await shebangMatches(projectRoot, file, definition)) continue;
+        languages.push(typeof definition.parser === 'function' ? definition.parser(file.path) : definition.parser);
+      }
+    }
     const { registrations, errors } = await prepareCodeParsers(languages);
     try {
       const result = await runProcess(process.execPath, ['--expose-gc', fileURLToPath(new URL('./worker.js', import.meta.url))], {
