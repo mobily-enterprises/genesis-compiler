@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -309,4 +309,86 @@ test('engineering selection repairs a recorded profile this Genesis does not kno
   assert.match(source, /- `durable\.v1`/u);
   assert.match(source, /Support offline field work/u);
   assert.equal((await inspectEngineering({ projectRoot: root })).profile.id, 'durable.v1');
+});
+
+// 24 Dec 2026 (review): the passes read these sections of the sanity checks guide one at a time, and nothing pinned
+// that they exist or what each asks for.
+test('the sanity checks guide holds each section the passes read, with its rule and outer limit', async () => {
+  const guide = await readFile(new URL('../skills/genesis-project/references/sanity-checks.md', import.meta.url), 'utf8');
+  for (const [name, rule] of [
+    ['Data: one owner per table', 'every table has one owner, a repository or resource module, and every query of the table goes through it'],
+    ['Data: loading a dataset', 'a list, page or report takes about as many queries for 10 rows as for 200.'],
+    ['Tests: scripts leave where the tests are to the runner', 'a project\'s test scripts leave where the tests are to the runner\'s own configuration'],
+    ['Tests that prove behavior', 'a test drives the real path, passes after a behavior-preserving refactor and fails when the behavior breaks.'],
+    ['Screens in use', 'a screen renders what is visible, loads what its first view needs, and feedback never covers the next action.'],
+    ['State and workflow', 'A step that moves a status writes only while the status it read still holds, so of two at once one wins and the other is refused.'],
+    ['Production settings', 'production fails closed.'],
+    ['AI features', 'the assistant can see and do no more than its user.'],
+  ]) {
+    const start = guide.indexOf(`\n## ${name}\n`);
+    assert.notEqual(start, -1, name);
+    const section = guide.slice(start + 1, guide.indexOf('\n## ', start + 1)).replace(/\s+/gu, ' ');
+    assert.ok(section.includes(rule), `${name}: ${rule}`);
+    assert.ok(section.includes('**Outer limit:**'), `${name}: outer limit`);
+  }
+});
+
+// 24 Dec 2026 (review): skills and prompts send the agent to sections by name; a renamed section would leave them
+// pointing at nothing, silently.
+test('every section a skill or prompt cites, in the sanity checks guide or the engineering approach, exists', async () => {
+  const own = (file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
+  const headings = (text, marks) => new Set([...text.matchAll(new RegExp(`^${marks} (.+)$`, 'gmu'))].map(([, name]) => name));
+  const guideSections = headings(await own('skills/genesis-project/references/sanity-checks.md'), '##');
+  const baselineSections = headings(await own('profiles/engineering/baseline.md'), '###');
+  const files = [
+    ...(await readdir(new URL('../skills/', import.meta.url))).map((skill) => `skills/${skill}/SKILL.md`),
+    'skills/genesis-project/references/sanity-checks.md',
+    ...(await readdir(new URL('../prompts/', import.meta.url))).map((name) => `prompts/${name}`),
+    ...(await readdir(new URL('../profiles/engineering/', import.meta.url))).map((name) => `profiles/engineering/${name}`),
+  ];
+  const cited = { guide: new Set(), baseline: new Set() };
+  for (const file of files) {
+    for (const paragraph of (await own(file)).split(/\n\s*\n/u)) {
+      const flat = paragraph.replace(/\s+/gu, ' ');
+      const citesGuide = /sanity-checks\.md|sanity checks guide/u.test(flat);
+      for (const match of flat.matchAll(/"([^"]+)"/gu)) {
+        const name = match[1];
+        if (/(?:engineering approach|baseline)'s $/u.test(flat.slice(0, match.index))) {
+          cited.baseline.add(name);
+          assert.ok(baselineSections.has(name), `${file} cites the engineering approach's "${name}"`);
+        } else if (/^[A-Z]/u.test(name) && (citesGuide || /^(?:Data|Tests)\b/u.test(name))) {
+          cited.guide.add(name);
+          assert.ok(guideSections.has(name), `${file} cites the sanity checks guide's "${name}"`);
+        }
+      }
+    }
+  }
+  // The extraction itself still finds the citations: 23 guide sections and the baseline's test loop.
+  assert.equal(cited.guide.size, 23, [...cited.guide].join(', '));
+  assert.deepEqual([...cited.baseline], ['Your own test loop']);
+});
+
+// 24 Dec 2026 (review): the project skill's verification and subsystem rules had no test.
+test('the project skill keeps browser specs with the change, classifies a failing spec, and leaves host resources to the host', async () => {
+  const skill = await readFile(new URL('../skills/genesis-project/SKILL.md', import.meta.url), 'utf8');
+  const section = (name) => {
+    const start = skill.indexOf(`\n## ${name}\n`);
+    assert.notEqual(start, -1, name);
+    const end = skill.indexOf('\n## ', start + 1);
+    return skill.slice(start, end === -1 ? undefined : end).replace(/\s+/gu, ' ');
+  };
+  const verify = section('Verify and report');
+  for (const rule of [
+    'A change to user-visible behavior ships with the browser specs that cover it updated and run in the same change, before pushing.',
+    'When an existing spec fails, first classify it as outdated (the behavior changed on purpose) or as a regression.',
+    'Fix regressions in the product, and change a spec only for an intended change, naming the change that made it outdated.',
+    'Test resources a managed host supplies, such as a login state, base URL, browser, or ports, are the host\'s contract.',
+    'report the host defect with evidence and stop; never compensate in the project by rewriting cookies or adding its own login or browser.',
+  ]) assert.ok(verify.includes(rule), rule);
+  const subsystems = section('Subsystem maintenance');
+  for (const rule of [
+    'Maintain `genesis/subsystems.md` in the same implementation turn when a change adds, removes, or changes a subsystem responsibility, Program membership, or data ownership/use.',
+    'Require one Source Directory per subsystem and declare each Program module exactly once; Program folder names do not determine membership.',
+    'Initialization can create the empty file, but only the agent authors its meaning.',
+  ]) assert.ok(subsystems.includes(rule), rule);
 });
