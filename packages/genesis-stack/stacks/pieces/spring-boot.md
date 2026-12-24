@@ -101,8 +101,13 @@ https://docs.spring.io/spring-boot/
   `.agents/skills/genesis-project/references/sanity-checks.md` with Spring's
   and the persistence layer's own tools, as their official documentation
   describes them: count a list's statements at a few rows and at a realistic
-  number, run test classes in parallel with a database each, and prepare test
-  databases without replaying every migration per test class. Narrow in the
+  number, run test classes in parallel without sharing rows, and prepare test
+  databases without replaying every migration per test class. On the one
+  supplied `TEST_DB_NAME`, which the database user may not be allowed to
+  copy, each parallel test runs in a transaction it rolls back
+  (`@Transactional` on the test) or each fork uses a schema of its own; a
+  database per fork, copied from one migrated template, needs a user that may
+  create databases. Narrow in the
   repository query (a derived `findBy`, `existsBy` or `countBy` method,
   `@Query`, a `Specification`), never with a stream `filter` over `findAll()`.
 - Test time limits with Spring Boot. Apply the "Tests: time limits" section

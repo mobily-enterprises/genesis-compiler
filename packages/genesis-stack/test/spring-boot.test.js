@@ -132,3 +132,10 @@ test("only the spring-boot piece names a forward-headers strategy", async () => 
   }
   assert.match((await piece("kotlin")).replace(/\s+/gu, " "), /For Spring Boot select `spring-boot`; its piece owns the framework traps\./u);
 });
+
+// The test databases the Spring database pieces supply are one name the user may not copy.
+test("spring-boot says how parallel test classes share the one supplied test database", async () => {
+  const guidance = section(await piece("spring-boot"), "Guidance").replace(/\s+/gu, " ");
+  assert.doesNotMatch(guidance, /in parallel with a database each/u);
+  assert.match(guidance, /On the one supplied `TEST_DB_NAME`, which the database user may not be allowed to copy, each parallel test runs in a transaction it rolls back/u);
+});
