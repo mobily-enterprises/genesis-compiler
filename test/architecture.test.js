@@ -203,8 +203,8 @@ test('an observation callback joins one scan and rejects inspection races before
   }
 });
 
-// Synthetic facts at a size where work that grows with the square of the files takes seconds, and linear work a fraction
-// of one: the bounds below separate the two by a wide margin either way.
+// Synthetic facts at a size where work that grows with the square of the files takes many times as long as building the
+// facts, which is linear. Each bound is relative to that build on the same machine, so a loaded machine slows both.
 const SCALE_FILES = 50_000;
 function scaleMachine(count, dependencies = () => []) {
   return { codeHash: 'code', functions: [], symbols: [], presentationRegions: [], presentationCampuses: [], buildings: Array.from({ length: count }, (_, index) => (
@@ -213,10 +213,11 @@ function scaleMachine(count, dependencies = () => []) {
 const elapsed = operation => { const started = performance.now(); const value = operation(); return { value, ms: performance.now() - started }; };
 
 test('validating architecture facts grows with the files of one owner, not with their square', () => {
-  const facts = buildArchitectureFacts({ machine: scaleMachine(SCALE_FILES), subsystemMap: null, stackHash: 'stack' });
+  const machine = scaleMachine(SCALE_FILES);
+  const { value: facts, ms: built } = elapsed(() => buildArchitectureFacts({ machine, subsystemMap: null, stackHash: 'stack' }));
   assert.deepEqual(facts.subsystems.map(owner => [owner.root, owner.fileIds.length]), [['.', SCALE_FILES]]);
   const { ms } = elapsed(() => validateArchitectureFacts(facts));
-  assert.ok(ms < 2000, `validation took ${Math.round(ms)} ms`);
+  assert.ok(ms < 3 * built + 1000, `validation took ${Math.round(ms)} ms after a build of ${Math.round(built)} ms`);
   // The faster membership check still refuses a file its owner does not list.
   const orphan = structuredClone(facts);
   orphan.subsystems[0].fileIds.pop();
@@ -225,7 +226,7 @@ test('validating architecture facts grows with the files of one owner, not with 
 
 test('inspector imports join their source relations in time that grows with the imports, not with imports times relations', () => {
   const at = { start: { line: 1, column: 1 }, end: { line: 1, column: 20 } };
-  const count = 40_000;
+  const count = 60_000;
   const machine = scaleMachine(count, () => [{ specifier: '@/next', ...at }]);
   const files = machine.buildings;
   const target = index => files[(index + 1) % files.length];
@@ -235,8 +236,9 @@ test('inspector imports join their source relations in time that grows with the 
     diagnostics: [], pages: [], registrations: [], components: [], componentUses: [], entryOperations: [], operationUses: [],
     imports: files.map((file, index) => ({ id: `import:${index}`, fromFile: file.path, targetFile: target(index).path, specifier: '@/next', names: ['run'], typeOnly: false,
       resolution: 'resolved', evidence: [{ path: file.path, hash: file.hash, ...at }] })) };
+  const { ms: plain } = elapsed(() => buildArchitectureFacts({ machine, subsystemMap: null, stackHash: 'stack' }));
   const { value: facts, ms } = elapsed(() => buildArchitectureFacts({ machine, subsystemMap: null, stackHash: 'stack', observations }));
-  assert.ok(ms < 3000, `building took ${Math.round(ms)} ms`);
+  assert.ok(ms < 4 * plain + 1000, `building with the imports took ${Math.round(ms)} ms, without them ${Math.round(plain)} ms`);
   // Each import joined its own relation rather than adding one.
   assert.equal(facts.relations.length, count);
   assert.ok(facts.relations.every(relation => relation.targetFileId === target(position.get(relation.fromFileId)).id && relation.resolution === 'resolved'));
