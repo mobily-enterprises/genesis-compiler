@@ -211,3 +211,20 @@ test('engineering grammar rejects ambiguous or unknown selections', async (t) =>
   );
   assert.equal(await readFile(path.join(root, 'genesis/engineering.md'), 'utf8'), before);
 });
+
+test('engineering selection repairs a recorded profile this Genesis does not know, keeping the requirements', async (t) => {
+  const root = await testProject(t);
+  await writeFile(path.join(root, 'genesis/engineering.md'), [
+    '# Engineering approach', '', '## Profile', '', '- `unknown.v1`', '', '## Project requirements', '',
+    '- Support offline field work.', '',
+  ].join('\n'));
+  await assert.rejects(inspectEngineering({ projectRoot: root }), (error) => error.code === 'ENGINEERING_PROFILE_UNKNOWN');
+
+  const selected = await setEngineeringProfile({ projectRoot: root, profile: 'durable.v1' });
+
+  assert.equal(selected.status, 'updated');
+  const source = await readFile(path.join(root, 'genesis/engineering.md'), 'utf8');
+  assert.match(source, /- `durable\.v1`/u);
+  assert.match(source, /Support offline field work/u);
+  assert.equal((await inspectEngineering({ projectRoot: root })).profile.id, 'durable.v1');
+});
