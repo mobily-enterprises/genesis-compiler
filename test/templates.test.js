@@ -352,6 +352,47 @@ for (const file of ['node_modules/left-pad/index.js', 'config/.env', 'config/.en
   });
 }
 
+test('a starter brings its shareable .env.example', async (t) => {
+  const { source, target, options } = await fixture(t);
+  await writeFile(path.join(source, '.env.example'), 'PORT=3000\n');
+  await commit(source);
+  assert.equal((await applyTemplate(options)).status, 'applied');
+  assert.equal(await readFile(path.join(target, '.env.example'), 'utf8'), 'PORT=3000\n');
+});
+
+test('a starter keeps the executable bit of its scripts, and only theirs', async (t) => {
+  const { source, target, options } = await fixture(t);
+  await mkdir(path.join(source, 'bin'));
+  await writeFile(path.join(source, 'bin/start'), '#!/bin/sh\nnode app.js\n');
+  await chmod(path.join(source, 'bin/start'), 0o755);
+  await commit(source);
+  assert.equal((await applyTemplate(options)).status, 'applied');
+  assert.notEqual((await lstat(path.join(target, 'bin/start'))).mode & 0o111, 0, 'bin/start stays executable');
+  assert.equal((await lstat(path.join(target, 'app.js'))).mode & 0o111, 0, 'app.js does not become executable');
+});
+
+test('a starter without its own genesis/stack.md is refused, and nothing is applied', async (t) => {
+  const { source, target, options } = await fixture(t);
+  await exec('git', ['rm', '--quiet', 'genesis/stack.md'], { cwd: source });
+  await commit(source);
+  await assert.rejects(applyTemplate(options), (error) => error.code === 'TEMPLATE_STACK_REQUIRED'
+    && error.message === 'A template must contain its complete genesis/stack.md.');
+  await assert.rejects(readFile(path.join(target, 'app.js')), { code: 'ENOENT' });
+});
+
+// The destination's own Stack sections stay whole; its components and Stack packages join the starter's.
+test('applying a template merges the destination Stack into the starter Stack', async (t) => {
+  const { target, options } = await fixture(t);
+  await writeFile(path.join(target, 'genesis/stack.md'),
+    '# Stack\n\n## Stack packages\n- `genesis-stack`\n\n## Components\n- `sqlite`\n\n## Release notes\n\n- Ship on Fridays.\n- Never on a holiday.\n');
+  assert.equal((await applyTemplate(options)).status, 'applied');
+  const stack = await readFile(path.join(target, 'genesis/stack.md'), 'utf8');
+  assert.match(stack, /^## Stack packages\n\n?- `genesis-stack`\n\n/mu);
+  assert.match(stack, /^## Components\n\n?- `nodejs`\n- `sqlite`\n\n/mu);
+  assert.match(stack, /^## Release notes\n\n?- Ship on Fridays\.\n- Never on a holiday\.\n/mu);
+  assert.equal((await inspectProject({ projectRoot: target, stackPackages })).state, 'ready');
+});
+
 // A branch built straight from Git objects: `count` entries of one blob, so the limits are reached without writing them.
 async function branchOfOneBlob(t, { count, bytes }) {
   const repository = await mkdtemp(path.join(os.tmpdir(), 'genesis-templates-large-'));
