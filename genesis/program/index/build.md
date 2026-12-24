@@ -156,8 +156,11 @@ dependencies and parse diagnostics are cached under
 `<git-common-dir>/genesis-cache/extractions/` by extractor identity (the
 extractor code, its pinned grammars and the Node.js version), language, grammar
 variant and content hash, so worktrees of one repository share them and Git
-never lists them. Only outcomes that follow from the content are cached: a
-failed read, an unavailable parser or a failed parse is tried again. Unreadable
+never lists them. Only outcomes that follow from the content are cached,
+skipping a source over 4 MiB (`CODE_INDEX_FILE_TOO_LARGE`) or one that is not
+valid UTF-8 (`CODE_INDEX_SOURCE_NOT_UTF8`) included: a failed read, a source
+that changed during indexing, an unavailable parser or a failed parse is tried
+again. Unreadable
 entries are extracted again; after each written build, entries the snapshot
 does not use and older than 14 days are deleted. Machine City is serialized in
 parts beside its destination and compared there, so neither version is held

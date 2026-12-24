@@ -125,3 +125,22 @@ test('call sites of a file whose parser was unavailable are extracted again', as
   assert.deepEqual(online.callSites, { extracted: 5, cached: 0 });
   assert.ok(online.callWeb.functions.some(entry => entry.name === 'greet'));
 });
+
+test('a source that is too large or not UTF-8 is skipped once per content, and says why', async t => {
+  const latin1 = Buffer.from('export const café = 1;\n', 'latin1');
+  const large = `export const data = "${'x'.repeat(4 * 1024 * 1024)}";\n`;
+  const root = await usageWebProject(t, 'javascript');
+  await writeFile(path.join(root, 'latin1.js'), latin1);
+  await writeFile(path.join(root, 'large.js'), large);
+  const skipped = result => result.diagnostics.filter(entry => ['large.js', 'latin1.js'].includes(entry.path)).map(entry => [entry.path, entry.code]).sort();
+  const first = await indexCodebase({ projectRoot: root });
+  assert.deepEqual(skipped(first), [['large.js', 'CODE_INDEX_FILE_TOO_LARGE'], ['latin1.js', 'CODE_INDEX_SOURCE_NOT_UTF8']]);
+  // Each outcome follows from the content, so it is cached and the next run reads neither file again.
+  const cache = await extractionCacheRoot(root, 'extractions');
+  const version = await extractorIdentity();
+  for (const [content, code] of [[latin1, 'CODE_INDEX_SOURCE_NOT_UTF8'], [large, 'CODE_INDEX_FILE_TOO_LARGE']]) {
+    const stored = JSON.parse(await readFile(extractionCachePath(cache, { version, language: 'javascript', variant: 'JavaScript', hash: sha256(content) }), 'utf8'));
+    assert.deepEqual([stored.record, stored.diagnostics.map(entry => entry.code)], [null, [code]]);
+  }
+  assert.deepEqual(skipped(await indexCodebase({ projectRoot: root })), skipped(first));
+});

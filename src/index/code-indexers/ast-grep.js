@@ -11,6 +11,8 @@ import { runProcess } from '../process.js';
 import { parserAbortSignal, prepareCodeParsers } from './parsers.js';
 
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
+// Strict, and keeping a byte order mark as the text's first character.
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const COLLECT_AFTER_CHARACTERS = 512 * 1024;
 const OPENING_PARAMETER_DELIMITERS = '([{<';
 const CLOSING_PARAMETER_DELIMITERS = ')]}>';
@@ -861,9 +863,9 @@ function createIndexer(id) {
         // node object that refers to it is collected. The worker exposes gc so
         // that memory stays bounded by recently parsed source.
         if (globalThis.gc && parsed > COLLECT_AFTER_CHARACTERS) { globalThis.gc(); parsed = 0; }
-        let source;
+        let bytes;
         try {
-          source = await readFile(path.join(projectRoot, file.path), 'utf8');
+          bytes = await readFile(path.join(projectRoot, file.path));
         } catch (error) {
           diagnostics.push({
             code: 'CODE_INDEX_FILE_READ_FAILED',
@@ -872,7 +874,13 @@ function createIndexer(id) {
           });
           continue;
         }
-        if (Buffer.byteLength(source) > MAX_SOURCE_BYTES) {
+        if (sha256(bytes) !== file.hash) {
+          diagnostics.push({ code: 'CODE_INDEX_SOURCE_CHANGED', path: file.path, message: 'The source changed during indexing. Refresh analysis against a stable source snapshot.' });
+          continue;
+        }
+        // An extensionless executable is this language's only by its shebang.
+        if (!hasSupportedExtension(file.path, definition) && !definition.shebang?.test(bytes.subarray(0, SHEBANG_HEAD_BYTES).toString('latin1'))) continue;
+        if (bytes.length > MAX_SOURCE_BYTES) {
           diagnostics.push({
             code: 'CODE_INDEX_FILE_TOO_LARGE',
             message: `Skipped a source file larger than ${MAX_SOURCE_BYTES} bytes.`,
@@ -880,11 +888,13 @@ function createIndexer(id) {
           });
           continue;
         }
-        if (sha256(source) !== file.hash) {
-          diagnostics.push({ code: 'CODE_INDEX_SOURCE_CHANGED', path: file.path, message: 'The source changed during indexing or is not valid UTF-8. Refresh analysis against a stable source snapshot.' });
+        let source;
+        try {
+          source = UTF8.decode(bytes);
+        } catch {
+          diagnostics.push({ code: 'CODE_INDEX_SOURCE_NOT_UTF8', path: file.path, message: 'Skipped a source file that is not valid UTF-8.' });
           continue;
         }
-        if (!hasSupportedExtension(file.path, definition) && !definition.shebang?.test(source)) continue;
         const functions = [];
         const symbols = [];
         const dependencies = [];
@@ -987,7 +997,7 @@ export const astGrepCodeIndexers = new Map(
 
 // Only outcomes that follow from the content alone are cached. A failed read,
 // an unavailable parser or a failed parse is tried again by the next run.
-const CONTENT_DIAGNOSTICS = new Set(['CODE_INDEX_PARSE_RECOVERED', 'CODE_INDEX_PYTHON_EXPORTS_PARTIAL']);
+const CONTENT_DIAGNOSTICS = new Set(['CODE_INDEX_PARSE_RECOVERED', 'CODE_INDEX_PYTHON_EXPORTS_PARTIAL', 'CODE_INDEX_FILE_TOO_LARGE', 'CODE_INDEX_SOURCE_NOT_UTF8']);
 
 // ast-grep permits one registration per process. A finite indexing child loads
 // this request's languages once and releases every native parser when it exits.
