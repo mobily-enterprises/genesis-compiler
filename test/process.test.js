@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { runProcess } from '../src/index/process.js';
+import { gitOrEmpty, runGit, runGitText, runProcess } from '../src/index/process.js';
 
 async function waitFor(check, timeoutMs = 2_000) {
   const started = Date.now();
@@ -87,6 +87,52 @@ test('AbortSignal cancels a finite command', async (t) => {
   });
   setTimeout(() => controller.abort(), 50);
   await assert.rejects(promise, (error) => error?.code === 'PROCESS_ABORTED');
+});
+
+test('a signal aborted before the command starts cancels it, even one that would succeed', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-process-preaborted-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await assert.rejects(
+    runProcess(process.execPath, ['-e', ''], { cwd: root, signal: AbortSignal.abort(), terminationGraceMs: 50 }),
+    (error) => error?.code === 'PROCESS_ABORTED',
+  );
+});
+
+test('a failed command\'s diagnostic output keeps its head and its tail, within the limit', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-process-diagnostic-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const error = await runProcess(process.execPath, [
+    '-e', 'process.stdout.write("short"); process.stderr.write("a".repeat(10000) + "b".repeat(10000)); process.exit(1)',
+  ], { cwd: root }).catch((caught) => caught);
+  assert.equal(error.code, 'PROCESS_EXEC_FAILED');
+  assert.equal(error.details.status, 1);
+  assert.equal(error.details.stdout, 'short');
+  const marker = '\n... diagnostic output omitted ...\n';
+  const head = Math.floor((16_384 - marker.length) / 2);
+  assert.equal(error.details.stderr, `${'a'.repeat(head)}${marker}${'b'.repeat(16_384 - marker.length - head)}`);
+});
+
+test('Git commands ignore the Git environment and global configuration they inherit', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-process-git-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const [own, other] = ['own', 'other'].map((name) => path.join(root, name));
+  for (const repository of [own, other]) {
+    await mkdir(repository);
+    await runGit(repository, ['init', '-q']);
+  }
+  const globalConfig = path.join(root, 'global.gitconfig');
+  await writeFile(globalConfig, '[genesis]\n\tprobe = leaked\n');
+  const names = ['GIT_DIR', 'GIT_CONFIG_GLOBAL'];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  Object.assign(process.env, { GIT_DIR: path.join(other, '.git'), GIT_CONFIG_GLOBAL: globalConfig });
+  assert.equal(await runGitText(own, ['rev-parse', '--absolute-git-dir']), path.join(await realpath(own), '.git'));
+  assert.equal(await gitOrEmpty(own, ['config', '--get', 'genesis.probe']), '');
 });
 
 test('a command whose output passes its limit is stopped and refused, naming the limit', async (t) => {

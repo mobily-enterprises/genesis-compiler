@@ -25,14 +25,14 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   facility as a secret. Never commit it, and never run `key:generate` without
   `--show` against a generated or shared environment file. Rotating it
   invalidates sessions and encrypted data.
-- The proposed Workspace setup runs `php artisan migrate --force` after Composer
-  installation. Setup never uses `migrate:fresh`; development sets
+- The proposed Workspace setup runs
+  `php artisan migrate --force --no-interaction` after Composer installation. Setup never uses `migrate:fresh`; development sets
   `APP_ENV=development` (see "Environments with Laravel").
 - A production deployment runs, in order:
   `composer install --no-dev --optimize-autoloader --no-interaction`,
   `npm ci` and `npm run build`, optionally `php artisan config:cache` and
-  `php artisan route:cache`, then `php artisan migrate --force`, then serves the
-  application on the listen address the host supplies. Readiness is `/up`;
+  `php artisan route:cache`, then `php artisan migrate --force --no-interaction`,
+  then serves the application on the listen address the host supplies. Readiness is `/up`;
   `vendor` and `node_modules` are recreated rather than restored. The proposed
   host-owned `## Deployment` section follows that order and serves through
   `php artisan serve` on the supplied `HOST` and `PORT`, PHP's single-process

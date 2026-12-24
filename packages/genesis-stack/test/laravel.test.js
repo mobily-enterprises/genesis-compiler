@@ -20,6 +20,13 @@ test("laravel proposes exact run, readiness, verification and deployment lines, 
   // Laravel reads `.env` itself; the host writes the supplied values there.
   assert.deepEqual(entries(laravel, "Environment files"), ["- Dotenv `.env`"]);
 
+  assert.deepEqual(entries(laravel, "Workspace setup"), [
+    "- Prepare `Install PHP dependencies` from `composer.json` `composer.lock` with `php` when `composer.json` exists: `composer` `install` `--no-interaction`",
+    "- Prepare database `Migrate database` from `database/migrations` `config/database.php` `composer.lock` with `php` when `artisan` exists: `php` `artisan` `migrate` `--force` `--no-interaction`",
+    "- Prepare `Install frontend dependencies` from `package.json` `package-lock.json` `.npmrc` with `nodejs` when `package.json` exists: `npm` `install`",
+    "- Prepare `Build frontend assets` with `nodejs` when `package.json` exists: `npm` `run` `build`",
+  ]);
+
   const outputs = section(laravel, "Outputs");
   for (const line of [
     "### Target `app`: Run Laravel app",
@@ -63,6 +70,13 @@ test("each Laravel database piece quotes the laravel piece's migrate command as 
     assert.ok(piece.includes("production deployment's migration step both run `php artisan migrate --force --no-interaction`"), id);
     assert.doesNotMatch(piece, /proposed setup runs `php artisan migrate`;/u, id);
   }
+});
+
+test("the laravel piece's Guidance quotes its own setup and deployment migrate command as they run it", async () => {
+  const laravel = (await read("laravel")).replace(/\s+/gu, " ");
+  assert.match(laravel, /The proposed Workspace setup runs `php artisan migrate --force --no-interaction` after Composer installation\./u);
+  assert.match(laravel, /then `php artisan migrate --force --no-interaction`, then serves the application/u);
+  assert.doesNotMatch(laravel, /`php artisan migrate --force`/u);
 });
 
 // `app.env` falls back to `production`, so a check of it alone boots an app with no APP_ENV as production.
