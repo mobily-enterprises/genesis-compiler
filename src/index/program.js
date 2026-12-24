@@ -155,7 +155,12 @@ function moduleSources(lines, sections, programPath) {
           + `in the Public contract or an \`## Implementation map\`. ${SOURCE_FORM}`,
       { observed: text });
     }
-    entries.push({ main: Boolean(match[1]), sourcePath: match[2], line });
+    let sourcePath;
+    try { sourcePath = normalizeRelative(match[2]); } catch {
+      refuse('PROGRAM_INVALID', programPath, line, `cites \`${match[2]}\`, which is outside the project; cite a source by `
+        + `its path from the project root. ${SOURCE_FORM}`, { observed: text });
+    }
+    entries.push({ main: Boolean(match[1]), sourcePath, line });
   }
   const mains = entries.filter(({ main }) => main);
   if (mains.length !== 1) {
@@ -223,9 +228,9 @@ function moduleContents(lines, structural, titleIndex, programPath) {
   return {
     title,
     description,
-    sources: entries.map(({ sourcePath }) => normalizeRelative(sourcePath)),
+    sources: entries.map(({ sourcePath }) => sourcePath),
     sourceLines: entries.map(({ line }) => line),
-    mainSource: normalizeRelative(main.sourcePath),
+    mainSource: main.sourcePath,
     mainLine: main.line,
     publicContract: contractLines.join('\n').trim(),
     implementationMap,
