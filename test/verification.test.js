@@ -142,6 +142,38 @@ test('a section\'s wall time reads in seconds under a minute and in minutes and 
     ['0.0 s', '0.0 s', '59.9 s', '1 min 0 s', '7 min 12 s', '60 min 0 s']);
 });
 
+// 24 Dec 2026 (test pass): nothing proved that each command runs bounded, by the 30-minute default or the caller's
+// limit, nor that a progress observer that throws leaves the verification it watches to pass and record its evidence.
+test('verify bounds each command by its time limit and ignores a progress observer that throws', async (t) => {
+  const root = await testProject(t, {
+    commands: ['- Verify `focused`: `node` `test.js`'],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const limits = [];
+  const runner = async (_command, _args, options) => { limits.push([options.timeoutMs, options.code]); };
+  const result = await verify({
+    projectRoot: root,
+    onEvent: () => { throw new Error('observer failed'); },
+    processRunner: runner,
+  });
+  assert.deepEqual([result.status, result.diagnostics], ['passed', []]);
+  assert.equal((await check({ projectRoot: root })).verification, 'current');
+  await verify({ projectRoot: root, timeoutMs: 5_000, processRunner: runner });
+  assert.deepEqual(limits, [[30 * 60 * 1_000, 'VERIFICATION_FAILED'], [5_000, 'VERIFICATION_FAILED']]);
+});
+
+// 24 Dec 2026 (test pass): a Stack that declares no Verification commands had no test of what verify answers.
+test('verify with no declared commands is unconfigured, runs nothing and records nothing', async (t) => {
+  const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
+  const ran = [];
+  const result = await verify({ projectRoot: root, processRunner: async (command) => { ran.push(command); } });
+  assert.deepEqual(
+    [result.status, result.summary, result.commands, result.diagnostics, ran],
+    ['unconfigured', 'The selected Stack declares no verification commands.', [], [], []],
+  );
+  await assert.rejects(access(path.join(root, '.genesis/verification.json')), { code: 'ENOENT' });
+});
+
 test('failed verification clears prior passing evidence', async (t) => {
   const root = await testProject(t, {
     commands: ['- Verify `focused`: `node` `test.js`'],
