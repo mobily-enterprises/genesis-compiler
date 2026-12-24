@@ -167,6 +167,17 @@ test("each JSKIT database piece declares the full-history migration check, which
   assert.match(flat(section("Guidance")), /`npm run verify` runs exactly these sections, in the same order, browser included, and with a database piece `jskit migration-history` last/u);
 });
 
+// `stack add` writes a component's Verification only into a project without one, so a database piece added to a jskit
+// project left out the one check that replays its migrations while the Guidance called it "this piece's Verification entry".
+test("each JSKIT database piece tells the agent to add its migration-history check last when the project's Verification lacks it", async () => {
+  for (const id of ["jskit-mysql", "jskit-postgresql"]) {
+    const guidance = flat((await piece(id)).section("Guidance"));
+    assert.ok(guidance.includes("writes the entry only into a project without a Verification section: when the project's Verification "
+      + "lacks it, add `` - Verify `migration history`: `node_modules/.bin/jskit` `migration-history` `` as its last entry and as the "
+      + "last section of `npm run verify`"), id);
+  }
+});
+
 // A bare `jskit` is not on a project's PATH; JSKIT apps move to a newer release with their own script.
 test("each JSKIT database piece names the one update command the jskit piece names", async () => {
   for (const id of ["jskit-mysql", "jskit-postgresql"]) {

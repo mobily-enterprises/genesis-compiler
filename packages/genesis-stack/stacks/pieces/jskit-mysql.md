@@ -84,8 +84,13 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
   restore a stored snapshot and never replay the migrations, so it is what
   proves that every migration still builds, from empty on MySQL, the schema
   the tests run on; it fails, naming what differs, when a migration builds
-  something else on each replay. An older `@jskit-ai/jskit-catalog` without the
-  command prints its usage and fails: run `npm run jskit:update`.
+  something else on each replay. Selecting this piece writes the entry only
+  into a project without a Verification section: when the project's
+  Verification lacks it, add
+  `` - Verify `migration history`: `node_modules/.bin/jskit` `migration-history` ``
+  as its last entry and as the last section of `npm run verify`. An older
+  `@jskit-ai/jskit-catalog` without the command prints its usage and fails:
+  run `npm run jskit:update`.
 
 ## Verification
 
