@@ -154,3 +154,10 @@ test("rails database pieces bind the framework's own names without a password de
   });
   assert.match(section(sqlite, "Guidance"), /production_cache\.sqlite3/u);
 });
+
+// Rails's parallel tests create a database per worker, named after the test database with `-<n>`; a grant on the one name
+// fails every run of 50 tests or more.
+test("rails-mysql grants the test user the per-worker databases parallel tests create", async () => {
+  const guidance = section(await piece("rails-mysql"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /and on the per-worker copies parallel tests create \(`<name>-0`, `<name>-1`, \.\.\.\), for example a grant on `<name>` and `<name>-%`/u);
+});

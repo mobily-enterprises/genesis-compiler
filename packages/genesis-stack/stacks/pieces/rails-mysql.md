@@ -62,7 +62,9 @@ Rails MySQL connection, Active Record migration, and database environment conven
   existing app's adapter without testing it.
 - `bin/rails test` purges the test database whenever its schema is out of
   date by dropping and recreating it, so the user needs `CREATE` and `DROP`
-  on that database name even when `TEST_DB_NAME` names it.
+  on that database name even when `TEST_DB_NAME` names it, and on the
+  per-worker copies parallel tests create (`<name>-0`, `<name>-1`, ...), for
+  example a grant on `<name>` and `<name>-%`.
 - Rails 8 production declares separate `cache`, `queue` and `cable`
   databases. When only one database is supplied, follow the Solid Cache, Solid
   Queue and Solid Cable single-database instructions (their schemas become
