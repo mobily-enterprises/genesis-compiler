@@ -299,15 +299,26 @@ async function writeIfChanged(projectRoot, relativePath, value) {
   }
 }
 
-// The call web is never written where Git would offer it for commit.
-async function callWebIgnored(root) {
+// The call web is never written where Git would offer it for commit: its
+// path must be ignored and untracked. Reports the exact fix otherwise, the
+// ignore line (matched without the index, which never ignores tracked files)
+// and/or untracking the tracked copy.
+async function callWebDiagnostic(root) {
+  const { stdout } = await runGit(root, ['ls-files', '-z', '--cached', '--', CALL_WEB_PATH]);
+  const tracked = stdout.toString('utf8').split('\0').some(Boolean);
+  let ignored = true;
   try {
-    await runGit(root, ['check-ignore', '--quiet', CALL_WEB_PATH]);
-    return true;
+    await runGit(root, ['check-ignore', '--quiet', '--no-index', CALL_WEB_PATH]);
   } catch (error) {
-    if (error.details?.status === 1) return false;
-    throw error;
+    if (error.details?.status !== 1) throw error;
+    ignored = false;
   }
+  if (ignored && !tracked) return null;
+  const untrack = `\`git rm --cached -- ${CALL_WEB_PATH}\` and commit`;
+  const message = !ignored
+    ? `Add \`/${CALL_WEB_PATH}\` to .gitignore${tracked ? `, then run ${untrack}` : ''}`
+    : `Run ${untrack}`;
+  return { code: 'CALL_WEB_NOT_IGNORED', path: CALL_WEB_PATH, message };
 }
 
 // The Cities are rebuilt from the working tree, so a copy Git tracks is stale
@@ -433,8 +444,9 @@ export async function buildProjectIndex({
   const callWebDiagnostics = [];
   let callSites = null;
   if (callWeb) {
-    if (await callWebIgnored(root)) callSites = await prepareCallSites(root, indexers, files);
-    else callWebDiagnostics.push({ code: 'CALL_WEB_NOT_IGNORED', path: CALL_WEB_PATH, message: 'Add `/.genesis/call-web.json` to .gitignore' });
+    const unpublishable = await callWebDiagnostic(root);
+    if (unpublishable) callWebDiagnostics.push(unpublishable);
+    else callSites = await prepareCallSites(root, indexers, files);
   }
   const cityDiagnostics = await trackedCityDiagnostics(root);
   const extractionRoot = await extractionCacheRoot(root, 'extractions');

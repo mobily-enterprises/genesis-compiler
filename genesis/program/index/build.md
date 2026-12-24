@@ -58,10 +58,12 @@ Cities.
 
 `indexCodebase({ callWeb: true })` and `genesis index --call-web` also write
 `.genesis/call-web.json` (`genesis.call-web.v1`), a compact function-level call
-web for the same snapshot. Genesis writes it only where `git check-ignore` says
-the path is ignored; otherwise it reports `CALL_WEB_NOT_IGNORED` ("Add
-`/.genesis/call-web.json` to .gitignore") and the `functions`/`calls`
-capabilities stay `unconfigured`. It is written atomically just before Machine
+web for the same snapshot. Genesis writes it only where the path is ignored
+and Git does not track it; otherwise it reports `CALL_WEB_NOT_IGNORED` with the
+exact fix ("Add `/.genesis/call-web.json` to .gitignore" when the ignore line
+is missing, then or alone "`git rm --cached -- .genesis/call-web.json` and
+commit" when it is tracked) and the `functions`/`calls` capabilities stay
+`unconfigured`. It is written atomically just before Machine
 City, under the same source-change check, and Machine City's
 `architecture.callWeb` summary names its path, content `identity`, the
 `sourceIdentity` (the architecture `sourceHash`), counts and per-adapter

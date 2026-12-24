@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { access, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 import { ARCHITECTURE_OBSERVATIONS_SCHEMA, CALL_WEB_SCHEMA, indexCodebase, readCallWeb, validateCallWeb } from '../src/index.js';
 import { validateArchitectureFacts } from '../src/index/architecture.js';
@@ -245,6 +247,22 @@ test('the call web is never written where Git would offer it for commit', async 
   assert.equal(result.callWeb, undefined);
   await assert.rejects(access(path.join(root, CALL_WEB)), { code: 'ENOENT' });
   assert.ok(result.machine.architecture.entryPoints.every(entry => entry.functionIds.length === 0));
+});
+
+test('a tracked call web names the untracking, and the ignore line only when it is missing', async t => {
+  const root = await usageWebProject(t, 'python');
+  const git = (...args) => promisify(execFile)('git', args, { cwd: root });
+  await indexCodebase({ projectRoot: root, callWeb: true });
+  await git('add', '--force', '--', CALL_WEB);
+  const message = async () => {
+    const result = await indexCodebase({ projectRoot: root, callWeb: true });
+    assert.equal(result.callWeb, undefined);
+    return result.diagnostics.find(entry => entry.code === 'CALL_WEB_NOT_IGNORED')?.message;
+  };
+  // The ignore line is there: only the untracking is missing.
+  assert.equal(await message(), 'Run `git rm --cached -- .genesis/call-web.json` and commit');
+  await writeFile(path.join(root, '.gitignore'), '');
+  assert.equal(await message(), 'Add `/.genesis/call-web.json` to .gitignore, then run `git rm --cached -- .genesis/call-web.json` and commit');
 });
 
 test('a source change during analysis keeps the previous call web and Machine City', async t => {
