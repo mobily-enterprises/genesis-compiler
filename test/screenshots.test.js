@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { ChildProcess, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -287,4 +287,35 @@ test('shots handover refuses until the pass\'s pictures of HEAD are taken, the c
   await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
   await log({ kind: 'end', state: 'finished' });
   assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
+});
+
+// What a call costs in Git: the processes it starts and the bytes they print.
+async function gitWork(work) {
+  const { spawn } = ChildProcess.prototype;
+  const cost = { processes: 0, bytes: 0 };
+  ChildProcess.prototype.spawn = function counted(...args) {
+    const child = spawn.apply(this, args);
+    cost.processes += 1;
+    this.stdout?.on('data', (chunk) => { cost.bytes += chunk.length; });
+    return child;
+  };
+  try { await work(); } finally { ChildProcess.prototype.spawn = spawn; }
+  return cost;
+}
+
+// 24 Dec 2026 (review): a hand-over read the Master pass's whole status, with two Git processes for each settled pass,
+// only to see whether the run had ended. It folds the logged events alone: the same processes whatever the passes.
+test('shots handover reads a Master run\'s state with the same Git processes however many passes it settled', async (t) => {
+  const processes = {};
+  const all = ['review', 'test-pass', 'security-pass', 'data-pass', 'speed-pass', 'quality-pass', 'ux-pass', 'ui-pass', 'deslop'];
+  for (const passes of [all.slice(0, 1), all]) {
+    const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+    const head = await commitAll(root);
+    const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+    await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: head, passes });
+    for (const pass of passes) await log({ kind: 'settled', pass, seenThrough: head });
+    const cost = await gitWork(() => assert.rejects(handoverScreenshots({ projectRoot: root, pass: 'ux-pass' }), { code: 'SHOTS_HANDOVER_REFUSED' }));
+    processes[passes.length] = cost.processes;
+  }
+  assert.equal(processes[all.length], processes[1]);
 });

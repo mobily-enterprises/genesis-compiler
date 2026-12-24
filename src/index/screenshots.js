@@ -5,7 +5,7 @@ import path from 'node:path';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
-import { inspectProjectPassRun } from './pass-run-log.js';
+import { loggedPassRun } from './pass-run-log.js';
 import { runGitText, runProcess } from './process.js';
 import { writeFileAtomic } from './utils.js';
 
@@ -320,7 +320,7 @@ export async function markViewed({ projectRoot, rootMode = 'repository', names }
 // reading and fixing, its first two steps, not done. A Master pass that has ended leaves its ledger behind, and holds
 // no pass run on its own after it.
 async function ledgerReasons(root, rootMode, pass) {
-  const { state } = await inspectProjectPassRun({ projectRoot: root, rootMode, run: MASTER_PASS.task });
+  const state = (await loggedPassRun({ projectRoot: root, rootMode, run: MASTER_PASS.task }))?.state;
   if (['finished', 'stopped'].includes(state)) return [];
   const ledger = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/passes/master-pass.md']));
   let text;
