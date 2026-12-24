@@ -626,10 +626,14 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
   for (const name of Object.keys(manifest.value.skills)) {
     if (desiredNames.has(name)) continue;
     const target = path.join(projectRoot, SKILLS_ROOT, name);
-    const installed = await describeSkill(target, `project:${name}`);
+    let installed;
+    try { installed = await describeSkill(target, `project:${name}`); } catch {
+      // A managed copy that no longer reads as a skill is removed like any other.
+      installed = { files: null };
+    }
     if (installed) {
       await rm(target, { recursive: true, force: true });
-      changedFiles.push(...targetFiles(installed));
+      changedFiles.push(...(installed.files ? targetFiles(installed) : [`${SKILLS_ROOT}/${name}`]));
     }
     delete manifest.value.skills[name];
   }

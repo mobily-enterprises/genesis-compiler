@@ -568,6 +568,22 @@ test('deselecting a Stack component removes its managed skill, edited or not', a
   await access(path.join(root, '.agents/skills/genesis-project/SKILL.md'));
 });
 
+test('deselecting a Stack component removes its managed skill even when the copy no longer reads as a skill', async (t) => {
+  const root = await testProject(t, {
+    stack: ['example-framework'],
+    stackPackages: ['external-skill-stack'],
+  });
+  await rm(path.join(root, '.agents/skills/example-framework/SKILL.md'));
+  await writeFile(path.join(root, 'genesis/stack.md'), '# Stack\n\n## Components\n');
+
+  const result = await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
+
+  assert.equal(result.changedFiles.includes('.agents/skills/example-framework'), true);
+  await assert.rejects(access(path.join(root, '.agents/skills/example-framework')), { code: 'ENOENT' });
+  const manifest = JSON.parse(await readFile(path.join(root, '.agents/skills/.genesis-managed.json'), 'utf8'));
+  assert.equal(Object.hasOwn(manifest.skills, 'example-framework'), false);
+});
+
 test('check reports an invalid selected Agent Skill', async (t) => {
   const root = await testProject(t, { stack: [] });
   const skill = path.join(root, '.agents/skills/genesis-program/SKILL.md');
