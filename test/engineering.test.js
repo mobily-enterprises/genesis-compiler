@@ -174,6 +174,16 @@ test('the sanity checks guide holds the test time limits section the baseline na
   ]) assert.ok(section.replace(/\s+/gu, ' ').includes(rule), rule);
 });
 
+// 24 Dec 2026 (review): the guide is read one section at a time, and two checks started the declared checks or the
+// whole suite without the person's OK the baseline requires.
+test('the sanity checks guide starts no whole suite or declared final check without the person\'s OK', async () => {
+  const guide = await readFile(new URL('../skills/genesis-project/references/sanity-checks.md', import.meta.url), 'utf8');
+  const owner = guide.slice(guide.indexOf('## Data: one owner per table'), guide.indexOf('## Data: one source for each fact')).replace(/\s+/gu, ' ');
+  assert.ok(owner.includes('Run the project\'s lint and focused checks and read what they report; the whole suite and the declared final checks run only on the person\'s OK, as the baseline says.'));
+  const time = guide.slice(guide.indexOf('## Tests: time'), guide.indexOf('## Tests: time limits')).replace(/\s+/gu, ' ');
+  assert.ok(time.includes('first run it whole, once, on the person\'s OK as the baseline says (outside a Master pass, a Test pass\'s own measurement is that run),'));
+});
+
 test('the sanity checks guide keeps tests off the machine they run on and their databases off the disk', async () => {
   const guide = await readFile(new URL('../skills/genesis-project/references/sanity-checks.md', import.meta.url), 'utf8');
   const section = guide.slice(guide.indexOf('## Tests: each owns what it uses'), guide.indexOf('## Tests: nothing hangs or lingers'));

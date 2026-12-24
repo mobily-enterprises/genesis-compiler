@@ -2588,7 +2588,8 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.match(result.prompt, /Report\s+behavior a refactor dropped/u);
   assert.match(result.prompt, /declared constraints and protections that nothing enforces/u);
   assert.match(result.prompt, /Judge the structure, not only the change/u);
-  assert.match(result.prompt, /run the project's lint and checks/u);
+  // 24 Dec 2026 (review): read alone, this sentence started the declared checks without the person's OK.
+  assert.match(result.prompt, /run the project's lint and focused checks and\s+read what they report \(the whole suite and the declared final checks only on\s+the person's OK\)/u);
   assert.match(result.prompt, /every table has one owner, whether every\s+query of a table goes through that owner/u);
   assert.match(result.prompt, /work over a whole population/u);
   assert.match(result.prompt, /matching section and outer limit of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
