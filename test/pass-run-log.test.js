@@ -141,9 +141,14 @@ test('inspect run gives each pass\'s checklist items and counts, read from its c
     done: 1,
     total: 3,
   });
-  // A checklist file without its `Deep run:` line names no request.
+  // A checklist file without its request line names no request.
   await writeFile(path.join(folder, 'data-pass.md'), '- [x] Part 1\n');
   assert.equal((await inspectPassRun({ projectRoot: root, run: 'data-pass' })).checklist.request, null);
+  // 24 Dec 2026: a pass keeps a ledger, whose first line is `Request: ` and the run's request; a file written before,
+  // with its `Deep run:` line, still names its request.
+  await writeFile(path.join(folder, 'security-pass.md'), 'Request: Security pass the whole app.\n\nStarts at abc1234.\n\n- [x] `src/a.js`\n- [ ] `src/b.js`\n');
+  assert.deepEqual((({ request, done, total }) => ({ request, done, total }))((await inspectPassRun({ projectRoot: root, run: 'security-pass' })).checklist),
+    { request: 'Security pass the whole app.', done: 1, total: 2 });
   // A pass with no checklist file, such as one whose checklist is the host's own plan, has none.
   assert.equal(status.passes.find(({ id }) => id === 'deslop').checklist, null);
   // A single pass's run gives its checklist too, logged or not.

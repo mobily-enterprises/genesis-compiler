@@ -74,15 +74,17 @@ async function writeLineCounts({ location, counts: read, used, added }) {
   }
 }
 
+// Whether a file named from the project's root is its own source: never Genesis's own files, a lockfile or a file in a
+// folder the Stack discovers packages in.
+const ownSource = (packageRoots) => (file) => isProjectContentPath(file)
+  && !LOCKFILES.has(path.posix.basename(file))
+  && !packageRoots.some((directory) => file === directory || file.startsWith(`${directory}/`));
+
 // One repository's Git-visible text files outside Genesis's own files, the package folders and lockfiles, each with
 // its line count, named from `prefix`. A file Git knows unchanged is counted by its blob id, read only the first time
 // that content is seen; a changed or untracked file is read, so a listing reads the files changed since the index.
 async function repositorySourceLines(root, packageRoots, prefix, lines, cache) {
-  const { unchanged, changed } = await gitVisibleFileChanges(root, {
-    includePath: (file) => isProjectContentPath(file)
-      && !LOCKFILES.has(path.posix.basename(file))
-      && !packageRoots.some((directory) => file === directory || file.startsWith(`${directory}/`)),
-  });
+  const { unchanged, changed } = await gitVisibleFileChanges(root, { includePath: ownSource(packageRoots) });
   const name = (file) => (prefix ? path.posix.join(prefix, file) : file);
   const reads = changed.map((file) => ({ file, oid: null }));
   for (const [file, { oid, mode }] of unchanged) {
@@ -150,6 +152,32 @@ export async function projectSourceLines(root, stack, connectedRoots = []) {
   for (const [index, connected] of connectedRoots.entries()) await repositorySourceLines(connected, [], names[index], lines, cache);
   await writeLineCounts(cache);
   return new Map([...lines].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/**
+ * The project's own source among `files` (named from `root`), each with its line count: a text file still there, read
+ * once, never Genesis's own files, a lockfile, a package folder's file, a link or a binary file. It reads only those
+ * files, so it costs what they cost, never the codebase.
+ * @returns {Promise<Map<string, number>>}
+ */
+export async function sourceLinesOf(root, stack, files) {
+  const lines = new Map();
+  const own = files.filter(ownSource(stackPackageRoots(stack)));
+  for (let index = 0; index < own.length; index += BATCH) {
+    await Promise.all(own.slice(index, index + BATCH).map(async (file) => {
+      const full = path.join(root, file);
+      let info;
+      try { info = await lstat(full); }
+      catch (error) {
+        if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return;
+        throw error;
+      }
+      if (!info.isFile()) return;
+      const count = fileLines(await readFile(full));
+      if (count !== null) lines.set(file, count);
+    }));
+  }
+  return lines;
 }
 
 /** The number of files and lines among `sources`, of all of them or of only `files`. */

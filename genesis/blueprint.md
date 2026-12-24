@@ -202,7 +202,7 @@ reported; changed behavior has tests, which the review writes; and a change
 that deletes, skips or loosens a test or raises a time limit is a finding, read
 from the change's own diff. It knows the test files from what the project
 declares (the Stack's test locations, which the Test pass keeps matching the
-suite and Genesis lists for hosts), never from names, leaves them out of its deep run's inventory, and judges the
+suite and Genesis lists for hosts), never from names, leaves them out of its ledger, and judges the
 whole suite as before, saying so, only where the project declares neither. The
 review fixes what it finds, writing each defect's failing test before the fix.
 It also reports what makes requests slower than their work: query counts that
@@ -341,16 +341,17 @@ only what lies outside its scope, apart from its fixes. Its new tests are each
 seen to fail once; one locking in a protection that already held fails because
 the product was broken on purpose, and every such break is reverted, with the
 test seen passing again, before the pass ends. Every run of a pass
-reads every file of its scope: the run first writes a checklist of every file of
-the project's own source and every item its lens adds, opens that checklist
-with `Deep run: ` and its request word for word, names each part's files on a
-`Files:` line so the parts cover the inventory exactly, reads every file of
-that inventory in full under its own lens, part by part, once per pass, never
-counting a search as reading or reading again what its own commits changed, which one review of its
-diffs since it started checks instead, ticks a part only when every one of its files was
-read in full and each item only with evidence a reader can check, gives its
-parts to several agents where the host can run them, commits its own work in small steps and opens its report
-with the count of items ticked; how a pass reads every file is written once and each
+reads every file of its scope and keeps a ledger of what it read: the host's,
+where the host provides ledger commands and ticks each read from its own record
+of what was read, or else one the run writes itself, opening with its request.
+The run reads every file of that ledger in full under its own lens, once per
+pass, never counting a search as reading, and a tick is never undone: what its
+own commits change stays read, which one review of its diffs since it started
+checks instead. Its checklist holds its lens's items and its findings, never
+the files; it ticks each item only with evidence a reader can check, shares
+the files among several agents where the host can run them, commits its own
+work in small steps and opens its report with the files read in full and the
+count of items ticked; how a pass reads every file is written once and each
 pass adds only its lens. The Master pass runs every pass the project offers, or
 the ones a person names, one after another in a fixed order
 (the review first, then the tests, then security, Deslop last), each committed with lint and the tests covering

@@ -56,14 +56,13 @@ this project for another order, say so in the report rather than changing it.
 When the request named the passes in another order, the `MASTER PASS` section
 says so: tell the person the order they will run in before the first starts.
 
-Each pass runs as that pass's own run, from its own prompt. Its `DEEP RUN`
-section says how the checklist, evidence, parts, agents, commits and report
-work, and its skill says what its lens adds and what it may change. Each pass
-reads every file of its inventory in full, under its own lens, as its
-`DEEP RUN` says; a file read for one pass is read again in full for the next,
-never read once for several passes' lenses at once. Each pass's checklist is
-its own, starting with that pass's own `Deep run:` line, and every helper
-agent's brief carries that line word for word. The Master
+Each pass runs as that pass's own run, from its own prompt. Its `PASS LEDGER`
+section says what it reads, what counts as read, and how its ledger,
+checklist, evidence, agents, commits and report work, and its skill says what
+its lens adds and what it may change. Each pass reads every file of its ledger
+in full, under its own lens, as its `PASS LEDGER` says; a file read for one
+pass is read again in full for the next, never read once for several passes'
+lenses at once. Each pass keeps its own ledger and checklist. The Master
 pass never restates, shortens or loosens that guidance; it adds only the order,
 the checkpoint between passes, the ledger, the one whole-suite question at its
 end and the combined report.
@@ -76,8 +75,8 @@ files, so an interrupted Master pass finds it again. It is the Master pass's
 own resume state, not a plan, so it stays there even when the host keeps a
 plan the person sees. Record the request, the commit it starts from, and each
 listed pass with its status (to do, running, questions, done or skipped),
-where its checklist is (as its `DEEP RUN` says), its commits and its checklist
-count, and, at the end, the whole-suite question, the person's answer and the
+where its checklist and ledger are (as its `PASS LEDGER` says), its commits and
+its checklist count, and, at the end, the whole-suite question, the person's answer and the
 run's result. Update it as each pass starts and finishes.
 
 The ledger is also the person's overview of the run, whatever tool or host
@@ -173,9 +172,9 @@ For each listed pass, in order:
    It works as the engineering approach's "Your own test
    loop" says: it fixes in groups, runs the narrow files that cover each group
    once, and leaves the full run to the Master pass's end.
-3. Where the host can run several agents, the pass gives its parts to them as
-   its `DEEP RUN` says, as many as the host's test budget and limits allow, and
-   you coordinate them. The passes themselves run one after another, never at
+3. Where the host can run several agents, the pass shares its ledger's files among
+   them as its `PASS LEDGER` says, as many as the host's test budget and limits
+   allow, and you coordinate them. The passes themselves run one after another, never at
    the same time, because each one starts from the tree the last one committed.
 4. Checkpoint before the next pass starts: every change of this pass is
    committed, in small commits of one checklist item or concern each with

@@ -34,7 +34,7 @@ technology guidance for an agent the person already uses.
 - `src/index/screenshots.js`
 - `src/index/source-size.js`
 - `prompts/pass-report.txt`
-- `prompts/pass-deep.txt`
+- `prompts/pass-ledger.txt`
 - `prompts/pass-screenshots.txt`
 - `prompts/deslop.txt`
 - `skills/genesis-deslop/SKILL.md`
@@ -173,21 +173,23 @@ while `HEAD`'s history holds it, or else the commit that carries the entry, the
 newest whose change to the record file adds the entry's text, by one
 `git log -1 -S` search from `HEAD`, and counts the commits since each distinct
 commit once). There is no lighter run of a pass, and the pass request alone is
-the task, never the pass. Each run's prompt also gets a `DEEP RUN`
+the task, never the pass. Each run's prompt also gets a `PASS LEDGER`
 section: where its checklist lives (the plan the host keeps for the person to
 see, when it keeps one, with no second copy; otherwise a file in Git's own
 directory for the worktree), the folder beside that file that always keeps its
-working files, and the shared `prompts/pass-deep.txt` guidance (a checklist opening with `Deep run: ` and the
-run's request word for word, each part an item whose `Files:` line names its
-files, the parts covering the inventory exactly, every file of it read in full,
-part by part, under the pass's own lens, search never counting as reading, the
-run's own commits never making it read a file again (one review of its diffs
-since its start commit checks them, the host's or its own), and a
-part ticked only when each of its files was; checklist first, ticks only with
-evidence a reader can check, parts given to several agents where the host can
-run them, small commits, lint and the tests covering the pass's changes in one
-run, then one whole-suite run only with the person's OK at the end, a report that opens with the checklist count); each pass skill's own `## Deep run` adds only its lens's
-items. A prompt whose request is one of them, alone or as its last paragraph,
+working files, and the shared `prompts/pass-ledger.txt` guidance (a ledger of
+every file or changed range the run reads: the host's, where it provides ledger
+commands and ticks reads from its own records, or else one the run keeps in its
+checklist file, opening with `Request: ` and the run's request word for word;
+every file read in full under the pass's own lens, search never counting as
+reading, and a tick never undone, the run's own commits never making it read a
+file again (one review of its diffs since its start commit checks them, the
+host's or its own); a checklist of the lens's items and findings, never the
+files, ticked only with evidence a reader can check; files shared among several
+agents where the host can run them, small commits, lint and the tests covering
+the pass's changes in one run, then one whole-suite run only with the person's
+OK at the end, a report that opens with the files read in full and the checklist
+count); each pass skill's own `## Pass ledger` adds only its lens's items. A prompt whose request is one of them, alone or as its last paragraph,
 gets a `PASS RUN` scope section, and no prompt asks the agent to record the
 pass: a run ends with its report, and the pass is finished only when the person,
 or the host on their behalf, declares it finished (Vibe64 when the person
@@ -264,7 +266,7 @@ pass is committed, the changes since it, each with `request` for every pass and
 pass". `masterSelection()` reads that request and refuses any other, or a name
 no offered pass has, naming the passes it can run. Its prompt's `MASTER PASS`
 section lists each selected pass with its own run's request and the
-Master ledger's path in Git's own directory; it never copies the `DEEP RUN`
+Master ledger's path in Git's own directory; it never copies the `PASS LEDGER`
 guidance, which each pass's own prompt carries. Run since the last Master
 pass, each pass's request is `<pass title>: the changes since commit
 <commit>, judged against the whole app.`, the form of the pass's own run since
@@ -277,25 +279,21 @@ one run, none starts a whole run of the suite of its own, the Test pass's
 measurement included, and it asks once, at its end, about the whole-suite run. A pass that ends with questions for the person
 stops the Master pass there, unless the person said to pick the
 recommendation.
-The listing sizes each pass's whole run and each Master run with `files` and `lines`,
-also in its label: `projectSourceLines()` walks the project's own source once
-per listing (Git's index and status, never a subprocess per file or a walk per
-pass), counting Git-visible text files outside Genesis's own files,
-the Stack's package folders (`stackPackageRoots()`, which the code index uses
-too) and lockfiles; a Master run since its last completion counts the files
-`git diff <commit>` touches. A host whose app is built from other repositories
-(its copies of connected repositories) passes their absolute roots as
-`connectedRoots` to the listing and the prompt alike: the walk counts each
-one's files too, named from the project's root (`connectedSourceNames()`:
-`../connected/<name>/<file>`), and `passRunScope()` names them in a whole
-run's scope, so its checklist lists their files. A file Git's
-status shows unchanged is counted by its blob id, from line counts kept in the
-repository's Genesis cache (`<git-common-dir>/genesis-cache/source-lines/`),
-so its content is read only the first time it is seen; a changed or untracked
-file is read, so a listing reads only the files changed since Git's index.
-Kept counts beyond the current source's are dropped once they outnumber it.
-The counts file is read on each listing and parsed again only when its text
-changed.
+The listing leaves every whole run unsized, so it reads no source file and
+starts the same processes whatever the number of files; a Master run since its
+last completion is sized with `files` and `lines`, also in its label, by
+`sourceLinesOf()`, which reads only the files `git diff <commit>` touches and
+the untracked ones that are the project's own source (outside Genesis's own
+files, the Stack's package folders from `stackPackageRoots()` and lockfiles). A
+host whose app is built from other repositories (its copies of connected
+repositories) passes their absolute roots as `connectedRoots` to the listing and
+the prompt alike, checked by `connectedSourceNames()`, and `passRunScope()` names
+them in a whole run's scope (`../connected/<name>`), so its ledger lists their
+files. `projectSourceLines()` still walks the whole source for `inspect changes`,
+whose fallback share needs it, counting a file Git's status shows unchanged by
+its blob id from line counts kept in the repository's Genesis cache
+(`<git-common-dir>/genesis-cache/source-lines/`), so its content is read only
+the first time it is seen.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
 operation is introduced. They take Machine City's indexers from the Stack and
@@ -359,13 +357,14 @@ or repeated prompt.
 - `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.
 - `masterSelection()` — reads the run and the passes a Master pass request asks for, in the Master order, refusing any other.
 - `masterPassSection()` — lists a Master pass's passes with each one's run request and the Master ledger.
-- `projectSourceLines()` — walks the project's own source once, and each repository the app is built from, giving each text file's line count for run sizes.
+- `projectSourceLines()` — walks the project's own source once, and each repository the app is built from, giving each text file's line count for `inspect changes`' share.
+- `sourceLinesOf()` — the line counts of only the given files that are the project's own source, for the Master run since its last completion.
 - `connectedSourceNames()` — names the repositories the app is built from relative to the project's root, refusing a root that is not absolute.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
 - `baseRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `scopedProgramContext()` — gives a run over changes the subsystems and Program modules they touch in full and names the rest by path.
-- `deepRunGuidance()` — gives a pass's run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `DEEP RUN` guidance with the run's request filled into its `Deep run: ` line.
+- `ledgerGuidance()` — gives a pass's run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `PASS LEDGER` guidance with the run's request filled into its `Request: ` line.
 - `requestedPasses()` — recognises the passes a run request ran, as a prompt recognises its run, for `passes done --request`.
 - `passRecordStarts()` — finds where each pass's run since its last completed one starts: the commit its entry names, while `HEAD`'s history holds it, or the commit that carries its entry, and the commits since.
 - `projectPassSupport()` — reads which passes the Genesis that serves the project runs, saying why when it cannot.

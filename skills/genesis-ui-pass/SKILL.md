@@ -31,7 +31,7 @@ pass no request argument. When the user names commits or a section, pass that
 exact request as one safely quoted argument. When the user asks for the UI pass
 of the whole app, pass the pass's request,
 `UI pass the whole app.`, exactly; Genesis then adds the pass's
-`PASS RUN` and `DEEP RUN` sections. Treat the printed
+`PASS RUN` and `PASS LEDGER` sections. Treat the printed
 prompt as the instructions for this same turn; do not dispatch it to another
 agent and do not generate it again. This step composes the selected Stack's UI
 pass guidance and any project customization with the portable contract below.
@@ -46,8 +46,8 @@ When the prompt has a `PASS RUN` section, the request is one of the pass's own
 runs (the whole app, or the changes since its last completed run judged
 against the whole app) or a run over the changes since a base commit the
 request names, and its scope is the one that section states, whatever the
-defaults below say. Each of the pass's own runs also has a `DEEP RUN`
-section; follow it with "Deep run" below.
+defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
+section; follow it with "Pass ledger" below.
 
 - **The changes (default).** With no stated scope, select only your own changes
   for the current task, including preceding turns: staged, unstaged, untracked
@@ -134,13 +134,11 @@ approach's "Your own test loop" says: fix in groups, run the narrow files that
 cover each group once, then lint and the tests covering the pass's changes in
 one run, and leave the full run to the pass's end.
 
-## Deep run
+## Pass ledger
 
-When the prompt has a `DEEP RUN` section, follow it: it says how the checklist
-and its `Deep run:` first line, the inventory, the parts and their `Files:`
-lines, reading every file in full, evidence, commits and report work for every
-pass. This pass adds to the checklist, as items without a `Files:` line, which
-are not parts:
+When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
+reads, what counts as read, the ledger, evidence, commits and report for every
+pass. This pass adds to the checklist these items:
 
 - every screen (page, view, dialog or panel) and every shared interface
   component, each checked against the Stack's design rules, with a screenshot

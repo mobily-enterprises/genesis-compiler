@@ -340,7 +340,7 @@ and the runs it offers, through `inspectPasses()` or `genesis inspect passes
 a pass offers its run over the whole app and, once it has completed, its run
 over the changes since then, and every run reads every file of its scope.
 Genesis recognises its own run requests and adds the run's `PASS RUN` scope and
-its `DEEP RUN` section. Every pass prompt, whatever its
+its `PASS LEDGER` section. Every pass prompt, whatever its
 request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
 run whole only when it covered all of its scope. It also runs the whole test

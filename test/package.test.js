@@ -119,7 +119,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
     'prompts/deslop.txt',
     'prompts/identity-pass.txt',
     'prompts/master-pass.txt',
-    'prompts/pass-deep.txt',
+    'prompts/pass-ledger.txt',
     'prompts/pass-report.txt',
     'prompts/pass-screenshots.txt',
     'prompts/program.txt',

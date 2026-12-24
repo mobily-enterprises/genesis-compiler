@@ -37,7 +37,7 @@ project customization with the portable contract below.
 
 When the user asks for this pass or for the whole app, pass the pass's
 request, `User experience pass the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `DEEP RUN` sections.
+pass's `PASS RUN` and `PASS LEDGER` sections.
 
 ## Resolve the scope
 
@@ -49,8 +49,8 @@ When the prompt has a `PASS RUN` section, the request is one of the pass's own
 runs (the whole app, or the changes since its last completed run judged
 against the whole app) or a run over the changes since a base commit the
 request names, and its scope is the one that section states, whatever the
-defaults below say. Each of the pass's own runs also has a `DEEP RUN`
-section; follow it with "Deep run" below.
+defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
+section; follow it with "Pass ledger" below.
 
 - **The whole app (default).** Every main task a person comes to do, from
   where they start to where it is done.
@@ -249,13 +249,11 @@ approach's "Your own test loop" says: fix in groups, run the narrow files that
 cover each group once, then lint and the tests covering the pass's changes in
 one run, and leave the full run to the pass's end.
 
-## Deep run
+## Pass ledger
 
-When the prompt has a `DEEP RUN` section, follow it: it says how the checklist
-and its `Deep run:` first line, the inventory, the parts and their `Files:`
-lines, reading every file in full, evidence, commits and report work for every
-pass. This pass adds to the checklist, as items without a `Files:` line, which
-are not parts:
+When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
+reads, what counts as read, the ledger, evidence, commits and report for every
+pass. This pass adds to the checklist these items:
 
 - every main task, walked as a new and as a returning person, with its steps
   and decisions counted before and after;

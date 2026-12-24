@@ -344,9 +344,9 @@ async function passChecklist(folder, pass) {
   }
   const items = text.split('\n').map((line) => CHECKLIST_ITEM.exec(line)).filter(Boolean)
     .map(([, mark, item]) => ({ text: item.trim(), mark: MARKS[mark], done: MARKS[mark] === 'done' }));
-  // Its `Deep run:` request, so a host tells a run going on now from the one before, whose ticks the file still holds
-  // until the next run rewrites it.
-  const request = /^\s*Deep run: (.+)$/mu.exec(text)?.[1].trim() ?? null;
+  // Its request (`Request: `, or `Deep run: ` as Genesis wrote it before its ledger), so a host tells a run going on now
+  // from the one before, whose ticks the file still holds until the next run rewrites it.
+  const request = /^\s*(?:Request|Deep run): (.+)$/mu.exec(text)?.[1].trim() ?? null;
   return { request, items, done: items.filter(({ done }) => done).length, total: items.length };
 }
 

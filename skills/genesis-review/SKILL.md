@@ -36,7 +36,7 @@ another agent and do not generate it again.
 
 When the user asks for a review pass or for the whole app, pass the pass's
 request, `Review the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `DEEP RUN` sections.
+pass's `PASS RUN` and `PASS LEDGER` sections.
 
 ## Resolve the scope
 
@@ -48,8 +48,8 @@ When the prompt has a `PASS RUN` section, the request is one of the pass's own
 runs (the whole app, or the changes since its last completed run judged
 against the whole app) or a run over the changes since a base commit the
 request names, and its scope is the one that section states, whatever the
-defaults below say. Each of the pass's own runs also has a `DEEP RUN`
-section; follow it with "Deep run" below.
+defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
+section; follow it with "Pass ledger" below.
 
 - **The work (default).** The relationship between the Blueprint, the code and
   the Program as they stand now, and the tests that prove what changed.
@@ -84,13 +84,11 @@ changes in one run, and leave the full run to the pass's end.
 Break the product on purpose only through the Genesis `break` operation, as
 `PASS REPORT` says.
 
-## Deep run
+## Pass ledger
 
-When the prompt has a `DEEP RUN` section, follow it: it says how the checklist
-and its `Deep run:` first line, the inventory, the parts and their `Files:`
-lines, reading every file in full, evidence, commits and report work for every
-pass. This pass adds to the checklist, as items without a `Files:` line, which
-are not parts:
+When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
+reads, what counts as read, the ledger, evidence, commits and report for every
+pass. This pass adds to the checklist these items:
 
 - every behavior the source exposes (operation, screen, command or job), each
   with the test that would fail without it, or the missing test written;
@@ -101,10 +99,10 @@ are not parts:
   at all, a table with more than one owner, and work over a whole population
   done inside a request.
 
-The deep inventory leaves out the project's test files, as the project declares
+The ledger leaves out the project's test files, as the project declares
 them: the files the Genesis `inspect tests` operation lists from the Stack's
 `## Test locations`, never a guess from names. A test file is opened only to
 write or check a finding's or a changed behavior's test. When the project
-declares no test locations, the inventory keeps them and the report says so.
+declares no test locations, the ledger keeps them and the report says so.
 
-In a deep run too, each defect gets its failing test first, then its fix.
+In a pass run too, each defect gets its failing test first, then its fix.

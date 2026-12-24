@@ -8,7 +8,7 @@ its own prompt. The Master pass adds only the order, the checkpoint between
 passes, the ledger that lets an interrupted Master pass continue, one
 whole-suite question at its end, and one combined report; each pass's own run
 says how that pass works, and each pass keeps its own limits on what it may
-change. Each pass reads every file of its inventory in full, every line, under
+change. Each pass reads every file of its ledger in full, every line, under
 its own lens, as its own prompt says: one reading never serves several passes'
 lenses at once, and search never counts as reading.
 Each pass ends as its own PASS REPORT says: a pass with

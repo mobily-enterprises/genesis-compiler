@@ -122,8 +122,8 @@ test('a project nested inside another project\'s repository is its own project i
   assert.deepEqual(await changedSince(nested, base), ['src/value.js', '.gitignore']);
 });
 
-// 17 Dec 2026: Review leaves the project's test files out of its deep run's inventory, and a host proving that
-// inventory must leave out exactly the same files, so it asks Genesis instead of guessing tests from names.
+// 17 Dec 2026: Review leaves the project's test files out of its ledger, and a host proving that
+// ledger must leave out exactly the same files, so it asks Genesis instead of guessing tests from names.
 test('inspect tests lists the files under the declared test locations, and nothing when none are declared', async (t) => {
   const root = await testProject(t, { files: {
     'src/value.js': 'export const value = 1;\n',

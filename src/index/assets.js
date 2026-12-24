@@ -14,7 +14,7 @@ const assets = {
   ...Object.fromEntries(PASSES.map(({ task }) => [task, new URL(`prompts/${task}.txt`, root)])),
   [MASTER_PASS.task]: new URL('prompts/master-pass.txt', root),
   'pass-report': new URL('prompts/pass-report.txt', root),
-  'pass-deep': new URL('prompts/pass-deep.txt', root),
+  'pass-ledger': new URL('prompts/pass-ledger.txt', root),
   'pass-screenshots': new URL('prompts/pass-screenshots.txt', root),
   program: new URL('prompts/program.txt', root),
   blueprint: new URL('prompts/blueprint.txt', root),

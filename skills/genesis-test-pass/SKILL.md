@@ -39,7 +39,7 @@ contract below.
 
 When the user asks for this pass or for the whole app, pass the pass's
 request, `Test pass the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `DEEP RUN` sections.
+pass's `PASS RUN` and `PASS LEDGER` sections.
 
 ## Resolve the scope
 
@@ -51,8 +51,8 @@ When the prompt has a `PASS RUN` section, the request is one of the pass's own
 runs (the whole app, or the changes since its last completed run judged
 against the whole app) or a run over the changes since a base commit the
 request names, and its scope is the one that section states, whatever the
-defaults below say. Each of the pass's own runs also has a `DEEP RUN`
-section; follow it with "Deep run" below.
+defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
+section; follow it with "Pass ledger" below.
 
 - **The whole app (default).** The whole test suite and each of its parts
   (unit, database or integration, component, browser and any other), every
@@ -431,14 +431,13 @@ one run, and leave the full run to the pass's end.
 Break the product on purpose only through the Genesis `break` operation, as
 `PASS REPORT` says.
 
-## Deep run
+## Pass ledger
 
-When the prompt has a `DEEP RUN` section, follow it: it says how the checklist
-and its `Deep run:` first line, the inventory, the parts and their `Files:`
-lines, reading every file in full, evidence, commits and report work for every
+When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
+reads, what counts as read, the ledger, evidence, commits and report for every
 pass.
 
-A deep run starts by running the whole suite once, as the project's final run
+A pass run starts by running the whole suite once, as the project's final run
 runs it (its commands, environment and test budget, every part even after one
 fails), keeping each file's and each test's time and the run's full output in a
 file; this run is the pass's measurement before. Then read that run to find
@@ -449,8 +448,7 @@ and guard or warning lines. Fix from that run's evidence, never from guesses or
 partial runs, and prove each fix against its numbers. Inside a Master pass it
 starts from the suite's last whole run instead, as "Measure the run" says.
 
-This pass adds to the checklist, as items without a `Files:` line, which are not
-parts:
+This pass adds to the checklist these items:
 
 - every test file, read in full: what it proves, its level, its time, what it
   owns and what it shares, and every test in it weakened, skipped, retried,

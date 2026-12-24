@@ -613,7 +613,7 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   // Cleanups keep behaviour; a real defect it finds is fixed apart from them, its own test seen to fail first.
   assert.match(skill, /A real defect found within the scope \(wrong or missing behavior, a\s+contract mismatch, a test gap\) is fixed as a separate fix, not a cleanup: its\s+own test, seen to fail first, then the fix, kept apart from the cleanups and\s+reported as a fix\./u);
   assert.match(skill, /Never alter a test to accommodate a cleanup\./u);
-  assert.match(skill, /Deslop's limits hold in a deep run: cleanups keep behaviour as it is, and a\s+defect found is fixed in its own commit, with its own test, reported as a fix\./u);
+  assert.match(skill, /Deslop's limits hold in a pass run: cleanups keep behaviour as it is, and a\s+defect found is fixed in its own commit, with its own test, reported as a fix\./u);
   assert.doesNotMatch(skill, /follow-up finding|left unchanged|leave it\s+unchanged/u);
   assert.match(result.prompt, /each defect fixed apart from\s+the cleanups with its test, and what lies outside this scope\./u);
   assert.doesNotMatch(result.prompt, /left for follow-up/u);
@@ -680,9 +680,8 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
 const requestOf = (prompt) => prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0];
 // A pass prompt's own Stack guidance: the text under its heading, up to the pass run or report.
 const passSection = (prompt, heading) => prompt.split(`\n${heading}\n\n`)[1]
-  .split(/\n\n(?:PASS RUN|DEEP RUN|MASTER PASS|PASS REPORT)\n\n/u)[0];
+  .split(/\n\n(?:PASS RUN|PASS LEDGER|MASTER PASS|PASS REPORT)\n\n/u)[0];
 // A run's label with its size, as a listing writes it.
-const sizedLabel = (label, { files, lines }) => `${label} (${files.toLocaleString('en-US')} files, ${lines.toLocaleString('en-US')} lines)`;
 
 test('identity, quality, data, security, user experience, speed and test passes compose their own Stack guidance and take their scope as request text', async (t) => {
   const jskit = await testProject(t, { stack: ['jskit-postgresql'] });
@@ -700,7 +699,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
     const composed = await generatePrompt({ projectRoot: jskit, task });
     assert.equal(composed.task, task);
     assert.equal(requestOf(composed.prompt), request);
-    assert.match(composed.prompt, /\nPASS RUN\n[\s\S]*\nDEEP RUN\n[\s\S]*\nPASS REPORT\n/u, task);
+    assert.match(composed.prompt, /\nPASS RUN\n[\s\S]*\nPASS LEDGER\n[\s\S]*\nPASS REPORT\n/u, task);
     assert.match(composed.prompt, new RegExp(`Read and follow\\s+\`\\.agents/skills/genesis-${task}/SKILL\\.md\`\\s+completely`, 'u'));
     assert.match(composed.prompt, /With no stated scope it\s+covers\s+the\s+whole\s+app\./u);
     assert.match(composed.prompt, new RegExp(`${heading}\n\n### \`jskit\``, 'u'));
@@ -862,8 +861,8 @@ test('identity, quality, data, security, user experience, speed and test passes 
     '**Nothing runs twice.**',
     'Prove it with the minutes in repeated parts, from the run before and the run after',
     'see each suite, build and check start once in one whole run\'s output',
-    // A deep run starts from one whole run, read for what is wrong, and fixes from its evidence.
-    'A deep run starts by running the whole suite once, as the project\'s final run runs it',
+    // A pass run starts from one whole run, read for what is wrong, and fixes from its evidence.
+    'A pass run starts by running the whole suite once, as the project\'s final run runs it',
     'Fix from that run\'s evidence, never from guesses or partial runs, and prove each fix against its numbers',
   ]) {
     assert.ok(flatTests.includes(phrase), phrase);
@@ -886,7 +885,7 @@ const ONLY_WHEN_NAMED = ['identity-pass', 'ui-masterclass-pass'];
 const IDENTITY_HINT = 'only when a person asks for it by name: once a first working version exists, and again only for a rebrand or a big new area, named as its scope';
 
 test('passes list each pass with its metadata and whether the selected Stack guides it', async (t) => {
-  // The project's own source, which every deep run sizes.
+  // The project's own source, which every pass run covers.
   const root = await testProject(t, { stack: ['jskit'], files: { 'src/main.js': 'export const answer = 42;\n' } });
   const listed = await inspectPasses({ projectRoot: root });
   assert.equal(listed.contract, 'genesis.passes.v1');
@@ -909,22 +908,21 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     // A pass names the whole app, and a project with no completed run offers one run: the whole app, every file read.
     assert.match(pass.request, /the whole app/u);
     const whole = pass.request;
-    const { files, lines } = pass.runs[0];
-    assert.ok(files > 0 && lines > 0, pass.id);
-    assert.deepEqual(pass.runs, [{ id: 'whole', label: sizedLabel('Whole app', pass.runs[0]), request: whole, files, lines }]);
+    // 24 Dec 2026: unsized, so a listing never costs what the codebase costs.
+    assert.deepEqual(pass.runs, [{ id: 'whole', label: 'Whole app', request: whole }]);
     const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id, request: whole });
     assert.equal(requestOf(prompt), whole);
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source`, 'u'));
-    assert.match(prompt, /\nDEEP RUN\n/u, pass.id);
+    assert.match(prompt, /\nPASS LEDGER\n/u, pass.id);
     // It ends with its report: the person, or the host on their behalf, records the pass once they declare it finished.
     assert.match(prompt, /\nPASS REPORT\n/u, pass.id);
     assert.doesNotMatch(prompt, /PASS RECORD|passes done/u, pass.id);
     // The form Genesis wrote before 1.10.63, with "deeply", is the same run.
-    assert.match((await generatePrompt({ projectRoot: root, task: pass.id, request: pass.request.replace(/\.$/u, ' deeply.') })).prompt, /\nDEEP RUN\n/u, pass.id);
+    assert.match((await generatePrompt({ projectRoot: root, task: pass.id, request: pass.request.replace(/\.$/u, ' deeply.') })).prompt, /\nPASS LEDGER\n/u, pass.id);
     const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
     // Its skill offers no lighter run beside the pass.
     assert.doesNotMatch(skill, /deep run of this pass|Deep request|or a deep run\)|an uncommitted change that lands/u, pass.id);
-    assert.ok(skill.replace(/\s+/gu, ' ').includes(`, \`${whole}\`, exactly; Genesis then adds the pass's \`PASS RUN\` and \`DEEP RUN\` sections.`), pass.id);
+    assert.ok(skill.replace(/\s+/gu, ' ').includes(`, \`${whole}\`, exactly; Genesis then adds the pass's \`PASS RUN\` and \`PASS LEDGER\` sections.`), pass.id);
     // A pass that runs only when named has no run over a base, and its skill never describes one.
     if (ONLY_WHEN_NAMED.includes(pass.id)) {
       assert.doesNotMatch(skill, /run over the changes since a base commit/u, pass.id);
@@ -1060,7 +1058,7 @@ test('every pass proves a protection that already held by breaking the product o
 });
 
 // Each pass's run over the whole app, with the pass and its installed skill. How a pass's run reads every file is
-// written once, in the shared DEEP RUN section, so every pass, including any added later, gets the same text.
+// written once, in the shared PASS LEDGER section, so every pass, including any added later, gets the same text.
 async function deepRuns(t) {
   const root = await testProject(t, { stack: [] });
   const runs = [];
@@ -1077,23 +1075,22 @@ test('every pass run keeps a checklist and ticks it only with evidence a reader 
   for (const { root, pass, deep, prompt, skill } of await deepRuns(t)) {
     assert.equal(deep.request, pass.request);
     assert.equal(requestOf(prompt), deep.request);
-    assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source in every subsystem, whoever changed it and whenever, worked through item by item as DEEP RUN says\\.`, 'u'));
-    // The checklist comes first, where DEEP RUN opens by saying it lives, and an interrupted run finds it again.
-    assert.match(prompt, /Before changing anything, write the checklist in the plan or file named above,\s+never in the project's tracked files, so an interrupted run finds it again\./u);
-    assert.match(prompt, /The run's inventory is every file of the project's own source in the scope\s+that PASS RUN states, each named by its path from the project's root: never\s+Genesis's own files, lockfiles, links or binary files\./u);
+    assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source in every subsystem, whoever changed it and whenever, worked through item by item as PASS LEDGER says\\.`, 'u'));
+    // The ledger comes first, written where PASS LEDGER opens by saying it lives, so an interrupted run finds it again.
+    assert.match(prompt, /Otherwise, before changing anything, write the ledger\s+yourself in the file named above, outside the project's tracked files, so an\s+interrupted run finds it again/u);
     // Ticks point to evidence someone else can verify; prose alone never ticks what the pass asks to prove.
     assert.match(prompt, /Tick an item only when it says what was read and checked and points to\s+evidence someone else can verify: a test, by its file and name, that exists,\s+is part of the whole suite and passed; a measurement or output file the run\s+kept; a commit; or the command run and the refusal it saw\./u);
     assert.match(prompt, /Prose alone, such as "checked, looks fine", never ticks an item the pass asks\s+to prove\./u);
     assert.match(prompt, /An item not done stays unticked, with its reason: work the run carries on\s+with in its next turn, or a question for the person\. Never tick an item to\s+finish the run\./u);
-    assert.match(prompt, /Open with the checklist count, for example "212 of 212 items ticked with\s+evidence", and the files read in full out of the inventory, then how many\s+ticks rest on each kind of evidence/u);
+    assert.match(prompt, /Open with the files read in full out of the ledger, for example "196 of 196\s+files read in full", and the checklist count, for example "24 of 24 items\s+ticked with evidence", then how many ticks rest on each kind of evidence/u);
     assert.match(prompt, /List every unticked item with its reason/u);
     // The refactor rule is referred to, not restated, and the pass keeps its own limits.
     assert.match(prompt, /The engineering approach's refactor rule, and the "Refactors keep behavior"\s+section of the sanity checks guide, apply to every change\. The pass keeps its\s+own limits on what it may change\./u);
     assert.match(prompt, /End with lint and the tests covering the pass's changes passing, in one run,\s+on the final committed tree, then ask the person about one whole-suite run,\s+as PASS REPORT says\./u);
     assert.doesNotMatch(prompt, /End with one whole-suite run/u);
     // The pass's own skill adds only its lens: its items and its cross-subsystem item.
-    const lens = skill.slice(skill.indexOf('\n## Deep run\n'));
-    assert.match(lens, /^\n## Deep run\n\nWhen the prompt has a `DEEP RUN` section, follow it/u, pass.id);
+    const lens = skill.slice(skill.indexOf('\n## Pass ledger\n'));
+    assert.match(lens, /^\n## Pass ledger\n\nWhen the prompt has a `PASS LEDGER` section, follow it/u, pass.id);
     assert.match(lens, /- the cross-subsystem item: /u, pass.id);
     assert.doesNotMatch(lens, /Tick an item only|Commit your own work/u, `${pass.id} does not copy the shared guidance`);
     assert.match(skill, new RegExp(`\`${deep.request.replace(/[.]/gu, '\\.')}\`, exactly;`, 'u'), pass.id);
@@ -1102,60 +1099,59 @@ test('every pass run keeps a checklist and ticks it only with evidence a reader 
   }
 });
 
-// 2026-12-06: a deep run's helper agents only searched one part (28 screen files, about 4,400 lines) and said so, and
-// the coordinating agent ticked it anyway; another read one file "through four passes' lenses at once". Every deep
-// run's checklist opens with `Deep run: ` and its request word for word, names each part's files on a `Files:` line,
-// covers its inventory exactly, and ticks a part only when every one of its files was read in full: the format and
-// words a host checks from the checklist and the agents' own tool calls.
-test('a deep run\'s checklist names its request, its parts\' files and its inventory, and ticks a part only when each file was read in full', async (t) => {
+// 2026-12-06: a deep run's helper agents only searched one part and said so, and the coordinating agent ticked it
+// anyway; another read one file "through four passes' lenses at once". 24 Dec 2026: hosts keep a ledger of every file
+// a pass reads, ticked from their own read records and never unticked, so the checklist no longer names files in parts
+// or opens with a `Deep run:` line, which sent a pass down the old path. Genesis says what a pass reads, what counts as
+// read, and that a tick is never undone; the host provides the ledger commands.
+test('a pass keeps a ledger of every file it reads, counts a file read only when read in full, and never undoes a tick', async (t) => {
   const flat = (text) => text.replace(/\s+/gu, ' ');
   const runs = await deepRuns(t);
+  const old = /Deep run|deep run|DEEP RUN|`Files:`|Files: `/u;
   for (const { pass, deep, prompt } of runs) {
-    const section = prompt.split('\nDEEP RUN\n\n')[1];
-    assert.ok(section.includes(`\n  Its first line is exactly this, the run's request word for word:\n\n  Deep run: ${deep.request}\n\n  Below it, record the commit the run starts from.\n`), pass.id);
-    assert.ok(section.includes('\n  - [ ] Part 3: client screens\n    Files: `src/pages/`, `src/App.vue`\n'), pass.id);
-    const text = flat(section);
-    const order = ['The checklist and its first line', 'The inventory', 'Parts', 'Every file read in full', 'Ticks need evidence a reader can check']
+    const section = prompt.split('\nPASS LEDGER\n\n')[1];
+    assert.ok(section, pass.id);
+    const text = flat(section.split('\nPASS REPORT\n')[0].split('\nSCREENSHOTS\n')[0]);
+    const order = ['The ledger', 'What counts as read', 'The checklist and its evidence', 'Several agents', 'Changes and commits', 'Report']
       .map((heading) => text.indexOf(` ${heading} - `));
     assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), `${pass.id}: ${order}`);
     for (const sentence of [
-      'The run works in parts. Each part is a checklist item with an indented `Files:` line of backticked paths',
-      'A path ending in `/` covers every inventory file below it. A file belongs to the part that names it most specifically, so a big file can split out of its folder\'s part into a part of its own.',
-      'The parts together cover the inventory exactly: every file of it is in exactly one part, none is left out, and no part names a file outside it.',
-      'The host may check this and refuse the checklist, naming each file left out, outside the inventory, or in two parts.',
-      'Items without a `Files:` line, such as this pass\'s lens items and its cross-subsystem item, are not parts.',
+      'The ledger lists what this run reads. For a run over the whole app, that is every file of the project\'s own source in the scope that PASS RUN states, each named by its path from the project\'s root: never Genesis\'s own files, lockfiles, links or binary files.',
+      'Where the host provides ledger commands, start the pass with them: the host writes the ledger and ticks each read from its own record of what was read. That ledger is the only one; never keep a second, and never write the files into the checklist.',
+      `its first line is the run's request word for word, \`Request: ${deep.request}\`, then the commit the run starts from, then one \`- [ ]\` line per file or range, ticked only once it was read in full.`,
+      'A tick is never undone. A file read in full stays read, also after the run\'s own commits change it: the review of the run\'s changes, below, checks those, and reading the file again only starts more reading.',
+      'Only a change from outside the run (another session\'s or a person\'s edit, commits an update brings in), one after that review, or one not committed means the file is read again.',
       'Every file is read in full, every line, under this pass\'s own lens, once per pass. One reading never serves several passes\' lenses at once: each pass reads the file again under its own.',
       'reads whose line ranges join up to its last line, or a command whose output is exactly the file, such as `cat`, `cat -n`, `nl -ba` or `sed -n \'A,Bp\'` covering every line, alone, over a glob or in a loop.',
       'Search never counts as reading: grep, rg, head, tail, a partial line range, a symbol outline, an index lookup or output cut short reads only part of a file.',
       'Output saved elsewhere because it was too long counts once that saved output is read to its end.',
-      // 2026-12-23: "A file changed after it was read is read again" sent a Master pass's readers back over the pass's
-      // own fixes for 4 more rounds. One review of the run's own diffs checks them instead (the owner's decision).
-      'A file the run\'s own commits change after it was read stays read: the review of the run\'s changes, below, checks them, and reading the file again only starts more reading. Only a change from outside the run (another session\'s or a person\'s edit, commits an update brings in), one after that review, or one not committed means the file is read again.',
+      'A file too big to read at once is read in ranges that join up to its last line, never searched instead.',
+      'The checklist holds the pass\'s own items: its lens items, its cross-subsystem item, and each finding as an ordinary fix item, with the test that proves it. It never lists the files; the ledger does.',
       'The run\'s own changes are checked by one review: every change since the commit the run started from, diff by diff. Where the host reviews the run\'s changes after it, such as a plan\'s Review and Deslop, that is this review; otherwise the run makes it before its final lint and tests.',
       // 24 Dec 2026: a Master pass has no catch-ups (the owner's decision); a later run starts after the run's own commits.
       'No later run reads them again: the pass\'s next run over the changes starts from the commit this run is recorded at, after its own commits.',
-      'A part too big to read in full is split into smaller parts, never searched instead.',
-      'Every helper agent\'s brief carries the checklist\'s `Deep run:` line word for word: a host may count a helper\'s reads only when its brief does.',
-      'A part whose report shows any file not read in full goes back to its agent, or to a new one, until every file is read in full.',
-      'A part is ticked, with any mark, only when every one of its files was read in full. The host may compute this from the agents\' own tool calls and refuse the tick, naming the files not read in full. Only the person accepts a part as it is, with a reason; the run never does.',
-      // A host may offer a coverage check without gating ticks; its report outranks an agent's account.
-      'Read coverage. When the host offers a read-coverage check, run it on the part\'s files, at the run\'s current tree (a file only the run\'s own commits changed since it was read, at the commit before them) and counting reads since the run started, and tick the part only when it reports none of them missing. A file it reports missing is read in full, or its part is split; a host\'s report outranks any agent\'s account of what it read.',
+      'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, listing each file it read in full and what it found; the coordinator reads those files, never waiting for a message a tool may not deliver.',
+      'Where the host offers a read-coverage check, its report outranks any agent\'s account of what it read: a file it reports missing is read in full.',
+      'Open with the files read in full out of the ledger, for example "196 of 196 files read in full", and the checklist count',
     ]) assert.ok(text.includes(sentence), `${pass.id} lacks: ${sentence}`);
-    assert.doesNotMatch(text, /chunk/iu, pass.id);
-    assert.doesNotMatch(text, /changed after it was read is read again/u, pass.id);
+    assert.doesNotMatch(text, /Deep run|deep run|DEEP RUN|`Files:`|Files: `|inventory/u, pass.id);
+    assert.doesNotMatch(prompt, old, pass.id);
   }
+  // No skill or prompt Genesis ships tells an agent to write the old checklist.
   const { root } = runs[0];
   for (const { pass } of runs) {
     const skill = flat(await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8'));
-    assert.ok(skill.includes('When the prompt has a `DEEP RUN` section, follow it: it says how the checklist and its `Deep run:` first line, the inventory, the parts and their `Files:` lines, reading every file in full, evidence, commits and report work for every pass.'), pass.id);
-    if (skill.includes('This pass adds to the checklist')) assert.ok(skill.includes('This pass adds to the checklist, as items without a `Files:` line, which are not parts:'), pass.id);
+    assert.ok(skill.includes('When the prompt has a `PASS LEDGER` section, follow it: it says what the pass reads, what counts as read, the ledger, evidence, commits and report for every pass.'), pass.id);
+    assert.doesNotMatch(skill, /Deep run|deep run|DEEP RUN|`Files:`/u, pass.id);
   }
   const master = flat(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
-  assert.ok(master.includes('Each pass reads every file of its inventory in full, under its own lens, as its `DEEP RUN` says; a file read for one pass is read again in full for the next, never read once for several passes\' lenses at once. Each pass\'s checklist is its own, starting with that pass\'s own `Deep run:` line, and every helper agent\'s brief carries that line word for word.'));
-  assert.ok(master.includes('the pass gives its parts to them as its `DEEP RUN` says'));
-  assert.doesNotMatch(master, /chunk/iu);
+  assert.ok(master.includes('Each pass reads every file of its ledger in full, under its own lens, as its `PASS LEDGER` says; a file read for one pass is read again in full for the next, never read once for several passes\' lenses at once. Each pass keeps its own ledger and checklist.'));
+  assert.doesNotMatch(master, /Deep run|deep run|DEEP RUN|`Files:`|chunk/iu);
   const masterRun = flat(await masterPrompt(root, (await masterOf(root)).runs[0].request));
-  assert.ok(masterRun.includes('Each pass reads every file of its inventory in full, every line, under its own lens, as its own prompt says: one reading never serves several passes\' lenses at once, and search never counts as reading.'));
+  assert.ok(masterRun.includes('Each pass reads every file of its ledger in full, every line, under its own lens, as its own prompt says: one reading never serves several passes\' lenses at once, and search never counts as reading.'));
+  for (const name of ['review', 'deslop', 'master-pass', 'test-pass', 'ui-masterclass-pass']) {
+    assert.doesNotMatch(await readFile(new URL(`../prompts/${name}.txt`, import.meta.url), 'utf8'), /Deep run|deep run|DEEP RUN|`Files:`/u, name);
+  }
 });
 
 // 2026-11-30: a UI masterclass pass's skill kept its plan in a file in Git's own directory while its host said every
@@ -1166,7 +1162,7 @@ test('a pass\'s checklist is the plan the host keeps for the person, when it kee
   const flat = (text) => text.replace(/\s+/gu, ' ');
   const runs = await deepRuns(t);
   for (const { pass, prompt } of runs) {
-    const deep = flat(prompt.split('\nDEEP RUN\n\n')[1]);
+    const deep = flat(prompt.split('\nPASS LEDGER\n\n')[1]);
     assert.ok(deep.startsWith('When the host keeps a plan of its own that the person sees, this run\'s checklist is that plan, with no second copy; '), pass.id);
     assert.match(deep, new RegExp(`^[^\`]*otherwise it is the file \`[^\`]+/\\.git/genesis/passes/${pass.id}\\.md\`\\. Its working files, such as the measurements and output it keeps, always stay in the folder \`[^\`]+/\\.git/genesis/passes/${pass.id}\`\\.`, 'u'), pass.id);
     assert.doesNotMatch(deep, /Keep this run's checklist at|to the file named above|already in that file/u, pass.id);
@@ -1178,7 +1174,7 @@ test('a pass\'s checklist is the plan the host keeps for the person, when it kee
   assert.doesNotMatch(masterclass, /Keep the plan in the file|in the plan file|the plan's path/u);
   const master = await skill('master-pass');
   assert.ok(master.includes('It is the Master pass\'s own resume state, not a plan, so it stays there even when the host keeps a plan the person sees.'));
-  assert.ok(master.includes('where its checklist is (as its `DEEP RUN` says)'));
+  assert.ok(master.includes('where its checklist and ledger are (as its `PASS LEDGER` says)'));
   assert.doesNotMatch(master, /the path of its checklist/u);
 });
 
@@ -1195,14 +1191,17 @@ test('a pass run commits its own work as it goes and says what now behaves diffe
   }
 });
 
-test('a pass run gives its parts to several agents where the host can, and completes as one agent where it cannot', async (t) => {
+test('a pass run shares its ledger among several agents where the host can, and completes as one agent where it cannot', async (t) => {
   for (const { pass, prompt } of await deepRuns(t)) {
-    assert.match(prompt, /Work in parts that follow the subsystem map \(`genesis\/subsystems\.md` where\s+the project has one, otherwise its top-level source folders\), the biggest\s+files first/u, pass.id);
-    assert.match(prompt, /Where your host can run several agents \(subagents or parallel workers\), give\s+each part to its own agent, as many at once as the host's test budget and\s+limits allow, with the checklist as their shared record/u, pass.id);
-    assert.match(prompt, /Coordinate them yourself, and do the\s+cross-subsystem pass and the end of the run \(the whole-suite question, and\s+the run if the person allows it\) yourself/u, pass.id);
-    assert.match(prompt, /The agents run focused checks only, never the whole suite\./u, pass.id);
-    assert.match(prompt, /A host that runs one agent works through the parts in turn and still\s+completes the whole checklist\./u, pass.id);
-    assert.match(prompt, /Say how the run was done: with several agents \(how many, over which parts\),\s+or as one agent working through the parts in turn\./u, pass.id);
+    const text = prompt.replace(/\s+/gu, ' ');
+    for (const sentence of [
+      'Split the ledger\'s files among helpers along the subsystem map (`genesis/subsystems.md` where the project has one, otherwise its top-level source folders), the biggest files first',
+      'Where your host can run several agents (subagents or parallel workers), give each share to its own agent, as many at once as the host\'s test budget and limits allow',
+      'Coordinate them yourself, and do the cross-subsystem item and the end of the run (the whole-suite question, and the run if the person allows it) yourself',
+      'The agents run focused checks only, never the whole suite.',
+      'A host that runs one agent works through the ledger itself and still reads every file of it.',
+      'Say how the run was done: with several agents (how many, over which files), or as one agent working through the ledger.',
+    ]) assert.ok(text.includes(sentence), `${pass.id} lacks: ${sentence}`);
   }
 });
 
@@ -1357,22 +1356,22 @@ test('only the runs Genesis writes for a pass are the pass: each states its scop
     commitsSince: 4,
   });
   const sincePrompt = await promptFor(since.request);
-  assert.match(sincePrompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app and worked through item by item as DEEP RUN says\\. Start from those changes: the ranges the Genesis \`inspect changes --since ${commit}\` operation lists, each read with its context, or the whole app where it reports the fallback\\.`, 'u'));
-  assert.ok(sincePrompt.includes(`\n  Deep run: ${since.request}\n`), 'its checklist starts with its request word for word');
+  assert.match(sincePrompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app and worked through item by item as PASS LEDGER says\\. Start from those changes: the ranges the Genesis \`inspect changes --since ${commit}\` operation lists, each read with its context, or the whole app where it reports the fallback\\.`, 'u'));
+  assert.ok(sincePrompt.replace(/\s+/gu, " ").includes(`\`Request: ${since.request}\``), 'its ledger starts with its request word for word');
   assert.doesNotMatch(sincePrompt, /not its limit|wherever that leads/u);
   assert.doesNotMatch(sincePrompt, PASS_RECORD);
   // The form Genesis wrote before 1.10.63 is the same run.
   assert.match(await promptFor(`Deslop deeply: the changes since commit ${commit}, judged against the whole app.`),
     /This request is a Deslop run over the changes since commit [0-9a-f]+, the commit of its last completed run,/u);
   // 21 Dec 2026: a Master pass's catch-up asked for its run since its own seen-through commit and got the task without
-  // a DEEP RUN, since only the recorded commit was a run. Any commit in the history is now the pass's run since it,
+  // a PASS LEDGER, since only the recorded commit was a run. Any commit in the history is now the pass's run since it,
   // reading every changed range, but only the run since its recorded commit is recorded (pass-record.test.js).
   const other = (await git(root, ['rev-parse', 'HEAD~1'])).stdout.trim();
   for (const request of [`Deslop: the changes since commit ${other}, judged against the whole app.`,
     `Deslop deeply: the changes since commit ${other}, judged against the whole app.`]) {
     const prompt = await promptFor(request);
-    assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${other}, the commit its request names, judged against the whole app and worked through item by item as DEEP RUN says\\.`, 'u'), request);
-    assert.ok(prompt.includes(`\n  Deep run: ${request}\n`), request);
+    assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${other}, the commit its request names, judged against the whole app and worked through item by item as PASS LEDGER says\\.`, 'u'), request);
+    assert.ok(prompt.replace(/\s+/gu, ' ').includes(`\`Request: ${request}\``), request);
     assert.doesNotMatch(prompt, PASS_RECORD, request);
   }
   await assert.rejects(promptFor('Deslop: the changes since commit 0000000, judged against the whole app.'), { code: 'PASS_REQUEST_INVALID' });
@@ -1491,17 +1490,17 @@ test('a run since a base commit the host chose is scoped to that base, reads eve
     assert.match(prompt, SINCE_SCOPE);
     assert.doesNotMatch(prompt, /not its limit|wherever that leads/u);
     assert.match(prompt, /PASS REPORT/u);
-    assert.doesNotMatch(prompt, /DEEP RUN/u);
+    assert.doesNotMatch(prompt, /PASS LEDGER/u);
     assert.doesNotMatch(prompt, PASS_RECORD, request);
   }
   // Its run that reads every changed range is the pass's run since that commit, and is not recorded either; so is the
   // form Genesis wrote before 1.10.63.
   assert.equal(deep, `Security pass: the changes since commit ${base}, judged against the whole app.`);
   for (const request of [deep, `Security pass deeply: the changes since base commit ${base}, judged against the whole app.`]) {
-    assert.match(await promptFor(request), new RegExp(`PASS RUN\n\nThis request is a Security pass run over the changes since commit ${base}, the commit its request names, judged against the whole app and worked through item by item as DEEP RUN says\\.`, 'u'), request);
+    assert.match(await promptFor(request), new RegExp(`PASS RUN\n\nThis request is a Security pass run over the changes since commit ${base}, the commit its request names, judged against the whole app and worked through item by item as PASS LEDGER says\\.`, 'u'), request);
   }
   const deepPrompt = await promptFor(deep);
-  assert.match(deepPrompt, /\nDEEP RUN\n\nWhen the host keeps a plan of its own that the person sees, this run's checklist is that plan, with no second copy; otherwise it is the file `[^`]+\/genesis\/passes\/security-pass\.md`/u);
+  assert.match(deepPrompt, /\nPASS LEDGER\n\nWhen the host keeps a plan of its own that the person sees, this run's checklist is that plan, with no second copy; otherwise it is the file `[^`]+\/genesis\/passes\/security-pass\.md`/u);
   assert.doesNotMatch(deepPrompt, PASS_RECORD);
   // Nothing about it moves the pass's last completed run.
   assert.equal((await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'security-pass').lastRun, null);
@@ -1621,7 +1620,7 @@ const MASTER_ORDER = ['review', 'test-pass', 'security-pass', 'data-pass', 'spee
 const MASTER_UNNAMED = MASTER_ORDER.filter((id) => !ONLY_WHEN_NAMED.includes(id));
 const masterOf = async (root) => (await inspectPasses({ projectRoot: root })).master;
 const masterPrompt = async (root, request) => (await generatePrompt({ projectRoot: root, task: 'master-pass', request })).prompt;
-// The `MASTER PASS` section's numbered passes: each pass's title and the request of its own Deep run.
+// The `MASTER PASS` section's numbered passes: each pass's title and the request of its own run.
 const masterList = (prompt) => [...prompt.matchAll(/^\d+\. (.+): `prompt --task (\S+) "(.+)"`$/gmu)]
   .map(([, title, task, request]) => ({ title, task, request }));
 
@@ -1681,7 +1680,7 @@ test('the identity pass runs only when a person names it: never scheduled, never
     assert.deepEqual(masterList(prompt).map(({ task }) => task), listing.master.passes, String(request));
     assert.match(prompt, /It leaves out the Visual identity and the UI masterclass pass, which run only when a request names them\./u, String(request));
   }
-  // Named, by title, id or without "pass", it runs as its own Deep run in its place in the order.
+  // Named, by title, id or without "pass", it runs as its own run in its place in the order.
   const selected = listing.master.runs[0].selectedRequest;
   for (const name of ['Visual identity', 'identity-pass', 'identity']) {
     const prompt = await masterPrompt(root, selected.replace('{passes}', `deslop, ${name}, security`));
@@ -1694,7 +1693,7 @@ test('the identity pass runs only when a person names it: never scheduled, never
   }
 });
 
-test('the repositories the app is built from are in the whole app: whole runs are sized over them and the scope names them', async (t) => {
+test('the repositories the app is built from are in the whole app: the scope names them', async (t) => {
   const root = await testProject(t, { stack: [] });
   const copies = path.join(path.dirname(root), `${path.basename(root)}-connected`);
   t.after(() => rm(copies, { recursive: true, force: true }));
@@ -1705,12 +1704,7 @@ test('the repositories the app is built from are in the whole app: whole runs ar
   await writeFile(path.join(kit, 'package-lock.json'), '{}\n');
   const name = `../${path.basename(copies)}/kit`;
   const own = (await inspectPasses({ projectRoot: root })).passes[0];
-  const built = (await inspectPasses({ projectRoot: root, connectedRoots: [kit] })).passes[0];
   const deep = (pass) => pass.runs.find(({ id }) => id === 'whole');
-  // The copy's one source file, never its lockfile, joins the whole run's size, and the Master pass's.
-  assert.deepEqual([deep(built).files - deep(own).files, deep(built).lines - deep(own).lines], [1, 2]);
-  const master = (await inspectPasses({ projectRoot: root, connectedRoots: [kit] })).master.runs[0];
-  assert.deepEqual([master.files, master.lines], [deep(built).files, deep(built).lines]);
   const { prompt } = await generatePrompt({ projectRoot: root, task: own.id, request: deep(own).request, connectedRoots: [kit] });
   assert.match(prompt, new RegExp(`the project's own source in every subsystem, and the source of the repository it is built from, \`${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\`, every file of it the app takes, whoever changed it`, 'u'));
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: own.id, request: deep(own).request })).prompt, /the source of the repository it is built from/u);
@@ -1722,8 +1716,6 @@ test('the repositories the app is built from are in the whole app: whole runs ar
   t.after(() => rm(linkHome, { recursive: true, force: true }));
   const linked = path.join(linkHome, 'parent');
   await symlink(path.dirname(root), linked);
-  const through = (await inspectPasses({ projectRoot: path.join(linked, path.basename(root)), connectedRoots: [path.join(linked, path.basename(copies), 'kit')] })).passes[0];
-  assert.deepEqual([deep(through).files, deep(through).lines], [deep(built).files, deep(built).lines]);
   const { prompt: linkedPrompt } = await generatePrompt({ projectRoot: path.join(linked, path.basename(root)), task: own.id, request: deep(own).request, connectedRoots: [path.join(linked, path.basename(copies), 'kit')] });
   assert.ok(linkedPrompt.includes(`the source of the repository it is built from, \`${name}\`, every file`), 'named from the resolved root');
   await assert.rejects(inspectPasses({ projectRoot: root, connectedRoots: ['connected/kit'] }), TypeError);
@@ -1742,19 +1734,16 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.equal(master.unavailable, null);
   assert.deepEqual(master.passes, MASTER_UNNAMED);
   assert.deepEqual(master.onlyWhenNamed, ONLY_WHEN_NAMED);
-  // Sized like each pass's whole run, over the same files.
-  const { files, lines } = (await inspectPasses({ projectRoot: root })).passes[0].runs.find(({ id }) => id === 'whole');
+  // Unsized, like each pass's whole run.
   assert.deepEqual(master.runs, [{
     id: 'whole',
-    label: sizedLabel('Whole app', { files, lines }),
+    label: 'Whole app',
     request: 'Master pass the whole app.',
     selectedRequest: 'Master pass ({passes}) the whole app.',
-    files,
-    lines,
   }]);
 });
 
-test('a Master pass runs each selected pass as that pass\'s own run, in the Master order, and never copies the DEEP RUN guidance', async (t) => {
+test('a Master pass runs each selected pass as that pass\'s own run, in the Master order, and never copies the PASS LEDGER guidance', async (t) => {
   const root = await testProject(t, { stack: [] });
   const listing = await inspectPasses({ projectRoot: root });
   const byId = Object.fromEntries(listing.passes.map((pass) => [pass.id, pass]));
@@ -1780,11 +1769,11 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
     assert.doesNotMatch(prompt, /findings left\s+unchanged/u);
     assert.doesNotMatch(prompt, /PASS RECORD|passes done/u, 'the Master pass never records itself');
     // It adds the sequence only: each pass's deep guidance comes from that pass's own prompt.
-    assert.doesNotMatch(prompt, /DEEP RUN|Tick an item only when|Commit your own work as you go/u);
+    assert.doesNotMatch(prompt, /PASS LEDGER|Tick an item only when|Commit your own work as you go/u);
   }
-  // Each listed request is that pass's own deep run.
+  // Each listed request is that pass's own run.
   for (const { task, request } of masterList(await masterPrompt(root))) {
-    assert.match((await generatePrompt({ projectRoot: root, task, request })).prompt, /\nDEEP RUN\n/u, task);
+    assert.match((await generatePrompt({ projectRoot: root, task, request })).prompt, /\nPASS LEDGER\n/u, task);
   }
   // Named passes run in the Master order, whatever order and form they were named in.
   const named = await masterPrompt(root, 'Master pass (deslop, Security, data pass and UX) the whole app.');
@@ -1859,7 +1848,7 @@ test('a recorded Master pass offers a run since it that runs each pass over thos
     const pass = (await generatePrompt({ projectRoot: root, task, request })).prompt;
     const from = ['deslop', 'security-pass'].includes(task) ? 'the commit of its last completed run' : 'the commit of the last completed Master pass';
     assert.match(pass, new RegExp(`PASS RUN\n\nThis request is a ${title} run over the changes since commit ${commit}, ${from}, judged against the whole app`, 'u'), task);
-    assert.match(pass, /\nDEEP RUN\n/u, task);
+    assert.match(pass, /\nPASS LEDGER\n/u, task);
     assert.doesNotMatch(pass, PASS_RECORD, task);
   }
   // Their own runs since their last completed ones are the very requests the Master pass gives them: one request form,
@@ -1882,7 +1871,7 @@ test('a recorded Master pass offers a run since it that runs each pass over thos
   await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_INVALID' });
 });
 
-test('a deep run since the last Master pass checks every change, its neighbours and the whole app, each with evidence', async (t) => {
+test('a run since the last Master pass checks every change, its neighbours and the whole app, each with evidence', async (t) => {
   const root = await testProject(t, { stack: [] });
   await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
   await commitAll(root, 'A project');
@@ -1895,13 +1884,13 @@ test('a deep run since the last Master pass checks every change, its neighbours 
     // the changes touched, and covers the whole app only when they reach half the source.
     const flatPrompt = prompt.replace(/\s+/gu, ' ');
     for (const sentence of [
-      'When PASS RUN starts the run from the changes since a commit, the inventory is instead the changed ranges the Genesis `inspect changes --since <commit>` operation lists (with `--pass review` for the review): each changed file\'s changed lines with their context, named `path:start-end`. Each range is read in full, with the function, component or block around it.',
-      'When `inspect changes` reports `fallback` (the changes reach half the project\'s source lines or more), the run covers the whole app instead, and the report says so with the share.',
-      'In a run since a commit, a part names ranges instead, each `` `path:start-end` `` as `inspect changes` listed it when the checklist was written.',
-      'The report says plainly which ranges were read in full, for example "41 of 41 changed ranges read with their context", and which were only searched against the whole app.',
+      'For a run since a commit, it is the changed ranges the Genesis `inspect changes --since <commit>` operation lists (with `--pass review` for the review), named `path:start-end`.',
+      'A range of a run since a commit is read in full, with the function, component or block around it.',
+      'right before reading a file\'s ranges, it lists them again with the same `inspect changes --since <commit>`, which works them out in the code as it is now, and reads them there.',
+      'When `inspect changes` reports `fallback` (the changes reach half the project\'s source lines or more), the run covers the whole app instead, decided once when the ledger is written, and the report says so with the share.',
     ]) assert.ok(flatPrompt.includes(sentence), `${task} lacks: ${sentence}`);
-    assert.ok(prompt.includes(`\n  Deep run: ${request}\n`), `${task}: the checklist starts with its request word for word`);
-    assert.match(prompt, /a change can duplicate, contradict or\s+bypass code it never touches, so it needs evidence like any other item\./u, task);
+    assert.ok(prompt.replace(/\s+/gu, ' ').includes(`\`Request: ${request}\``), `${task}: the ledger starts with its request word for word`);
+    assert.ok(flatPrompt.includes('a change can duplicate, contradict or bypass code it never touches, so it needs evidence like any other item.'), task);
   }
 });
 
@@ -2093,12 +2082,12 @@ test('every pass\'s run names the checklist file a rerun keeps without a host pl
   for (const { pass, prompt: text } of await deepRuns(t)) {
     const prompt = flatText(text);
     for (const sentence of [
-      'A run since a commit for which the host keeps no plan, or one the host refuses, keeps its checklist in that file too, with the same `Deep run:` first line and `Files:` ranges; its ticks need the same evidence as a plan\'s.',
-      'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, and the coordinator reads those files, never waiting for a message a tool may not deliver.',
+      'Otherwise, before changing anything, write the ledger yourself in the file named above, outside the project\'s tracked files, so an interrupted run finds it again:',
+      'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, listing each file it read in full and what it found; the coordinator reads those files, never waiting for a message a tool may not deliver.',
       // 21 Dec 2026: a run since a commit committed fixes in a file, so the line ranges it had not yet read pointed a
       // few lines off. Ranges are now worked out again right before each part is read, never trusted from the
       // checklist, which stays as written, so a running pass goes on with the checklist it has.
-      'In a run since a commit, a part names ranges instead, each `` `path:start-end` `` as `inspect changes` listed it when the checklist was written. Those numbers only name the range, and the run never trusts them later: right before reading a part, it lists the ranges again with the same `inspect changes --since <commit>`, which works them out in the code as it is now, and reads that part\'s files at the ranges that listing gives. Files the listing gains only from the run\'s own commits are its own work, proven by its tests, not parts to read, and whether the run covers the whole app instead is decided once, when the checklist is written. The checklist stays as written, and a range is read in full when reads covering every line of it, as listed at that moment, are seen.',
+      'Those line numbers only name the range, and the run never trusts them later: right before reading a file\'s ranges, it lists them again with the same `inspect changes --since <commit>`, which works them out in the code as it is now, and reads them there. Ranges the listing gains only from the run\'s own commits are its own work, proven by its tests, not ranges to read.',
     ]) assert.ok(prompt.includes(sentence), `${pass.id} lacks: ${sentence}`);
   }
 });
@@ -2151,7 +2140,7 @@ test('the Master pass commits each pass before the next starts and gives each pa
   assert.match(skill, /its checklist count and how many ticks rest on each kind of evidence,\s+what changed, its commits,/u);
   assert.match(skill, /A pass that changes behaviour on purpose, such as the security, data or\s+quality pass, states plainly what now behaves differently; a pass that keeps\s+behaviour, such as Deslop, states that behaviour is unchanged and how that was\s+proven\./u);
   // Several agents: each pass's parts go to them, the passes run one after another, and the report says how.
-  assert.match(skill, /Where the host can run several agents, the pass gives its parts to them as\s+its `DEEP RUN` says, as many as the host's test budget and limits allow, and\s+you coordinate them\./u);
+  assert.match(skill, /Where the host can run several agents, the pass shares its ledger's files among\s+them as its `PASS LEDGER` says, as many as the host's test budget and limits\s+allow, and you coordinate them\./u);
   assert.match(skill, /The passes themselves run one after another, never at\s+the same time, because each one starts from the tree the last one committed\./u);
   assert.match(skill, /how the\s+work was split across agents \(or that it ran as one agent\)/u);
   // It is resumable from its ledger.
@@ -2193,39 +2182,24 @@ async function listingWork(root, directory) {
   }
 }
 
-test('one walk of the project\'s own source sizes every pass\'s whole run and the Master pass, its work following the files, not the passes', async (t) => {
-  const sizes = {};
-  for (const count of [0, 3, 300]) {
+// 24 Dec 2026: a pass listing sized every file of the project to label its whole runs, so on a 6,000-file repository
+// it cost what the codebase cost, every time a host showed its passes. A whole run is offered unsized: the listing
+// reads no source file and starts the same processes whatever the number of files.
+test('a pass listing costs the same whatever the number of files: it sizes no whole run', async (t) => {
+  const work = {};
+  for (const count of [3, 300]) {
     const root = await realpath(await testProject(t, { stack: [] }));
     const source = path.join(root, 'src');
-    if (count > 0) {
-      await mkdir(source);
-      for (let index = 0; index < count; index += 1) await writeFile(path.join(source, `part${index}.js`), 'one\ntwo\nthree');
-      // Neither a lockfile nor a binary file is the project's own source.
-      await writeFile(path.join(root, 'package-lock.json'), '{\n}\n');
-      await writeFile(path.join(source, 'logo.png'), Buffer.from([0x89, 0x50, 0x00, 0x0a]));
-    }
+    await mkdir(source);
+    for (let index = 0; index < count; index += 1) await writeFile(path.join(source, `part${index}.js`), 'one\ntwo\nthree');
     const { listing, reads, spawns } = await listingWork(root, root + path.sep);
-    const whole = listing.master.runs[0];
-    for (const pass of listing.passes) {
-      const { files, lines } = pass.runs.find(({ id }) => id === 'whole');
-      assert.deepEqual({ files, lines }, { files: whole.files, lines: whole.lines }, pass.id);
+    for (const run of [...listing.passes.map((pass) => pass.runs.find(({ id }) => id === 'whole')), listing.master.runs[0]]) {
+      assert.deepEqual([run.label, run.files, run.lines], ['Whole app', undefined, undefined], `${count} files`);
     }
-    assert.equal(whole.label, sizedLabel('Whole app', whole));
-    sizes[count] = {
-      files: whole.files,
-      lines: whole.lines,
-      reads: reads.filter((file) => file.startsWith(source + path.sep)).length,
-      spawns,
-    };
+    work[count] = { reads: reads.filter((file) => file.startsWith(source + path.sep)).length, spawns };
   }
-  // Three and then 297 more files of three lines; the lockfile and the binary file are not counted.
-  assert.deepEqual([sizes[3].files - sizes[0].files, sizes[3].lines - sizes[0].lines], [3, 9]);
-  assert.deepEqual([sizes[300].files - sizes[3].files, sizes[300].lines - sizes[3].lines], [297, 891]);
-  // Every file is read once for every pass and the Master pass (the binary file too, to find it binary), and the
-  // subprocesses do not grow with the files.
-  assert.deepEqual([sizes[0].reads, sizes[3].reads, sizes[300].reads], [0, 4, 301]);
-  assert.equal(sizes[300].spawns, sizes[3].spawns);
+  assert.deepEqual([work[3].reads, work[300].reads], [0, 0]);
+  assert.equal(work[300].spawns, work[3].spawns);
 });
 
 test('a pass listing reads no file Git knows unchanged once its content is counted, and walks no history for a record that names its commit', async (t) => {
@@ -2259,12 +2233,12 @@ test('a pass listing reads no file Git knows unchanged once its content is count
     await rm(path.join(source, 'part1.js'));
     const changed = await listingWork(root, root + path.sep);
     const sourceReads = ({ reads }) => reads.filter((file) => file.startsWith(source + path.sep)).map((file) => path.relative(root, file)).sort();
-    const whole = ({ listing }) => (({ files, lines }) => ({ files, lines }))(listing.master.runs[0]);
+    const sinceSize = ({ listing }) => (({ files, lines }) => ({ files, lines }))(listing.master.runs[1]);
     work[count] = {
       first: sourceReads(first).length,
       warm: sourceReads(warm),
       changed: sourceReads(changed),
-      sizes: [whole(first), whole(warm), whole(changed)],
+      sizes: [sinceSize(first), sinceSize(warm), sinceSize(changed)],
       historyWalks: warm.commands.filter((argv) => argv.includes('log')).length,
     };
     // Each pass's run since its last completed one starts from the commit its record names.
@@ -2276,18 +2250,18 @@ test('a pass listing reads no file Git knows unchanged once its content is count
   }
   for (const count of [3, 300]) {
     const { first, warm, changed, sizes, historyWalks } = work[count];
-    // The first listing counts each file's content once (the binary file too, to find it binary); later ones read only
-    // the files changed since Git's index, however many files are unchanged.
-    assert.equal(first, count + 1, `${count} files`);
+    // A listing reads only the files changed since the Master pass's commit, which size its run since then, however
+    // many files are unchanged: none at first, then the changed and the untracked one.
+    assert.equal(first, 0, `${count} files`);
     assert.deepEqual(warm, [], `${count} files`);
     assert.deepEqual(changed, ['src/new.js', 'src/part0.js'], `${count} files`);
-    // The sizes follow the files: a line more in one, a new file of one line, and three lines and a file fewer.
+    // That size follows the changes: nothing changed in source, then four lines and one line in two files.
+    assert.deepEqual(sizes[0], { files: 0, lines: 0 }, `${count} files`);
     assert.deepEqual(sizes[1], sizes[0], `${count} files`);
-    assert.deepEqual(sizes[2], { files: sizes[0].files, lines: sizes[0].lines - 1 }, `${count} files`);
+    assert.deepEqual(sizes[2], { files: 2, lines: 5 }, `${count} files`);
     // No walk of history: the record names each start.
     assert.equal(historyWalks, 0, `${count} files`);
   }
-  assert.deepEqual([work[300].sizes[0].files - work[3].sizes[0].files, work[300].sizes[0].lines - work[3].sizes[0].lines], [297, 891]);
 });
 
 // Copies of this release's skills under a package.json saying which release they stand for.
@@ -2345,7 +2319,7 @@ test("Genesis's own source runs exactly the passes its source has, and is never 
   assert.deepEqual([light.master.unavailable, light.master.passes, light.master.runs], [lightReason, [], []]);
   for (const request of ['Deslop the whole app deeply.', 'Deslop the whole app.']) {
     const prompt = (await generatePrompt({ projectRoot: lacking, task: 'deslop', request })).prompt;
-    assert.doesNotMatch(prompt, /PASS RUN|DEEP RUN/u, request);
+    assert.doesNotMatch(prompt, /PASS RUN|PASS LEDGER/u, request);
     assert.doesNotMatch(prompt, PASS_RECORD, request);
   }
   await assert.rejects(generatePrompt({ projectRoot: lacking, task: 'master-pass' }), { code: 'PASS_UNAVAILABLE', message: lightReason });
@@ -2382,7 +2356,7 @@ test("Genesis's own source runs exactly the passes its source has, and is never 
   assert.doesNotMatch(reviewSince, PASS_RECORD);
   for (const request of [undefined, 'Review the whole app.', `Review deeply: the changes since base commit ${base}, judged against the whole app.`]) {
     const prompt = await reviewFor(request);
-    assert.doesNotMatch(prompt, /PASS RUN|DEEP RUN/u, String(request));
+    assert.doesNotMatch(prompt, /PASS RUN|PASS LEDGER/u, String(request));
     assert.doesNotMatch(prompt, PASS_RECORD, String(request));
   }
   const masterReason = 'This Genesis source (genesis-compiler 1.10.21) has no Master pass.';
@@ -2536,10 +2510,10 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   const skill = await readFile(path.join(root, '.agents/skills/genesis-review/SKILL.md'), 'utf8');
   const flat = (text) => text.replace(/\s+/gu, ' ');
   assert.match(skill, /It fixes what it finds within the\s+scope: for each defect it writes the test that fails because of it, sees it\s+fail, then fixes the code\./u);
-  assert.match(skill, /In a deep run too, each defect gets its failing test first, then its fix\./u);
+  assert.match(skill, /In a pass run too, each defect gets its failing test first, then its fix\./u);
   const reviewSkill = flat(skill);
   assert.ok(reviewSkill.includes('Judge the work against what the software should do, and the tests of the behavior it changes against the work; the Test pass judges the suite itself.'));
-  assert.ok(reviewSkill.includes('The deep inventory leaves out the project\'s test files, as the project declares them: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names. A test file is opened only to write or check a finding\'s or a changed behavior\'s test. When the project declares no test locations, the inventory keeps them and the report says so.'));
+  assert.ok(reviewSkill.includes('The ledger leaves out the project\'s test files, as the project declares them: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names. A test file is opened only to write or check a finding\'s or a changed behavior\'s test. When the project declares no test locations, the ledger keeps them and the report says so.'));
   assert.doesNotMatch(reviewSkill, /every test file: whether it runs in the whole suite/u);
   const master = flat(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
   assert.ok(master.includes('The review judges the code and the tests of what it changes, the Test pass the suite itself, so the two no longer overlap.'));

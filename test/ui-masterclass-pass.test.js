@@ -18,9 +18,9 @@ const HEADING = 'SELECTED STACK UI MASTERCLASS PASS GUIDANCE';
 const requestOf = (prompt) => prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0];
 // A pass prompt's own Stack guidance: the text under its heading, up to the pass run or report.
 const passSection = (prompt, heading) => prompt.split(`\n${heading}\n\n`)[1]
-  ?.split(/\n\n(?:PASS RUN|DEEP RUN|MASTER PASS|PASS REPORT)\n\n/u)[0];
+  ?.split(/\n\n(?:PASS RUN|PASS LEDGER|MASTER PASS|PASS REPORT)\n\n/u)[0];
 const flat = (text) => text.replace(/\s+/gu, ' ');
-// The `MASTER PASS` section's numbered passes: each pass's title and the request of its own Deep run.
+// The `MASTER PASS` section's numbered passes: each pass's title and the request of its own run.
 const masterList = (prompt) => [...prompt.matchAll(/^\d+\. (.+): `prompt --task (\S+) "(.+)"`$/gmu)]
   .map(([, title, task, request]) => ({ title, task, request }));
 const git = (root, args) => execFileAsync('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
@@ -87,7 +87,7 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
   assert.match(prompt, /\nPASS REPORT\n/u);
   assert.doesNotMatch(prompt, /PASS RECORD|passes done/u);
   const deep = await generatePrompt({ projectRoot: root, task: ID, request: RUN });
-  assert.match(deep.prompt, /\nDEEP RUN\n\nWhen the host keeps a plan of its own that the person sees, this run's checklist is that plan, with no second copy; otherwise it is the file `[^`]+\/\.git\/genesis\/passes\/ui-masterclass-pass\.md`\./u);
+  assert.match(deep.prompt, /\nPASS LEDGER\n\nWhen the host keeps a plan of its own that the person sees, this run's checklist is that plan, with no second copy; otherwise it is the file `[^`]+\/\.git\/genesis\/passes\/ui-masterclass-pass\.md`\./u);
   // A narrowed request is the task, never the pass.
   const section = await generatePrompt({ projectRoot: root, task: ID, request: 'UI masterclass pass the Orders section' });
   assert.equal(requestOf(section.prompt), 'UI masterclass pass the Orders section');
@@ -136,7 +136,7 @@ test('the UI masterclass pass runs only when a person names it: never recommende
     assert.deepEqual(masterList(prompt).map(({ task }) => task), everyOther, String(request));
     assert.match(prompt, /It leaves out the Visual identity and the UI masterclass pass, which run only when a request names them\./u, String(request));
   }
-  // Named, by title, id or without "pass", it runs as its own Deep run in its place in the order.
+  // Named, by title, id or without "pass", it runs as its own run in its place in the order.
   const selected = listing.master.runs[0].selectedRequest;
   for (const name of ['UI masterclass pass', 'UI masterclass', 'ui-masterclass-pass', 'ui-masterclass']) {
     const { prompt } = await generatePrompt({ projectRoot: root, task: 'master-pass', request: selected.replace('{passes}', `deslop, ${name}, ui`) });
@@ -145,7 +145,7 @@ test('the UI masterclass pass runs only when a person names it: never recommende
     assert.doesNotMatch(prompt, /It leaves out/u, name);
   }
   const ownDeep = (await generatePrompt({ projectRoot: root, task: ID, request: RUN })).prompt;
-  assert.match(ownDeep, /\nDEEP RUN\n/u);
+  assert.match(ownDeep, /\nPASS LEDGER\n/u);
   assert.doesNotMatch(ownDeep, /PASS RECORD|passes done/u);
   const master = await recordPassDone({ projectRoot: root, passes: ['deslop', ID], master: true, now: new Date('2026-03-01T12:00:00Z') });
   assert.deepEqual(master.recorded, ['master-pass', ID, 'deslop']);

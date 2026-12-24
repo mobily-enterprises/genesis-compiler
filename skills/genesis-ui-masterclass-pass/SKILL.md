@@ -47,7 +47,7 @@ guidance and any project customization with the portable contract below.
 
 When the user asks for this pass or for the whole app, pass the pass's
 request, `UI masterclass pass the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `DEEP RUN` sections.
+pass's `PASS RUN` and `PASS LEDGER` sections.
 
 ## Resolve the scope
 
@@ -58,8 +58,8 @@ not stage, stash, commit, or discard other people's changes.
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
 runs (the whole app, or the changes since its last completed run judged
 against the whole app), and its scope is the one that section states,
-whatever the defaults below say. Each of the pass's own runs also has a `DEEP RUN`
-section; follow it with "Deep run" below. This pass has no run over a base
+whatever the defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
+section; follow it with "Pass ledger" below. This pass has no run over a base
 commit a host chooses.
 
 - **The whole app (default).** Every screen of the project's own source: every
@@ -162,7 +162,7 @@ When the host keeps a plan of its own that the person sees, this pass's plan
 is that plan, with no second copy; otherwise it is the file
 `git rev-parse --git-path genesis/passes/ui-masterclass-pass.md` names,
 outside the project's tracked files. Either way an interrupted run finds it
-again, and a deep run's checklist is the same plan. Its working files always
+again, and a pass run's checklist is the same plan. Its working files always
 stay in the folder `git rev-parse --git-path genesis/passes/ui-masterclass-pass`
 names, never in the repository's tracked files: the rubric, the briefs, every
 expert's output and the screenshots.
@@ -311,13 +311,11 @@ approach's "Your own test loop" says: fix in groups, run the narrow files that
 cover each group once, then lint and the tests covering the pass's changes in
 one run, and leave the full run to the pass's end.
 
-## Deep run
+## Pass ledger
 
-When the prompt has a `DEEP RUN` section, follow it: it says how the checklist
-and its `Deep run:` first line, the inventory, the parts and their `Files:`
-lines, reading every file in full, evidence, commits and report work for every
-pass. Its checklist is this pass's plan. This pass adds to the checklist, as
-items without a `Files:` line, which are not parts:
+When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
+reads, what counts as read, the ledger, evidence, commits and report for every
+pass. Its checklist is this pass's plan. This pass adds to the checklist these items:
 
 - every screen in the inventory, each in every state, width, colour scheme and
   permission level it must be seen in, ticked only with the round in which both

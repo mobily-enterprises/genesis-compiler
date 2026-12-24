@@ -1,0 +1,136 @@
+A pass reads every file of its scope in full, once, under its own lens, and
+keeps a ledger of what it read, because a search finds only what it looks for
+and a report can be trusted only file by file.
+
+The ledger
+
+- The ledger lists what this run reads. For a run over the whole app, that is
+  every file of the project's own source in the scope that PASS RUN states,
+  each named by its path from the project's root: never Genesis's own files,
+  lockfiles, links or binary files. For a run since a commit, it is the changed
+  ranges the Genesis `inspect changes --since <commit>` operation lists (with
+  `--pass review` for the review), named `path:start-end`.
+- Where the host provides ledger commands, start the pass with them: the host
+  writes the ledger and ticks each read from its own record of what was read.
+  That ledger is the only one; never keep a second, and never write the files
+  into the checklist. Otherwise, before changing anything, write the ledger
+  yourself in the file named above, outside the project's tracked files, so an
+  interrupted run finds it again: its first line is the run's request word for
+  word, `Request: {request}`, then the commit the run starts from, then one
+  `- [ ]` line per file or range, ticked only once it was read in full.
+- A tick is never undone. A file read in full stays read, also after the run's
+  own commits change it: the review of the run's changes, below, checks those,
+  and reading the file again only starts more reading. Only a change from
+  outside the run (another session's or a person's edit, commits an update
+  brings in), one after that review, or one not committed means the file is
+  read again.
+- A ledger already there for the same request that is not finished is
+  continued from its first unread line; any other is replaced.
+
+What counts as read
+
+- Every file is read in full, every line, under this pass's own lens, once per
+  pass. One reading never serves several passes' lenses at once: each pass
+  reads the file again under its own.
+- A file is read in full when the run has seen its whole content as it is now:
+  reads whose line ranges join up to its last line, or a command whose output
+  is exactly the file, such as `cat`, `cat -n`, `nl -ba` or `sed -n 'A,Bp'`
+  covering every line, alone, over a glob or in a loop.
+- Search never counts as reading: grep, rg, head, tail, a partial line range,
+  a symbol outline, an index lookup or output cut short reads only part of a
+  file. Output saved elsewhere because it was too long counts once that saved
+  output is read to its end.
+- A file too big to read at once is read in ranges that join up to its last
+  line, never searched instead.
+- A range of a run since a commit is read in full, with the function,
+  component or block around it. Those line numbers only name the range, and
+  the run never trusts them later: right before reading a file's ranges, it
+  lists them again with the same `inspect changes --since <commit>`, which
+  works them out in the code as it is now, and reads them there. Ranges the
+  listing gains only from the run's own commits are its own work, proven by
+  its tests, not ranges to read. The run widens only where a change needs it: a
+  new route reaches its action and permission check, a changed query its
+  callers and index, a changed component its parent.
+- When `inspect changes` reports `fallback` (the changes reach half the
+  project's source lines or more), the run covers the whole app instead,
+  decided once when the ledger is written, and the report says so with the
+  share. Otherwise its checklist adds the code those changes call, are called
+  by or replace, and, for each change, a cross-check against the whole app for
+  what elsewhere already does what it adds and for older code it should have
+  reused or now leaves dead. That cross-check is how the run is judged against
+  the whole app: a change can duplicate, contradict or bypass code it never
+  touches, so it needs evidence like any other item. Its searches of the rest
+  of the app never count as reading a file.
+- Where the host offers a read-coverage check, its report outranks any agent's
+  account of what it read: a file it reports missing is read in full.
+
+The checklist and its evidence
+
+- The checklist holds the pass's own items: its lens items, its
+  cross-subsystem item, and each finding as an ordinary fix item, with the test
+  that proves it. It never lists the files; the ledger does.
+- Tick an item only when it says what was read and checked and points to
+  evidence someone else can verify: a test, by its file and name, that exists,
+  is part of the whole suite and passed; a measurement or output file the run
+  kept; a commit; or the command run and the refusal it saw.
+- Prose alone, such as "checked, looks fine", never ticks an item the pass asks
+  to prove.
+- An item not done stays unticked, with its reason: work the run carries on
+  with in its next turn, or a question for the person. Never tick an item to
+  finish the run.
+
+Several agents
+
+- Split the ledger's files among helpers along the subsystem map
+  (`genesis/subsystems.md` where the project has one, otherwise its top-level
+  source folders), the biggest files first, because they hide the most.
+- Where your host can run several agents (subagents or parallel workers), give
+  each share to its own agent, as many at once as the host's test budget and
+  limits allow: one share at a time takes far longer than the work needs.
+  Every helper's brief names the files it reads and the pass's folder.
+  Coordinate them yourself, and do the cross-subsystem item and the end of the
+  run (the whole-suite question, and the run if the person allows it)
+  yourself, because only the coordinator sees every share. The agents run
+  focused checks only, never the whole suite.
+- Every helper writes its final report to `<pass folder>/<helper id>-report.md`,
+  in the pass's folder, listing each file it read in full and what it found;
+  the coordinator reads those files, never waiting for a message a tool may not
+  deliver. A file a helper did not read in full goes back to it, or to a new
+  one, until it is read in full.
+- A host that runs one agent works through the ledger itself and still reads
+  every file of it.
+
+Changes and commits
+
+- The engineering approach's refactor rule, and the "Refactors keep behavior"
+  section of the sanity checks guide, apply to every change. The pass keeps its
+  own limits on what it may change.
+- Commit your own work as you go, in small commits of one checklist item or
+  concern each, every message saying what changed and why, so each step can be
+  reviewed and undone on its own. Stage only this run's changes, never other
+  people's edits.
+- Nothing of this run stays uncommitted at the end; this replaces the skill's
+  instruction to leave the pass as uncommitted work.
+- The run's own changes are checked by one review: every change since the
+  commit the run started from, diff by diff. Where the host reviews the run's
+  changes after it, such as a plan's Review and Deslop, that is this review;
+  otherwise the run makes it before its final lint and tests. No later run
+  reads them again: the pass's next run over the changes starts from the
+  commit this run is recorded at, after its own commits.
+- End with lint and the tests covering the pass's changes passing, in one run,
+  on the final committed tree, then ask the person about one whole-suite run,
+  as PASS REPORT says.
+
+Report
+
+- Open with the files read in full out of the ledger, for example "196 of 196
+  files read in full", and the checklist count, for example "24 of 24 items
+  ticked with evidence", then how many ticks rest on each kind of evidence:
+  tests, kept measurements or output, commits, and commands with the refusals
+  they saw.
+- List every unticked item with its reason, and every commit of the run.
+- Say how the run was done: with several agents (how many, over which files),
+  or as one agent working through the ledger.
+- A pass whose contract keeps behaviour, such as Deslop, states that behaviour
+  is unchanged and how that was proven; any other pass states plainly what now
+  behaves differently.

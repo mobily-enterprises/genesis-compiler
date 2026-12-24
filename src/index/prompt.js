@@ -32,7 +32,7 @@ import {
   inspectPassRecord, oldRecordMessage, passRecordStart, passRecordStarts, uncommittedRecordMessage, unknownRecordMessage,
 } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
-import { changedSince, connectedSourceNames, projectSourceLines, sourceSize } from './source-size.js';
+import { changedSince, connectedSourceNames, sourceLinesOf, sourceSize } from './source-size.js';
 import { runGitText } from './process.js';
 
 const TASKS = new Set([
@@ -214,7 +214,7 @@ function renderPrompt({
     ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
     ...(passGuidance?.text ? ['', passGuidance.heading, '', passGuidance.text] : []),
     ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run, passGuidance.connected)] : []),
-    ...(passGuidance?.deep ? ['', 'DEEP RUN', '', passGuidance.deep] : []),
+    ...(passGuidance?.ledger ? ['', 'PASS LEDGER', '', passGuidance.ledger] : []),
     ...(passGuidance?.screenshots ? ['', 'SCREENSHOTS', '', passGuidance.screenshots.trim()] : []),
     ...(passGuidance?.master ? ['', 'MASTER PASS', '', passGuidance.master] : []),
     ...(passGuidance?.report ? ['', 'PASS REPORT', '', passGuidance.report.trim()] : []),
@@ -222,7 +222,7 @@ function renderPrompt({
   ].join('\n');
 }
 
-// A run's label with its size, in the files and lines its checklist starts from, for a person to see what it takes.
+// A run's label with its size, in the files and lines its changes touch, for a person to see what it takes.
 function sized(label, size) {
   if (!size) return label;
   const text = `${size.files.toLocaleString('en-US')} files, ${size.lines.toLocaleString('en-US')} lines`;
@@ -241,13 +241,13 @@ function sinceRun(since, request) {
   };
 }
 
-// The runs a pass offers, each with the request Genesis writes for it: the whole app, always, sized in a listing by
-// `size`; and, while the commit of the pass's last completed run is in HEAD's history, the changes since that commit
-// judged against the whole app. Both read every file of their scope, item by item, and both are the pass, recorded
-// once declared finished, so a whole run followed by runs since the last one covers every change.
-function passRuns(pass, since, size = null) {
+// The runs a pass offers, each with the request Genesis writes for it: the whole app, always; and, while the commit of
+// the pass's last completed run is in HEAD's history, the changes since that commit judged against the whole app. Both
+// read every file of their scope, and both are the pass, recorded once declared finished, so a whole run followed by
+// runs since the last one covers every change.
+function passRuns(pass, since) {
   return [
-    { id: 'whole', label: sized('Whole app', size), request: runRequest(pass), ...size },
+    { id: 'whole', label: 'Whole app', request: runRequest(pass) },
     ...(since ? [sinceRun(since, runRequest(pass, since.commit))] : []),
   ];
 }
@@ -266,12 +266,12 @@ function ownPassRuns(pass, since, masterStart) {
 // The Master pass's runs: the whole app, and the changes since its last completed run, each with the request for every
 // pass it offers and, as `selectedRequest`, the request for the passes a person chooses, `{passes}` standing for their
 // names separated by commas. In a listing each is sized: the whole app's own source, or the files the changes touch.
-function masterRuns(since, whole = null, changed = null) {
+function masterRuns(since, changed = null) {
   return [
     { id: 'whole', label: 'Whole app', request: MASTER_PASS.request },
     ...(since ? [sinceRun(since, `${MASTER_PASS.title}: the changes since commit ${since.commit}, judged against the whole app.`)] : []),
   ].map((run) => {
-    const size = run.id === 'whole' ? whole : changed;
+    const size = run.id === 'whole' ? null : changed;
     return {
       ...run,
       label: sized(run.label, size),
@@ -360,11 +360,11 @@ function builtFrom(connected = []) {
 }
 
 // What a pass run covers, for every pass alike; `connected` names the repositories the app is built from. Every run
-// works through its scope item by item as DEEP RUN says, but the lighter run over a base a host chooses (`base`).
+// works through its scope item by item as PASS LEDGER says, but the lighter run over a base a host chooses (`base`).
 function passRunScope(title, run, connected = []) {
   if (run.id === 'whole') {
     return `This request is a ${title} run over the whole app: the project's own source in every subsystem`
-      + `${builtFrom(connected)}, whoever changed it and whenever, worked through item by item as DEEP RUN says. `
+      + `${builtFrom(connected)}, whoever changed it and whenever, worked through item by item as PASS LEDGER says. `
       + OWN_SOURCE;
   }
   const from = {
@@ -375,7 +375,7 @@ function passRunScope(title, run, connected = []) {
   }[run.id];
   if (run.id !== 'base') {
     return `This request is a ${title} run over the changes since commit `
-      + `${run.commit}, ${from}, judged against the whole app and worked through item by item as DEEP RUN says. `
+      + `${run.commit}, ${from}, judged against the whole app and worked through item by item as PASS LEDGER says. `
       + `Start from those changes: the ranges the Genesis \`inspect changes --since ${run.commit}\` operation lists, `
       + `each read with its context, or the whole app where it reports the fallback. ${OWN_SOURCE}`;
   }
@@ -401,11 +401,12 @@ async function sharedScreenshotRules() {
 }
 
 // How a pass's run reads every file of its scope, for every pass alike: where its checklist and working files live,
-// then the guidance written once in prompts/pass-deep.txt; each pass's skill adds only its lens's checklist items. The checklist is the plan
-// the host keeps for the person, when it keeps one, so a host's plan and Genesis never name two places for it. Its
-// first line is `Deep run: ` and the run's request word for word, which a host can match to the run it started.
-async function deepRunGuidance(root, task, request) {
-  const [folder, guidance] = await Promise.all([passPath(root, task), readInstalledAsset('pass-deep')]);
+// then the guidance written once in prompts/pass-ledger.txt; each pass's skill adds only its lens's checklist items.
+// The checklist is the plan the host keeps for the person, when it keeps one, so a host's plan and Genesis never name
+// two places for it. The ledger of what the pass reads is the host's where it provides ledger commands; otherwise the
+// pass keeps it in its checklist file, whose first line, `Request: ` and the run's request, a host can match to the run.
+async function ledgerGuidance(root, task, request) {
+  const [folder, guidance] = await Promise.all([passPath(root, task), readInstalledAsset('pass-ledger')]);
   return 'When the host keeps a plan of its own that the person sees, this run\'s checklist is that plan, with no '
     + `second copy; otherwise it is the file \`${folder}.md\`. Its working files, such as the measurements and output `
     + `it keeps, always stay in the folder \`${folder}\`. So does everything the run or its helper agents write and read `
@@ -414,12 +415,12 @@ async function deepRunGuidance(root, task, request) {
     + `shares. Only a throwaway file nothing reads again may go in \`$TMPDIR\`.\n\n${guidance.trim().replace('{request}', () => request)}`;
 }
 
-// A pass task's selected Stack prose under its own heading, the pass run its request asks for with its DEEP RUN
+// A pass task's selected Stack prose under its own heading, the pass run its request asks for with its PASS LEDGER
 // guidance, the shared screenshot rules for a pass that takes screenshots, and what every report of the pass states
 // (whatever its scope, so no report overstates its coverage).
 // Null for other tasks. A pass's run ends with its report: the person, or the host on their behalf, records the pass
 // once they declare it finished, so no prompt asks the agent to record it.
-function passPromptGuidance({ pass, stack, run, report, deep, screenshots, connected }) {
+function passPromptGuidance({ pass, stack, run, report, ledger, screenshots, connected }) {
   if (!pass) return null;
   return {
     title: pass.title,
@@ -427,7 +428,7 @@ function passPromptGuidance({ pass, stack, run, report, deep, screenshots, conne
     text: stack[pass.field],
     run,
     connected,
-    deep,
+    ledger,
     screenshots,
     report,
   };
@@ -774,8 +775,9 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
  * `master` is the Master pass: the passes it runs, in its order, when its request names none; the passes it runs only
  * when its request names them (`onlyWhenNamed`); when it last finished and with which passes, why it cannot run, and
  * its runs, each with the request for every pass and `selectedRequest` for the passes a person chooses.
- * `connectedRoots`, as for a prompt, are the repositories the app is built from: the passes' whole runs and the Master
- * pass are sized over their source too.
+ * `connectedRoots`, as for a prompt, are the repositories the app is built from, checked as a prompt checks them. A
+ * whole run is unsized, so a listing costs the same whatever the number of files; the Master pass's run since its last
+ * one is sized by the source files its changes touch.
  * The default `rootMode: 'repository'` discovers the enclosing Git worktree; `'directory'` takes an explicit absolute
  * directory the caller knows is the root of a Git worktree, without asking Git for it.
  */
@@ -790,10 +792,6 @@ export async function inspectProjectPasses({ projectRoot, rootMode = 'repository
   const { record } = inspected;
   const masterUnavailable = support.unavailableFor(MASTER_PASS);
   const masterRecord = record[MASTER_PASS.task] ?? null;
-  // One walk of the project's own source, and of the repositories it is built from, sizes every pass's whole run and
-  // the Master pass.
-  const sources = support.unavailable ? null : await projectSourceLines(root, stack, connectedRoots);
-  const whole = sources && sourceSize(sources);
   // Each pass's run since its last completed one starts from the commit its entry names, or the one that carries it.
   const entries = [
     ...PASSES.filter((pass) => !support.unavailableFor(pass)).map((pass) => [pass.task, record[pass.task] ?? null]),
@@ -803,7 +801,9 @@ export async function inspectProjectPasses({ projectRoot, rootMode = 'repository
   // An entry holding no commit that no commit carries yet offers no run since it, which the listing says.
   const uncommitted = entries.filter(([id, entry]) => entry && !Object.hasOwn(entry, 'commit') && !commits.get(id)).map(([id]) => id);
   const since = commits.get(MASTER_PASS.task) ?? null;
-  const changed = since && sources && sourceSize(sources, await changedSince(root, since.commit));
+  // A whole run is offered unsized, so a listing never costs what the codebase costs; the Master pass's run since its
+  // last one is sized by the source files its changes touch, read once each.
+  const changed = since && !support.unavailable ? sourceSize(await sourceLinesOf(root, stack, await changedSince(root, since.commit))) : null;
   return {
     contract: GENESIS_CONTRACTS.passes,
     unavailable: support.unavailable,
@@ -825,7 +825,7 @@ export async function inspectProjectPasses({ projectRoot, rootMode = 'repository
         screenshots: Boolean(pass.screenshots),
         lastRun,
         unavailable,
-        runs: unavailable ? [] : passRuns(pass, commits.get(pass.task), whole),
+        runs: unavailable ? [] : passRuns(pass, commits.get(pass.task)),
         sinceBase: pass.onlyWhenNamed || (unavailable && !pass.selfContained) ? null : {
           request: baseRequest(pass),
           deep: unavailable ? null : runRequest(pass, '{base}'),
@@ -843,7 +843,7 @@ export async function inspectProjectPasses({ projectRoot, rootMode = 'repository
       unavailable: masterUnavailable,
       passes: masterUnavailable ? [] : masterOffered(support).filter((pass) => !pass.onlyWhenNamed).map(({ task }) => task),
       onlyWhenNamed: masterUnavailable ? [] : masterOffered(support).filter((pass) => pass.onlyWhenNamed).map(({ task }) => task),
-      runs: masterUnavailable ? [] : masterRuns(since, whole, changed),
+      runs: masterUnavailable ? [] : masterRuns(since, changed),
     },
   };
 }
@@ -922,12 +922,12 @@ export async function generateProjectPrompt({
         warnings: inspection.diagnostics, verificationCommands: [] };
     }
   }
-  const [instructions, collaboration, engineering, passReport, deepGuidance, screenshotGuidance] = await Promise.all([
+  const [instructions, collaboration, engineering, passReport, ledger, screenshotGuidance] = await Promise.all([
     readInstalledAsset(task),
     collaborationForPrompt(root),
     readEngineering(root),
     pass || master ? readInstalledAsset('pass-report') : '',
-    run && run.id !== 'base' ? deepRunGuidance(root, task, run.request) : '',
+    run && run.id !== 'base' ? ledgerGuidance(root, task, run.request) : '',
     pass?.screenshots ? sharedScreenshotRules() : '',
   ]);
   const sessionPrompt = stableSessionPromptParts({
@@ -1074,7 +1074,7 @@ export async function generateProjectPrompt({
       stack,
       run,
       report: passReport,
-      deep: deepGuidance,
+      ledger,
       screenshots: screenshotGuidance,
       connected: connectedSourceNames(root, connectedRoots),
     }),

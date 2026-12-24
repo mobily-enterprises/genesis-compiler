@@ -1544,7 +1544,7 @@ changes. Opening context stays concise; detailed associations load on demand.
 return `{ declared, locations, files }`: the Git-visible files at or below each
 `## Test locations` entry of `genesis/stack.md`, sorted, or `declared: false` with no
 files when the section is absent. The review leaves exactly these files out of its
-deep inventory, so a host checking that inventory uses this list.
+ledger, so a host writing that ledger uses this list.
 
 Adoption, Program refresh, work prompts, session guidance and installed workflow
 skills maintain the map alongside Program in the same turn. Review checks it

@@ -28,7 +28,7 @@ list the project's declared test files: the Git-visible files at or below each
 ending in `/`, or `- Nothing.`), as `{ declared, locations, files }`, one file per
 line on the command line. An undeclared section gives `declared: false` and no
 files; a malformed entry is refused with `TEST_LOCATIONS_INVALID`. The review
-leaves exactly these files out of its deep inventory.
+leaves exactly these files out of its ledger.
 
 `inspectProjectFormat({ projectRoot, rootMode })` exposes the existing format reader through
 the library entry point. By default it discovers the Git repository using the ordinary trust

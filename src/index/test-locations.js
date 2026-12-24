@@ -23,8 +23,8 @@ function testLocations(stack) {
 
 /**
  * The project's test files, as its Stack declares them: the Git-visible files (tracked, and untracked but not ignored)
- * at or below each `## Test locations` entry. The Review pass leaves exactly these out of its deep run's inventory, so a
- * host checking that inventory asks here rather than deriving tests from names. `declared` is false, with no files,
+ * at or below each `## Test locations` entry. The Review pass leaves exactly these out of its ledger, so a
+ * host writing that ledger asks here rather than deriving tests from names. `declared` is false, with no files,
  * when the project declares no locations: Review then judges the whole suite, as it did before.
  */
 export async function inspectProjectTests({ projectRoot, rootMode = 'repository', stackPackages = [] } = {}) {

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Passes keep a ledger of what they read instead of a `Deep run:` checklist with
+  `Files:` parts: the prompt's `PASS LEDGER` section (was `DEEP RUN`,
+  `prompts/pass-ledger.txt`, was `pass-deep.txt`) says what a pass reads, what
+  counts as read and that a tick is never undone. Where the host provides
+  ledger commands the pass starts with them and the host ticks reads from its
+  own records; otherwise the pass keeps the ledger in its checklist file,
+  opening with `Request: <request>`, which `inspect run` reads as
+  `checklist.request` (files with a `Deep run:` line still read). Findings are
+  ordinary fix items, and the checklist never lists files. The skills' `## Deep
+  run` sections are `## Pass ledger`.
+- `inspect passes` no longer sizes the whole app: whole runs have no `files`,
+  `lines` or size in their label, so a listing reads no source file and costs
+  the same on a 6,000-file repository as on a small one. The Master pass's run
+  since its last one is still sized, by the files its changes touch.
+
 ## 1.10.67
 
 - The Master pass has no catch-ups: once a pass is done and recorded, the next

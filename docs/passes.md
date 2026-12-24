@@ -101,7 +101,7 @@ declared finished, so a whole run followed by runs since the last one covers
 every change. A pass that has never completed offers the whole run only. When a
 prompt's request is one of these requests, alone or as the last paragraph after
 a host's own framing, Genesis adds a `PASS RUN` section stating the run's scope
-and a `DEEP RUN` section. Genesis recognises the exact text it wrote and reads
+and a `PASS LEDGER` section. Genesis recognises the exact text it wrote and reads
 nothing into other wording: a bare `Deslop`, a Deslop of one commit or of the
 agent's own changes, a narrowed pass, or the pass request alone (`Deslop the
 whole app.`, which would leave how much to read to the agent) gets neither
@@ -130,7 +130,7 @@ example after each completed plan. The listing gives each pass the requests as
   a pass reads every file](#how-a-pass-reads-every-file) says, and recorded
   only when that commit is the pass's own recorded one.
 
-Genesis adds the `PASS RUN` section (and the full run's `DEEP RUN` section).
+Genesis adds the `PASS RUN` section (and the full run's `PASS LEDGER` section).
 A run over a base is not one of the pass's own runs, so it is never recorded
 and never moves the pass's last completed run, which stays with the whole and
 since-last runs a person starts. A base that is not a commit
@@ -163,43 +163,38 @@ carries them all.
 A search for the usual kinds of mess finds only what it searches for; code
 harder to follow than it needs to be, oversized parts and one job written in
 different words show only when every file is read. A pass reads them all. How
-is written once, in the shared `DEEP RUN` section that every run of a pass, and
-the deep form of a run over a base, carries (`prompts/pass-deep.txt`); each
+is written once, in the shared `PASS LEDGER` section that every run of a pass, and
+the full form of a run over a base, carries (`prompts/pass-ledger.txt`); each
 pass's skill adds only what its lens puts on the checklist, under its own
-`## Deep run`. The section's name and the checklist's `Deep run:` first line
-are what a host matches.
+`## Pass ledger`.
 
-- **Every file read in full.** The checklist's first line is `Deep run: `
-  and the run's request word for word, and every helper agent's brief carries
-  that line. The run's inventory is every file of its scope (for a run since a
-  commit, the files changed or added since it), without Genesis's own files,
-  lockfiles, links or binary files. It works in parts: each part is a checklist
-  item with an indented `Files:` line of backticked paths, a path ending in `/`
-  covering every inventory file below it and a file belonging to the part that
-  names it most specifically. The parts cover the inventory exactly; items
-  without a `Files:` line, such as the lens's items, are not parts. Every file
-  is read in full, every line, under the pass's own lens, once per pass: reads
-  whose ranges join up to the last line, or output that is exactly the file.
-  Search (grep, rg, head, tail, a partial range, output cut short) never counts;
-  a part too big to read in full is split. A file the run's own commits change
-  after it was read is not read again, which would only start more reading:
-  one review of every change since the run's start commit, diff by diff,
-  checks them (the host's, such as a plan's Review and Deslop, or else the
-  run's own before its final tests). Only a change from outside the run, one
-  after that review or one not committed means the file is read again. A part is ticked only when every one
-  of its files was read in full, which a host may compute from the agents' own
-  tool calls and refuse, naming the files not read; only the person accepts a
-  part as it is. Where a host offers a read-coverage check, the run checks each
-  part's files with it before ticking, and the host's report outranks any
-  agent's account of what it read.
+- **A ledger of every file read.** The run's ledger lists what it reads: every
+  file of its scope, without Genesis's own files, lockfiles, links or binary
+  files, or, for a run since a commit, the changed ranges `inspect changes`
+  lists. Where the host provides ledger commands, the pass starts with them:
+  the host writes the ledger and ticks each read from its own record of what
+  was read, and that ledger is the only one. Otherwise the run writes it in its
+  checklist file, opening with `Request: ` and the run's request word for word,
+  then one line per file or range. A tick is never undone: a file read in full
+  stays read, also after the run's own commits change it, because one review of
+  every change since the run's start commit, diff by diff, checks those (the
+  host's, such as a plan's Review and Deslop, or else the run's own before its
+  final tests). Only a change from outside the run, one after that review or
+  one not committed means the file is read again. Every file is read in full,
+  every line, under the pass's own lens, once per pass: reads whose ranges join
+  up to the last line, or output that is exactly the file. Search (grep, rg,
+  head, tail, a partial range, output cut short) never counts; a file too big
+  to read at once is read in ranges that join up. Where a host offers a
+  read-coverage check, its report outranks any agent's account of what it read.
 - **Checklist first.** Before changing anything, the run writes a checklist of
-  every item in its scope: every file of the project's own source, each read in
-  full, plus the lens's items (every way in for the security pass, every query,
-  migration and constraint for the data pass, every screen for the UI and
+  its own items: the lens's items (every way in for the security pass, every
+  query, migration and constraint for the data pass, every screen for the UI and
   identity passes, every main task for the user experience pass, every slow
   screen and request for the speed pass, every behavior and every list, batch
-  and write path for the review, whose inventory leaves out the declared test
-  files, and every test file and part of the suite for the Test pass). When the host keeps a plan of its own that the person
+  and write path for the review, whose ledger leaves out the declared test
+  files, and every test file and part of the suite for the Test pass), its
+  cross-subsystem item and, as they are found, its findings as ordinary fix
+  items. It never lists the files; the ledger does. When the host keeps a plan of its own that the person
   sees, the checklist is that plan, with no second copy; otherwise it is the
   file the prompt names in Git's own directory for the worktree
   (`.git/genesis/passes/<pass>.md` in an ordinary clone), which is never
@@ -324,8 +319,8 @@ end, only with the person's OK. It is explicit, like every pass.
 - **Each pass is its own run.** The prompt's `MASTER PASS` section lists
   each selected pass with the exact request of its own run; the agent
   generates that pass's prompt with it and follows it in full, so the
-  `DEEP RUN` guidance is written once and never copied into the Master pass. Each pass
-  reads every file of its inventory in full under its own lens, never one
+  `PASS LEDGER` guidance is written once and never copied into the Master pass. Each pass
+  reads every file of its ledger in full under its own lens, never one
   reading for several passes' lenses. The pass's
   parts go to several agents where the host can run them; the passes
   themselves run one after another, because each starts from the tree the last
@@ -439,10 +434,8 @@ genesis inspect passes --json
       "runs": [
         {
           "id": "whole",
-          "label": "Whole app (412 files, 38,950 lines)",
-          "request": "Quality pass the whole app.",
-          "files": 412,
-          "lines": 38950
+          "label": "Whole app",
+          "request": "Quality pass the whole app."
         },
         {
           "id": "since-last",
@@ -467,16 +460,14 @@ genesis inspect passes --json
     "lastRun": "2026-03-01T12:00:00Z",
     "lastPasses": ["security-pass", "data-pass", "deslop"],
     "unavailable": null,
-    "passes": ["review", "test-pass", "security-pass", "data-pass", "quality-pass", "speed-pass", "ux-pass", "ui-pass", "deslop"],
+    "passes": ["review", "test-pass", "security-pass", "data-pass", "speed-pass", "quality-pass", "ux-pass", "ui-pass", "deslop"],
     "onlyWhenNamed": ["identity-pass", "ui-masterclass-pass"],
     "runs": [
       {
         "id": "whole",
-        "label": "Whole app (412 files, 38,950 lines)",
+        "label": "Whole app",
         "request": "Master pass the whole app.",
-        "selectedRequest": "Master pass ({passes}) the whole app.",
-        "files": 412,
-        "lines": 38950
+        "selectedRequest": "Master pass ({passes}) the whole app."
       },
       {
         "id": "since-last",
@@ -499,15 +490,17 @@ explicit absolute `projectRoot` the host knows is its worktree's root, without
 asking Git for it. `passes` lists every pass in a stable order:
 `deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`,
 `security-pass`, `ux-pass`, `speed-pass`, `review`, `test-pass`,
-`ui-masterclass-pass`.
+`ui-masterclass-pass`. A whole run is unsized: a listing reads no source file
+and starts the same processes whatever the number of files, so it costs the
+same on a 6,000-file repository as on a small one. The Master pass's run since
+its last one is sized by the source files its changes touch (`files`, `lines`),
+which the listing reads once each.
 
 A host whose app is built from other repositories beside the project, such as
 its copies of connected repositories, passes their absolute roots as
-`connectedRoots`, to `inspectPasses` and to `generatePrompt` alike. Each
-pass's whole run and the Master pass are then sized over their source too
-(named from the project's root, `../connected/<name>/<file>`), and a run over
-the whole app names them in its PASS RUN scope, so its checklist lists their
-files.
+`connectedRoots`, to `inspectPasses` and to `generatePrompt` alike. A run
+over the whole app names them in its PASS RUN scope (from the project's root,
+`../connected/<name>`), so its ledger lists their files too.
 
 - `warnings` are what a host shows about the pass record: `PASS_RECORD_OLD`
   for entries that are a bare time, with their fix (see [Entries that are a
@@ -629,10 +622,10 @@ whole app instead. `--pass review` leaves out the declared test files. The
 plain output is one `path:start-end` line per range, then a `share:` line;
 `--json` gives `{ inspection: "changes", since, sinceShort, head, files: [{
 path, ranges: [{ start, end }], changedLines }], deleted, changedLines,
-sourceLines, share, threshold, fallback }`. A run's parts name those ranges on
-their `Files:` lines, each read in full with the code around it, and its
-report counts ranges ("41 of 41 changed ranges read with their context"). A
-host checking a run's coverage takes its inventory from the same listing.
+sourceLines, share, threshold, fallback }`. A run's ledger lists those ranges,
+each read in full with the code around it, and its report counts them ("41 of
+41 changed ranges read with their context"). A host writing a run's ledger
+takes its ranges from the same listing.
 
 ## One pass after another, and the run log
 
@@ -840,7 +833,8 @@ checklist file (`.git/genesis/passes/<pass>.md`), which stays the source:
 item per `- [ ]`, `- [~]` or `- [x]` line, or `null` where the pass keeps no
 such file (as when its checklist is the host's own plan). A single pass's run
 (`--run <pass>`) carries its own `checklist` at the top level, logged or not.
-`request` is the checklist's `Deep run:` request (or `null`): the file holds a
+`request` is the checklist file's `Request:` line (or the `Deep run:` line a file
+written before the ledger has), or `null`: the file holds a
 pass's latest run until the next one rewrites it, so a host compares it with the request of the run going on now before showing its
 ticks.
 
@@ -1115,7 +1109,7 @@ a refactor dropped, and protections nothing enforces, and runs the tests the
 scope needs, reporting what actually ran. It fixes what it finds: for each
 defect it writes the test that fails first, then fixes the code.
 Its checklist holds every behavior the source exposes and every list, batch and
-write path; its deep inventory leaves out the declared test files. The prompt is `prompts/review.txt`
+write path; its ledger leaves out the declared test files. The prompt is `prompts/review.txt`
 and the workflow skill `genesis-review`.
 
 ## The UI masterclass pass
