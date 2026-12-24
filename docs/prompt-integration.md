@@ -173,7 +173,9 @@ The individual OpenCode inspection/sync exports remain available to callers
 that own only that integration. A running provider picks up changes through its
 native reload lifecycle. `genesis init` and migration install all three adapters.
 
-The non-pass tasks are `start`, `adopt`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`; every pass (and the Master pass) is a task too, listed by `inspectPasses()`.
+Tasks are `start`, `adopt`, `work`, `program`, `blueprint` and `describe`, one per
+pass (`deslop` and `review`, tasks before they were passes, among them) and the
+Master pass's; `inspectPasses()` lists the passes.
 `start` is the host-independent first conversation: it classifies an initialized
 project from its selected Stack and Git-visible project paths without building
 the code index. A new project gets the product questions and live Stack and

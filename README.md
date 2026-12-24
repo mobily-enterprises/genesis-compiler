@@ -956,8 +956,9 @@ genesis prompt --task describe                      # create/refresh Blueprint a
 genesis prompt --task review                        # compare intent, code, and explanation
 ```
 
-The non-pass task types are deliberately explicit (each pass is a task too,
-listed by `inspectPasses()`; see [Passes](docs/passes.md)):
+These task types are deliberately explicit; `deslop` and `review` are passes
+too, and every other pass and the Master pass is a task of its own, listed by
+`inspectPasses()` (see [Passes](docs/passes.md)):
 
 - `start` opens the project conversation. For a new project it establishes what
   is being built, who or what will use or invoke it, and the first useful

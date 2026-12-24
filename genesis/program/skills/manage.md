@@ -142,7 +142,8 @@ check` compare the project copy with both its recorded ownership and its
 currently selected source. A managed copy that differs, older or edited, is
 outdated, not current, and so is a managed copy whose skill is no longer
 selected, which synchronization removes; unmanaged copies remain preserved.
-Outdated ownership metadata for an already-current copy is repaired without replacing its files.
+Outdated ownership metadata for an already-current copy is repaired without
+replacing its files.
 Inspection returns per-skill status for valid copies and diagnostics for missing
 or invalid copies; its aggregate covers the copies Git does not ignore, with
 precedence invalid, missing, outdated, unmanaged, then current. Copies Git
@@ -160,14 +161,16 @@ project); a manifest written before that has none and is read as before.
 Genesis never downgrades: when the recorded release is newer than its own,
 synchronization installs, replaces and removes nothing (deselected skills,
 Claude links and the OpenCode plugin included) and leaves the manifest as it is,
-and inspection reads the copies against that manifest alone, without this Genesis's selection: each
-is current while it is as recorded, outdated once changed, missing once gone
-(only that release or a newer one restores it), and the OpenCode plugin is not
-compared with this Genesis's own; it adds an `AGENT_SKILL_NEWER_GENESIS` diagnostic naming both releases. So a machine still
+and inspection reads the copies against that manifest alone, without this
+Genesis's selection: each is current while it is as recorded, outdated once
+changed, missing once gone (only that release or a newer one restores it), and
+the OpenCode plugin is not compared with this Genesis's own; inspection adds an
+`AGENT_SKILL_NEWER_GENESIS` diagnostic naming both releases. So a machine still
 running an older Genesis, after a platform release pinned a newer one, never
 undoes the newer copies; `genesis init` and the hosts' adapter refresh
-(`syncAgentIntegrations()`) leave that plugin too. A recorded release no newer than its own, or none, is
-synchronized as always, and the synchronization records its own release.
+(`syncAgentIntegrations()`) leave that plugin too. A recorded release no newer
+than its own, or none, is synchronized as always, and the synchronization
+records its own release.
 
 The running compiler's package supplies the core skills to every project, in
 every language, whatever `genesis-compiler` its `package.json` declares: a
