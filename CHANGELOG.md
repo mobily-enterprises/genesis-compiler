@@ -10,6 +10,9 @@
 - `capabilities.entryPoints` is `partial` unless the inspectors declared
   `entryPoints: 'complete'`: heuristic discovery alone no longer claims every
   entry point.
+- genesis-stack: the `sqlite` piece gives the Deslop pass the same rules as
+  `mysql` and `postgresql` (one persistence boundary, the integration's own
+  migration lifecycle, kept migration history).
 
 ## 1.10.69
 

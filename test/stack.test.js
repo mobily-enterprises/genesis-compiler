@@ -509,7 +509,7 @@ test('every language and database piece gives the Deslop pass its guidance, and 
   for (const id of ['cpp', 'csharp', 'go', 'java', 'kotlin', 'nodejs', 'php', 'python', 'ruby', 'rust', 'shell']) {
     assert.match(piece(id).deslop, /^- \S/u, id);
   }
-  for (const id of ['mysql', 'postgresql', 'redis', 'bucket']) {
+  for (const id of ['mysql', 'postgresql', 'sqlite', 'redis', 'bucket']) {
     assert.match(piece(id).deslop, /^- \S/u, id);
   }
   for (const id of ['mysql', 'postgresql', 'sqlite', 'redis', 'bucket']) {
