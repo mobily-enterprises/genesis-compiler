@@ -21,6 +21,7 @@ const occurrences = (text, part) => text.split(part).length - 1;
 
 const LOCK_WAIT_MS = 10_000;
 const LOCK_STEP_MS = 25;
+const COPY_BATCH = 32;
 
 async function breakFiles(root) {
   const folder = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/passes']));
@@ -165,9 +166,13 @@ async function privateCopy(root) {
   };
   try {
     await runGit(top, ['worktree', 'add', '--detach', '--no-checkout', '--quiet', copy, 'HEAD']);
-    for (const file of await listed(top, ['ls-files', '--cached', '--others', '--exclude-standard', '-z'])) {
-      const source = path.join(top, file);
-      if (await lstat(source).catch(() => null)) await cp(source, path.join(copy, file), { recursive: true, verbatimSymlinks: true });
+    // Copied in concurrent batches, so a large tree costs its copying, not one file's latency after another.
+    const files = await listed(top, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
+    for (let index = 0; index < files.length; index += COPY_BATCH) {
+      await Promise.all(files.slice(index, index + COPY_BATCH).map(async (file) => {
+        const source = path.join(top, file);
+        if (await lstat(source).catch(() => null)) await cp(source, path.join(copy, file), { recursive: true, verbatimSymlinks: true });
+      }));
     }
     await runGit(copy, ['reset', '--quiet']);
     for (const entry of await listed(top, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])) {
