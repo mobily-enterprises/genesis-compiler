@@ -194,8 +194,8 @@ test('a damaged installation is kept and refused with the folder to remove and t
 test('an extensionless executable whose shebang is not a shell prepares no shell parser', async (t) => {
   const f = await fixture(t);
   const loader = path.resolve('src/index/code-indexers/ast-grep.js');
-  const files = { 'bin/tool': '#!/usr/bin/env node\nconsole.log(1);\n', 'bin/run': '#!/bin/sh\nmain() { echo 1; }\n' };
-  await mkdir(path.join(f.root, 'bin'));
+  const files = { 'tools/tool': '#!/usr/bin/env node\nconsole.log(1);\n', 'tools/run': '#!/bin/sh\nmain() { echo 1; }\n' };
+  await mkdir(path.join(f.root, 'tools'));
   for (const [file, source] of Object.entries(files)) await writeFile(path.join(f.root, file), source, { mode: 0o755 });
   const extract = names => `
     const { extractCodeIndexes } = await import(${JSON.stringify(loader)});
@@ -203,10 +203,10 @@ test('an extensionless executable whose shebang is not a shell prepares no shell
     const indexed = await extractCodeIndexes({ indexers: ['shell'], files, projectRoot: ${JSON.stringify(f.root)} });
     console.log(JSON.stringify(indexed.contributions[0].files.map(file => file.path)));
   `;
-  const node = await exec(process.execPath, ['--input-type=module', '-e', extract(['bin/tool'])], { env: f.environment });
+  const node = await exec(process.execPath, ['--input-type=module', '-e', extract(['tools/tool'])], { env: f.environment });
   assert.equal(node.stdout.trim(), '[]');
   await assert.rejects(access(f.calls), { code: 'ENOENT' }, 'no parser installation was attempted');
   // A shell shebang still prepares the parser (this fixture's installer has only Python to give).
-  await exec(process.execPath, ['--input-type=module', '-e', extract(['bin/tool', 'bin/run'])], { env: f.environment });
+  await exec(process.execPath, ['--input-type=module', '-e', extract(['tools/tool', 'tools/run'])], { env: f.environment });
   assert.deepEqual((await readFile(f.calls, 'utf8')).trim().split('\n').map(line => JSON.parse(line).at(-1)), ['@ast-grep/lang-bash@0.0.8']);
 });
