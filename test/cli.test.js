@@ -429,6 +429,28 @@ test('CLI help is an option before --, never a word after it', async (t) => {
   assert.match((await succeeds(['check', '-h'])).stdout, /^Usage:/u);
 });
 
+// 24 Dec 2026: --at, --commit and --request were taken and ignored by passes log, a pass named twice in --seen kept
+// its last commit, and the help's Options left out --since, --seen and --run.
+test('CLI refuses options a command would ignore, and its help names every option', async (t) => {
+  const root = await testProject(t);
+  for (const option of [['--at', 'HEAD'], ['--commit'], ['--request', 'Deslop the whole app deeply.']]) {
+    const log = await runCliInProcess(['passes', 'log', 'review', '{"kind":"settled"}', ...option, '--project-root', root]);
+    assert.equal(log.code, 1, option[0]);
+    assert.match(log.stderr, /^CLI_OPTION_NOT_APPLICABLE: Options --at, --commit and --request apply only to passes done\./u, option[0]);
+  }
+  const twice = await runCliInProcess(['passes', 'done', 'review', '--seen', 'review=abc1234', '--seen', 'review=def5678', '--project-root', root]);
+  assert.equal(twice.code, 1);
+  assert.match(twice.stderr, /^CLI_ARGUMENT_INVALID: --seen names review twice/u);
+
+  const { stdout } = await succeeds(['--help']);
+  const options = stdout.split('\nOptions:\n')[1].split('\n\n')[0];
+  for (const name of ['project-root', 'root-mode', 'stack-package', 'template-source', 'task', 'directory', 'all', 'stale', 'pass',
+    'screen', 'state', 'width', 'theme', 'role', 'at', 'commit', 'request', 'since', 'seen', 'run', 'call-web', 'json', 'claude-part', 'help']) {
+    assert.match(options, new RegExp(`--${name}\\b`, 'u'), name);
+  }
+  assert.match(stdout, /genesis passes done <pass\.\.\.> \[--at <commit> \| --seen <pass>=<commit>\.\.\.\]/u);
+});
+
 // 24 Dec 2026: a refusal of the command line itself was written as text even with --json.
 test('CLI writes a refusal of its own arguments as one JSON result with --json', async () => {
   for (const [args, code] of [
