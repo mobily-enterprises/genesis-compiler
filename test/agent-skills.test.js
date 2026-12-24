@@ -496,6 +496,14 @@ test('this compiler\'s skills folder holds exactly its core skills', async () =>
   assert.deepEqual((await readdir(new URL('../skills/', import.meta.url))).sort(), CORE_SKILLS);
 });
 
+// 24 Dec 2026 (review): the project skill said the copies' state never fails `genesis check`, but a copy Git still
+// tracks is source, and check fails on it (test/ignored-skill-copies.test.js).
+test('the project skill says only ignored skill copies never fail check, and tracked ones do', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-project/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.doesNotMatch(skill, /hand-edit them; their state never fails/u);
+  assert.ok(skill.includes('While Git ignores them, their state never fails `genesis check`. Where Git still tracks them, a stale copy fails it, and `genesis check` names the fix:'));
+});
+
 test('shared group ACL execute bits do not turn a non-executable skill document into a customization', async (t) => {
   const root = await testProject(t, { stack: [] });
   const skill = path.join(root, '.agents/skills/genesis-project/SKILL.md');

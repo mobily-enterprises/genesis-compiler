@@ -49,10 +49,10 @@ Genesis operation or `genesis --version` as an availability probe.
    their manifest, the `.claude/skills/genesis-*` links and the OpenCode
    plugin) are generated, like `node_modules`: the project ignores them, and
    `genesis skills sync`, or the next session start, regenerates them from the
-   Genesis that runs it. Never commit or hand-edit them; their state never
-   fails `genesis check`. Where Git still tracks them, `genesis check` names
-   the fix: `genesis skills sync`, its `git rm -r --cached` command, and a
-   commit. `genesis-*` skill names are Genesis's: name the project's own
+   Genesis that runs it. Never commit or hand-edit them. While Git ignores
+   them, their state never fails `genesis check`. Where Git still tracks them,
+   a stale copy fails it, and `genesis check` names the fix: `genesis skills
+   sync`, its `git rm -r --cached` command, and a commit. `genesis-*` skill names are Genesis's: name the project's own
    skills otherwise.
 
 Successful invocation resolution is routine. Do not narrate which Genesis was
