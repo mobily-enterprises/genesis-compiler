@@ -147,6 +147,78 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /Support offline field work/u);
 });
 
+// Moved from the Codex hook configuration test (24 Dec 2026, review), whose name pointed away from this text.
+test('the project skill and its sanity checks guide hold their technology, environment, data and test rules', async () => {
+  const projectSkill = await readFile(new URL('../skills/genesis-project/SKILL.md', import.meta.url), 'utf8');
+  const sanityChecks = await readFile(new URL('../skills/genesis-project/references/sanity-checks.md', import.meta.url), 'utf8');
+  assert.match(projectSkill, /Run the Genesis `stack list` operation as the first technology action/u);
+  assert.match(projectSkill, /Would you like me to add it to this project and prepare\s+the app with its official guidance/u);
+  assert.match(projectSkill, /Do not run `stack add <piece\.\.\.>`\s+without that confirmation/u);
+  assert.match(projectSkill, /synchronize any authoritative Agent Skill declared by that\s+component/u);
+  assert.match(projectSkill, /load the applicable installed skill if present/u);
+  assert.match(projectSkill, /Never\s+infer an installation command from a component id/u);
+  assert.match(projectSkill, /^- An application that must run untrusted code, such as commands a user or an\n\s+AI submits, declares the sandbox capability it needs through its hosting\n\s+platform's own mechanism; that capability takes effect only once the person\n\s+who owns the deployment approves it\. Never loosen a platform's sandbox or\n\s+security settings, declare a runtime, permission or capability the platform\n\s+does not provide, or switch application features off to make a build or\n\s+deploy pass\. Explain the failure and ask the person to decide\.$/mu);
+  assert.match(projectSkill, /^- When an application needs host-level preparation beyond its package\n\s+manager, such as system packages, devices or host permissions, put it in one\n\s+script per hosting environment, `scripts\/hosting\/<host>\.sh`, selected by the\n\s+`HOSTING_SCRIPT` environment variable and run from the hosting platform's\n\s+preparation step\./mu);
+  assert.match(projectSkill, /never add one to starters or templates\.$/mu);
+  assert.match(projectSkill, /do not invent one/u);
+  assert.doesNotMatch(projectSkill, /\bJSKIT\b/u);
+  assert.match(projectSkill, /\[the sanity checks guide\]\(references\/sanity-checks\.md\)/u);
+  assert.match(sanityChecks, /^## Never do these$/mu);
+  assert.match(sanityChecks, /^## How you work$/mu);
+  assert.match(sanityChecks, /Edit a generated file instead of its source/u);
+  assert.match(sanityChecks, /^- Stop a process by name or pattern .+\n\s+instead of the pid you started or the project's stop command: the match also\n\s+stops other projects' servers on the same machine\.$/mu);
+  assert.match(sanityChecks, /^- Send real email, messages or payments from anywhere but production:\n\s+development logs them, and staging sends them only to test addresses and the\n\s+provider's sandbox, unless the host says real people use that staging copy\.$/mu);
+  assert.doesNotMatch(sanityChecks, /side-effects setting/u);
+  assert.match(sanityChecks, /^- Keep a workaround after its cause is fixed: the behavior it changed \(a page\n\s+made public\) stays wrong\. Mark each with a comment naming its cause; once\n\s+that is fixed, remove it, restore the intended behavior and check it\.$/mu);
+  assert.match(sanityChecks, /^- Narrow a broad or capped read in code: a broad one reads what it discards, a\s+capped one loses every match past the cap\.$/mu);
+  assert.match(sanityChecks, /^## Data: each read asks for the rows it uses$/mu);
+  assert.match(sanityChecks, /^## Data: one source for each fact$/mu);
+  assert.match(sanityChecks, /Copies are made on purpose:\s+you know why each exists and what keeps it in step with its source, or why it\s+may drift\./u);
+  assert.match(sanityChecks, /Send the largest real document, library and generated items\s+included, through the real path/u);
+  assert.match(sanityChecks, /^## Data: batches and background work$/mu);
+  assert.match(sanityChecks, /^## Data: two changes at once$/mu);
+  assert.match(sanityChecks, /An ordinary edit \(a form saving a record, a name or a description, settings,\s+a saved game\) is a plain write, and the last save wins/u);
+  assert.match(sanityChecks, /An explicit lock is for a race that would silently leave wrong data\s+that\s+matters: stock or quantities, money or balances, sequential document\s+numbers, a capacity limit \(two bookings of the last place\), or a\s+check-then-act on a shared resource/u);
+  assert.match(sanityChecks, /An ordinary edit needs neither a lock nor a\s+two-writer test\./u);
+  assert.doesNotMatch(sanityChecks, /Run two writers on the same records/u);
+  // A slow or failing suite is fixed from one whole run of it, and the repeated work that run shows is cut.
+  const flatSanity = sanityChecks.replace(/\s+/gu, ' ');
+  for (const phrase of [
+    'Work is not repeated: a behavior checked at several widths, locales, themes, roles or providers runs once, with only the checks that vary repeated',
+    "A test's fixed cost before its first check is paid once per file or worker",
+    'never by a real install, clone or build per test',
+    "No file holds a large share of the run's wall time, and the files of every package share one pool",
+    "**Check:** to fix a slow or failing suite, first run it whole, keeping each file's and test's time and the full output, and read that run; fix from its evidence, never from guesses or partial runs, and prove each fix against its numbers",
+    "Rank the run's time by file and by parametrized test",
+    'A browser suite ran 108 behaviors in full at two or three widths',
+    'One parametrized test rebuilt its whole setup for each variant and took 46% of all browser time',
+    'Agents reran checks that had already passed on the same tree',
+  ]) {
+    assert.ok(flatSanity.includes(phrase), phrase);
+  }
+  assert.match(sanityChecks, /^## Running on more than one server$/mu);
+  assert.match(sanityChecks, /Files the app writes \(uploads, exports, generated images\) go to object\s+storage/u);
+  assert.match(sanityChecks, /Sessions and rate-limit counters live in the database or a shared store/u);
+  assert.match(sanityChecks, /A scheduled job runs once, under a lock/u);
+  assert.match(sanityChecks, /\(expand, then contract\)/u);
+  assert.match(sanityChecks, /When the app can run on one server only[\s\S]+?tell the person plainly/u);
+  assert.match(sanityChecks, /^## Environments$/mu);
+  assert.match(sanityChecks, /One setting names the environment[\s\S]+?every\s+decision\s+that\s+depends\s+on\s+where\s+the\s+software\s+runs\s+reads\s+only\s+it/u);
+  assert.match(sanityChecks, /The build or optimisation mode[\s\S]+?never decides behaviour/u);
+  assert.match(sanityChecks, /Automated test runs use the framework's own test name[\s\S]+?the test runner sets it/u);
+  assert.match(sanityChecks, /Staging acts like production but reaches no one real/u);
+  // A staging copy that real people already use (an app with no production yet) is the host's word, and it changes
+  // only who receives email and messages.
+  assert.match(sanityChecks, /While real people already use a staging copy[\s\S]+?the host says so[\s\S]+?only email and\s+messages then reach the people they are for/u);
+  assert.doesNotMatch(sanityChecks, /never reaches real people/u);
+  assert.match(sanityChecks, /Each environment has its own data, buckets, keys and sender accounts/u);
+  assert.match(sanityChecks, /A missing or unknown environment name refuses to start/u);
+  assert.match(sanityChecks, /walk what it would send and where/u);
+  assert.match(sanityChecks, /`NODE_ENV` served as the environment switch/u);
+  assert.match(projectSkill, /Search the changed reads, pickers and\s+lookups included, for rows filtered, found, sliced or tested in code and for a\s+capped read used as if complete/u);
+  assert.doesNotMatch(sanityChecks, /\bJSKIT\b|\bGenesis\b/u);
+});
+
 test('the sanity checks guide shows a fix commit that tells its story, with no project names', async () => {
   const guide = await readFile(new URL('../skills/genesis-project/references/sanity-checks.md', import.meta.url), 'utf8');
   const section = guide.slice(guide.indexOf('## Failing tests are bugs'), guide.indexOf('## Tests: time'));
