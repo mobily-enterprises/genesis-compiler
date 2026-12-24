@@ -125,7 +125,7 @@ export async function gitVisibleFileIdentities(projectRoot, { includePath = () =
   return new Map([...identities].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)));
 }
 
-/** Classifies opening behavior from cheap Git-visible paths and selected Stack state. */
+/** New or existing, from Git-visible (and, only when needed, ignored) paths; Genesis bootstrap files and dependencies are not content. */
 export async function classifyProjectKind({ projectRoot } = {}) {
   const { kind } = await inspectProjectContent(projectRoot, { kindOnly: true });
   return kind === 'existing' ? 'existing' : 'new';
