@@ -808,7 +808,9 @@ export async function inspectProjectSkills({ projectRoot, stack } = {}) {
 
 async function inspectSelectedCopies({ projectRoot, manifest, stack }) {
   const desired = await projectSkillPlan(stack, { projectRoot });
-  const ignored = await ignoredCopies(projectRoot, desired.map(({ name }) => name));
+  const desiredNames = new Set(desired.map(({ name }) => name));
+  const deselected = Object.keys(manifest.value.skills).filter((name) => !desiredNames.has(name)).sort();
+  const ignored = await ignoredCopies(projectRoot, [...desiredNames, ...deselected]);
   const diagnostics = [];
   const skills = [];
   let unmanaged = false;
@@ -867,6 +869,23 @@ async function inspectSelectedCopies({ projectRoot, manifest, stack }) {
       component: expected.component,
       status,
       ...(cached ? { ignored: true } : {}),
+    });
+  }
+  // A managed copy of a skill no longer selected is one a sync removes.
+  for (const name of deselected) {
+    try { await lstat(path.join(projectRoot, SKILLS_ROOT, name)); } catch (error) {
+      if (['ENOENT', 'ENOTDIR'].includes(error?.code)) continue;
+      throw error;
+    }
+    if (ignored.names.has(name)) {
+      stale = true;
+      continue;
+    }
+    outdated = true;
+    diagnostics.push({
+      code: 'AGENT_SKILL_OUTDATED',
+      message: `Project Agent Skill ${name} is no longer selected. Run \`genesis skills sync\` to remove it.`,
+      details: { name, path: `${SKILLS_ROOT}/${name}/SKILL.md` },
     });
   }
   return {

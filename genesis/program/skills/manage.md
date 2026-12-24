@@ -140,8 +140,9 @@ same relocatable Skill root.
 `inspectSkills()`, `genesis inspect skills`, and the skill portion of `genesis
 check` compare the project copy with both its recorded ownership and its
 currently selected source. A managed copy that differs, older or edited, is
-outdated, not current; unmanaged copies remain preserved. Outdated ownership
-metadata for an already-current copy is repaired without replacing its files.
+outdated, not current, and so is a managed copy whose skill is no longer
+selected, which synchronization removes; unmanaged copies remain preserved.
+Outdated ownership metadata for an already-current copy is repaired without replacing its files.
 Inspection returns per-skill status for valid copies and diagnostics for missing
 or invalid copies; its aggregate covers the copies Git does not ignore, with
 precedence invalid, missing, outdated, unmanaged, then current. Copies Git
