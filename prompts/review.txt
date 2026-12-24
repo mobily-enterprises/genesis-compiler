@@ -23,8 +23,8 @@ every test file) belongs to the Test pass:
   Genesis `inspect tests` operation lists from the Stack's `## Test locations`,
   never a guess from names. Open a test file only to write or check a finding's
   or a changed behavior's test. When the project declares no test locations,
-  judge the whole suite as part of the work as well, as before, and say so in
-  the report.
+  judge every test file too (whether it runs in the suite, its speed and its
+  isolation), and say so in the report.
 
 Report what makes requests slower than their work, citing a count or timing
 where one exists and the code path otherwise: a list or batch whose
@@ -41,8 +41,9 @@ the earlier code had and the current code lacks, and tests deleted or weakened
 with it. Report declared constraints and protections that nothing enforces, and
 access decided from ids the client sends rather than the trusted context.
 Judge the structure, not only the change, since a change can look fine alone
-in an application that lacks a layer: run the project's lint and checks and
-read what they report; ask whether every table has one owner, whether every
+in an application that lacks a layer: run the project's lint and focused checks and
+read what they report (the whole suite and the declared final checks only on
+the person's OK); ask whether every table has one owner, whether every
 query of a table goes through that owner, and whether an owner or repository
 layer exists at all; and report work over a whole population (every user,
 row or tenant) done inside a request rather than over the request's own rows.

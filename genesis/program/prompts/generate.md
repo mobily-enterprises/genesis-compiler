@@ -92,7 +92,7 @@ them next to each other.
 append one checked event to a run's events file in Git's own directory and
 write the status folded from every event (`genesis.pass-run.v1`), which
 `inspectPassRun()` and `genesis inspect run` read; a `pass-end` ends the pass's open run of the kind it names or
-is refused. The Master pass has no catch-ups: once a pass is done and recorded the next starts, and its run over the
+is refused. The Master pass has no catch-ups: once a pass is done in the Master ledger the next starts, and its run over the
 changes gives each pass its own request since the commit that pass was recorded at;
 recording it without `--at` or `--seen` takes each settled pass's seen-through commit from that status, read by
 `loggedPassRun()` from the events alone, when that run named every pass recorded, and leaves out the passes it skipped;
@@ -239,7 +239,7 @@ which runs every pass, or Genesis's own source repository: its
 skill it lacks fails with `PASS_UNAVAILABLE`, except the
 review, a task before it was a pass (`selfContained`): its prompt needs no
 skill, so there it still runs as that task and over a base, with no run of its
-own. `sinceCommitRun()` recognises a run over the changes since a base commit a host
+own; where the skill is served, the review prompt opens by sending the agent to it. `sinceCommitRun()` recognises a run over the changes since a base commit a host
 chose, `<pass title>: the changes since base commit <hash>, judged against the
 whole app.` or its deep form (`baseRequest()`, listed as each pass's
 `sinceBase`); it refuses a base that is not a commit, and for the deep form one

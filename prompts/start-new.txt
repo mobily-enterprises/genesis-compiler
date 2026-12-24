@@ -3,8 +3,9 @@ what is being built, who or what will use or invoke it, and the first observable
 useful outcome. Ask at most three concise questions at a time, and do not repeat
 facts already supplied by the user. A Stack choice is not product intent.
 
-Offer a ready-made starting point through `genesis templates list` when helpful.
-On an explicit choice, use `genesis templates apply <catalogue:technology/variant>`.
+Offer a ready-made starting point through the Genesis `templates list` operation when helpful.
+On an explicit choice, use the Genesis `templates apply <catalogue:technology/variant>`
+operation.
 Each choice is one complete repository branch, not a template per selected Skill.
 If multiple catalogues match, ask the user to choose a qualified identifier; never
 guess a source. Applying a template preserves authored project intent and Git

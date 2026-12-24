@@ -29,8 +29,10 @@ app. Only a pass's own runs are the pass, and only they are recorded, once
 declared finished (see [The pass record](#the-pass-record)). The
 [Master pass](#the-master-pass) runs them one after another.
 
-The review was a task before it was a pass, and its prompt carries all its
-instructions (`selfContained` in `src/index/passes.js`). Genesis's own source
+The review was a task before it was a pass, and its prompt runs without its
+skill (`selfContained` in `src/index/passes.js`); where the Genesis serving the
+project has the skill, the prompt sends the agent to it, for the lens the
+review adds to its ledger. Genesis's own source
 repository, when it predates the Review pass, still runs the review task and its
 runs over a base; it has no Review run of its own or record until it updates.
 
@@ -459,7 +461,7 @@ genesis inspect passes --json
   "master": {
     "id": "master-pass",
     "title": "Master pass",
-    "description": "Runs every pass but those that run only when named, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.",
+    "description": "Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each, and asks you before one whole test suite run at the end.",
     "request": "Master pass the whole app.",
     "skill": "genesis-master-pass",
     "lastRun": "2026-03-01T12:00:00Z",
@@ -635,7 +637,7 @@ takes its ranges from the same listing.
 ## One pass after another, and the run log
 
 A Master pass runs its passes one after another, with no catch-ups: once a
-pass is done and recorded, the next pass starts from the commit it finished
+pass is done in the Master ledger, the next pass starts from the commit it finished
 at, and no earlier pass runs again within that Master pass. Earlier passes see
 newer code when the person runs the Master pass again later: each pass then
 reads only its diff since the commit it was recorded at (the Master pass's
@@ -1119,8 +1121,9 @@ finding read from the change's own diff. The suite itself (its speed, cost,
 isolation and every test file) is the Test pass's, so the two never judge the
 same tests twice; Review knows the test files from the Stack's `## Test locations`, which the
 Test pass keeps matching the suite and `genesis inspect tests` lists (one file
-per line, or `--json`), never from names, and judges the whole suite as before,
-saying so, only where the project declares none. It
+per line, or `--json`), never from names, and judges every test file too (whether
+it runs in the suite, its speed and isolation), saying so, only where the
+project declares none. It
 reports what makes requests slower than their work, behavior
 a refactor dropped, and protections nothing enforces, and runs the tests the
 scope needs, reporting what actually ran. It fixes what it finds: for each

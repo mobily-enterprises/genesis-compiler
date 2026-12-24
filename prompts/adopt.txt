@@ -8,7 +8,8 @@ Genesis again or require them to understand Genesis terminology.
 
 Application source, dependencies, migrations, runtime behavior, and deployment
 files are read-only in this turn. You may edit `genesis/blueprint.md`,
-`genesis/stack.md`, explanatory Markdown below `genesis/program/`, and
+`genesis/stack.md`, `genesis/subsystems.md`, explanatory Markdown below
+`genesis/program/`, and
 Genesis-managed skills/indexes produced by the Genesis `stack add` operation or
 Genesis inspection commands. Do not install dependencies, prepare a database,
 run migrations or seeds, start a server, deploy, or add compatibility code.

@@ -10,8 +10,9 @@
  * (`when`: `after-change`, `periodic` or `on-request`), never a schedule. A host may also run a pass over the
  * changes since a base commit it chooses, such as where a piece of work started (baseRequest); those runs are never
  * the pass's own, so they are never recorded and never move the pass's last completed run.
- * `selfContained` marks a pass whose prompt carries all its instructions, without its skill: it was a task before it
- * was a pass, so it still runs as that task, and over a base, where the Genesis that serves the project lacks the pass.
+ * `selfContained` marks a pass whose prompt runs without its skill: it was a task before it was a pass, so it still
+ * runs as that task, and over a base, where the Genesis that serves the project lacks the pass. Where that Genesis has
+ * the skill, the prompt sends the agent to it, for the lens its pass ledger adds.
  * `onlyWhenNamed` marks a pass that runs only when a person asks for it by name: its recommendation is `on-request`,
  * never a schedule; it has no run over a base, which a host runs after a plan; and a Master pass that names no passes
  * leaves it out. The identity pass is one: it decides the app's look once, and run again by every whole-app Master pass
@@ -159,7 +160,7 @@ export const PASSES = Object.freeze([
 export const MASTER_PASS = Object.freeze({
   task: 'master-pass',
   title: 'Master pass',
-  description: 'Runs every pass but those that run only when named, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.',
+  description: 'Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each, and asks you before one whole test suite run at the end.',
   request: 'Master pass the whole app.',
   order: Object.freeze([
     'review', 'test-pass', 'security-pass', 'data-pass', 'speed-pass', 'quality-pass', 'ux-pass', 'identity-pass',

@@ -36,7 +36,9 @@ another agent and do not generate it again.
 
 When the user asks for a review pass or for the whole app, pass the pass's
 request, `Review the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `PASS LEDGER` sections.
+pass's `PASS RUN` and `PASS LEDGER` sections. When the user asks for the
+changes since the last completed review, pass that run's request from
+`genesis inspect passes --json` exactly.
 
 ## Resolve the scope
 
@@ -45,9 +47,10 @@ A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard changes as a prerequisite.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since its last completed run judged
-against the whole app) or a run over the changes since a base commit the
-request names, and its scope is the one that section states, whatever the
+runs (the whole app, or the changes since a commit, judged against the whole
+app: since its last completed run, since the last completed Master pass, or
+since a commit the request names) or a run over the changes since a base commit
+the request names, and its scope is the one that section states, whatever the
 defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
 section; follow it with "Pass ledger" below.
 

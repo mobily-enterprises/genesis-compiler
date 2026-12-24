@@ -213,6 +213,10 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.doesNotMatch(result.prompt, /AVAILABLE AGENT SKILLS/u);
   assert.doesNotMatch(instructions, /\bJSKIT\b/u);
   assert.doesNotMatch(instructions, /\bGodot\b/u);
+  // 24 Dec 2026 (review): literal `genesis ...` commands bypassed the invocation rule every other prompt follows.
+  assert.doesNotMatch(instructions, /`genesis /u);
+  assert.match(result.prompt, /through the Genesis `templates list` operation when helpful/u);
+  assert.match(result.prompt, /use the Genesis `templates apply <catalogue:technology\/variant>`\s+operation/u);
 });
 
 test('a host-supplied catalog is available before a new project records its Stack package', async (t) => {
@@ -491,6 +495,8 @@ test('adoption prompt composes selected technology import requirements without e
   });
 
   assert.equal(result.task, 'adopt');
+  // 24 Dec 2026 (review): the edit boundary left out the subsystem map the same prompt tells the agent to create.
+  assert.match(result.prompt, /You may edit `genesis\/blueprint\.md`,\s+`genesis\/stack\.md`, `genesis\/subsystems\.md`,/u);
   assert.match(result.prompt, /SELECTED STACK ADOPTION GUIDANCE/u);
   assert.match(result.prompt, /\/guide\/app-setup\/existing-application-migration/u);
   assert.match(result.prompt, /real package scripts with JSKIT's current Workspace setup/u);
@@ -627,6 +633,17 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.doesNotMatch(skill, /no\s+obviously wrong code/u);
   const metadata = await readFile(path.join(root, '.agents/skills/genesis-deslop/agents/openai.yaml'), 'utf8');
   assert.match(metadata, /default_prompt: "Use \$genesis-deslop to Deslop your own changes for the current task\."/u);
+});
+
+// 24 Dec 2026 (review): Deslop's whole-app scope said to work one subsystem at a time, against PASS LEDGER, which
+// shares the ledger's files among agents working at once.
+test('no pass skill works through the whole app one subsystem at a time', async () => {
+  for (const name of PASSES.map(({ task }) => task)) {
+    const skill = (await readFile(new URL(`../skills/genesis-${name}/SKILL.md`, import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+    assert.doesNotMatch(skill, /one subsystem at a time/u, name);
+  }
+  const deslop = (await readFile(new URL('../skills/genesis-deslop/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.ok(deslop.includes('Work through it as `PASS LEDGER` says, its files shared along the Program\'s subsystem map.'));
 });
 
 test('ui-pass prompt composes Stack UI pass guidance and passes its scope as request text', async (t) => {
@@ -1094,6 +1111,8 @@ test('every pass run keeps a checklist and ticks it only with evidence a reader 
     assert.match(lens, /- the cross-subsystem item: /u, pass.id);
     assert.doesNotMatch(lens, /Tick an item only|Commit your own work/u, `${pass.id} does not copy the shared guidance`);
     assert.match(skill, new RegExp(`\`${deep.request.replace(/[.]/gu, '\\.')}\`, exactly;`, 'u'), pass.id);
+    // 24 Dec 2026 (review): the skills named only two of the runs that get PASS RUN and PASS LEDGER.
+    assert.ok(skill.replace(/\s+/gu, ' ').includes('the changes since a commit, judged against the whole app: since its last completed run, since the last completed Master pass, or since a commit the request names'), pass.id);
     // The pass request is its run over the whole app (21 Dec 2026: "deeply" left every request).
     assert.equal(deep.request, pass.request);
   }
@@ -1182,7 +1201,8 @@ test('a pass run commits its own work as it goes and says what now behaves diffe
   for (const { pass, prompt } of await deepRuns(t)) {
     assert.match(prompt, /Commit your own work as you go, in small commits of one checklist item or\s+concern each, every message saying what changed and why/u, pass.id);
     assert.match(prompt, /Stage only this run's changes, never other\s+people's edits\./u, pass.id);
-    assert.match(prompt, /Nothing of this run stays uncommitted at the end; this replaces the skill's\s+instruction to leave the pass as uncommitted work\./u, pass.id);
+    // 24 Dec 2026 (review): the override named only the skill, while the prompt's own head says the same thing.
+    assert.match(prompt, /Nothing of this run stays uncommitted at the end; this replaces the\s+instruction, in this prompt and in the skill, to leave the pass as uncommitted\s+work\./u, pass.id);
     assert.match(prompt, /List every unticked item with its reason, and every commit of the run\./u, pass.id);
     assert.match(prompt, /A pass whose contract keeps behaviour, such as Deslop, states that behaviour\s+is unchanged and how that was proven; any other pass states plainly what now\s+behaves differently\./u, pass.id);
     // It never records the pass: the person, or the host on their behalf, declares it finished.
@@ -1203,6 +1223,16 @@ test('a pass run shares its ledger among several agents where the host can, and 
       'Say how the run was done: with several agents (how many, over which files), or as one agent working through the ledger.',
     ]) assert.ok(text.includes(sentence), `${pass.id} lacks: ${sentence}`);
   }
+});
+
+// 24 Dec 2026 (review): the Speed pass asked about a whole run of the suite once per wait, and inside a Master pass
+// too, where only the Master pass asks, once, at its end.
+test('the Speed pass asks about one whole run once, after every wait, never once per wait', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-speed-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  const perWait = skill.slice(skill.indexOf('For each wait:'), skill.indexOf('## Boundaries'));
+  assert.doesNotMatch(perWait.slice(0, perWait.indexOf('Once every wait is done')), /whole run of the suite/u);
+  assert.ok(perWait.includes('5. Run the checks the Stack guidance names.'));
+  assert.ok(perWait.includes('Once every wait is done, ask once about one timed whole run of the suite, as `PASS REPORT` says; inside a Master pass, the Master pass asks, at its end.'));
 });
 
 test('a finished pass records when it ran in genesis/passes.json, which the listing reads', async (t) => {
@@ -1422,7 +1452,7 @@ test('a record that landed with later work marks the commit carrying it, and --a
     assert.deepEqual({ commit: since.commit, commitsSince: since.commitsSince }, { commit: await shortOf(saved), commitsSince: 8 }, id);
   }
   const sincePrompt = (await generatePrompt({ projectRoot: root, task: 'review', request: (await listed('review')).runs[1].request })).prompt;
-  // The review's inventory leaves out its declared test files (24 Dec 2026, review).
+  // The review's ranges leave out the declared test files (24 Dec 2026, review).
   assert.match(sincePrompt, new RegExp(`Start from those changes: the ranges the Genesis \`inspect changes --since ${await shortOf(saved)} --pass review\` operation lists`, 'u'));
 });
 
@@ -1746,9 +1776,12 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.equal(master.id, 'master-pass');
   assert.equal(master.title, 'Master pass');
   // 24 Dec 2026 (review): it said it runs every pass, though without names it leaves out those that run only when named.
-  assert.equal(master.description, 'Runs every pass but those that run only when named, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.');
+  assert.equal(master.description, 'Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each, and asks you before one whole test suite run at the end.');
   assert.equal(master.request, 'Master pass the whole app.');
   assert.equal(master.skill, 'genesis-master-pass');
+  // 24 Dec 2026 (review): "Runs every pass" told a person choosing a run that a bare Master pass runs the passes it
+  // leaves out because they run only when named.
+  assert.match(master.description, /^Runs every pass, one after another, but those that run only when named, or the passes you choose,/u);
   assert.equal(master.lastRun, null);
   assert.equal(master.lastPasses, null);
   assert.equal(master.unavailable, null);
@@ -1784,8 +1817,10 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
     // Its passes end with lint and their tests in one run; the one whole-suite question waits for its end, and none of
     // them, nor the Master pass, records itself.
     assert.match(prompt, /Its passes end with lint and the tests\s+covering their changes in one run, and never start or ask about a whole run of\s+the suite, the Test pass's measurement before and after its work included: the\s+person decides when a whole run happens, and the Master pass asks once, at its\s+end, as PASS REPORT says\. Neither the Master pass nor its passes record\s+themselves: the person, or the host on their behalf, records them all when they\s+declare the Master pass finished\./u);
-    assert.match(prompt, /Open the report with the ending reached\./u);
-    assert.match(prompt, /its commits and the choices made for the person; then the passes\s+skipped and why, how the work was split across agents, the whole-suite run\s+at the end \(or the person's choice to finish without it\), the questions, and\s+one "Outside this scope" list for every pass\./u);
+    // 24 Dec 2026 (review): the prompt restated the report in another order than the skill's, without its coverage or
+    // its closing line of test runs; the skill's "Report" section is the one shape.
+    assert.match(prompt, /End with one combined report, in the order and with the contents\s+the skill's "Report" section gives, its closing line of test runs included\./u);
+    assert.doesNotMatch(prompt, /Open the report with the ending reached|then the passes\s+skipped and why/u);
     assert.doesNotMatch(prompt, /findings left\s+unchanged/u);
     assert.doesNotMatch(prompt, /PASS RECORD|passes done/u, 'the Master pass never records itself');
     // It adds the sequence only: each pass's deep guidance comes from that pass's own prompt.
@@ -1868,6 +1903,10 @@ test('a recorded Master pass offers a run since it that runs each pass over thos
     const pass = (await generatePrompt({ projectRoot: root, task, request })).prompt;
     const from = ['deslop', 'security-pass'].includes(task) ? 'the commit of its last completed run' : 'the commit of the last completed Master pass';
     assert.match(pass, new RegExp(`PASS RUN\n\nThis request is a ${title} run over the changes since commit ${commit}, ${from}, judged against the whole app`, 'u'), task);
+    // 24 Dec 2026 (review): the review's ranges leave out the declared test files, as its PASS LEDGER says, so its
+    // PASS RUN names the same listing, with `--pass review`.
+    const listing = `\`inspect changes --since ${commit}${task === 'review' ? ' --pass review' : ''}\` operation lists`;
+    assert.ok(pass.includes(`Start from those changes: the ranges the Genesis ${listing}`), task);
     assert.match(pass, /\nPASS LEDGER\n/u, task);
     assert.doesNotMatch(pass, PASS_RECORD, task);
   }
@@ -1923,7 +1962,9 @@ test('the Master pass goes straight to the next pass, with no catch-ups, and log
   const flatText = (text) => text.replace(/\s+/gu, ' ');
   const prompt = flatText(await masterPrompt(root, (await masterOf(root)).runs[0].request));
   for (const sentence of [
-    'Once a pass is done and recorded, the next pass starts: there are no catch-ups, and no earlier pass runs again within this Master pass.',
+    // 24 Dec 2026 (review): "done and recorded" used one word for the ledger and for the pass record, which only the
+    // person's declaration writes.
+    'Once a pass is done (committed, its checks passing, marked done in the Master ledger), the next pass starts: there are no catch-ups, and no earlier pass runs again within this Master pass.',
     'Earlier passes see newer code when the person runs the Master pass again later: each pass then reads only its diff since the commit it was recorded at, and whether to run it again is the person\'s call.',
     'Log every step with the Genesis `passes log master-pass` operation',
   ]) assert.ok(prompt.includes(sentence), sentence);
@@ -1937,6 +1978,8 @@ test('the Master pass goes straight to the next pass, with no catch-ups, and log
   for (const kind of ['start', 'pass-start', 'pass-end', 'item-done', 'finding', 'fix', 'settled', 'bounce', 'question', 'answer', 'skipped', 'whole-suite', 'end']) {
     assert.ok(skill.includes(`\`${kind}\``), kind);
   }
+  // 24 Dec 2026 (review): with the catch-ups gone, nothing said when to log `bounce`, which the run log still takes.
+  assert.ok(skill.includes('When a pass would undo, in the same lines, what an earlier pass of this Master pass changed, the two passes pull against each other: log `bounce` naming both passes, the files and the lines, stop and ask the person, and go on once they answer.'), 'bounce');
 });
 
 // 24 Dec 2026: with no catch-ups, earlier passes see later passes' changes only when the Master pass runs again, so
@@ -1960,6 +2003,13 @@ test('a Master pass over the changes runs each pass since the commit that pass w
   ]);
 });
 
+// 24 Dec 2026 (review): the Master skill never said how to run named passes over the changes since the last Master
+// pass, so one half of such a request was dropped; the listing's `selectedRequest` is that request.
+test('the Master pass skill runs named passes over the changes since the last Master pass with selectedRequest', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-master-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.ok(skill.includes('For named passes over those changes, pass that run\'s `selectedRequest` with `{passes}` replaced by their names, separated by commas.'));
+});
+
 // 23 Dec 2026: a Master pass over the changes moves quickly, and whole runs of the suite inside it, the Test pass's
 // measurement before and after among them, took longer than the passes and told nothing new. The owner: leave it to
 // the person. No pass inside a Master pass starts a whole run of its own; the person decides when one happens.
@@ -1979,6 +2029,10 @@ test('inside a Master pass no pass starts a whole run of the suite; the person d
   assert.ok(prompt.includes('never start or ask about a whole run of the suite, the Test pass\'s measurement before and after its work included: the person decides when a whole run happens'), 'MASTER PASS');
   const testPass = flatText((await generatePrompt({ projectRoot: root, task: 'test-pass', request: 'Test pass the whole app.' })).prompt);
   assert.ok(testPass.includes('Inside a Master pass no pass starts a whole run of its own, the Test pass\'s measurement included: the person decides when one happens, and the Master pass asks once, at its end.'), 'PASS REPORT');
+  // 24 Dec 2026 (review): a Test pass on its own was told both to run only focused checks until the end and to start
+  // with a whole run that needs no OK; its measurement is the exception, said where the rule is.
+  assert.ok(testPass.includes('Outside a Master pass, the Test pass\'s own measurement before and after its work is part of the pass the person asked for.'), 'PASS REPORT exception');
+  assert.ok((await read('test-pass')).includes('and leave the full run to the pass\'s end. The pass\'s own measurement ("Measure the run") is the one exception: it is part of the pass the person asked for.'), 'test pass closing');
 });
 
 // 21 Dec 2026: BeePollen's Master pass kept its own steps.json so its page could say "Step 2 of 6 · 64% of this pass";
@@ -1996,6 +2050,8 @@ test('the Master ledger keeps a Steps section for the running pass, in one exact
     'The current step is the first whose done is below its total; when none is, every step is done.',
     'Mark a step `[x]` when its done equals its total, the current step `[~]`, and later steps `[ ]`; the numbers decide, the marks only show them.',
     'Rewrite the section when the pass starts (its first step\'s total from its checklist\'s parts), as each step starts and ends, and whenever a done or total changes; it ends at the next heading.',
+    // 24 Dec 2026 (review): "Record" read as recording the pass, which only the person's declaration does.
+    'The Record step is the Master ledger updated with the pass\'s commits and checklist count and the pass marked done there; it never records the pass in `genesis/passes.json`.',
   ]) assert.ok(skill.includes(sentence), sentence);
 });
 
@@ -2022,6 +2078,11 @@ test('every pass makes deliberate breaks through the break operation, and the Ma
   for (const name of ['test-pass', 'security-pass', 'data-pass', 'review']) {
     assert.ok((await read(name)).includes('Break the product on purpose only through the Genesis `break` operation, as `PASS REPORT` says.'), name);
   }
+  // 24 Dec 2026 (review): the Security pass's one concrete recipe undid the fix in the shared working tree and
+  // restored it, which PASS REPORT forbids.
+  const security = await read('security-pass');
+  assert.doesNotMatch(security, /undo the fix, run the test, restore it|undo several findings' fixes/u);
+  assert.ok(security.includes('Watch it fail once without the fix: revert the fix in a copy with the Genesis `break run` operation, several findings\' reverts as one JSON array in one run, as `PASS REPORT` says, so the test is known to guard it.'));
   const master = await read('master-pass');
   for (const sentence of [
     '## Resume',
@@ -2063,6 +2124,15 @@ test('the screenshot skills name no widths of their own and point at the shared 
     assert.doesNotMatch(skill, /look at every (one|screenshot)/iu, name);
     assert.ok(skill.includes('each in the app\'s screen list, and open every one `shots changed` lists'), name);
   }
+});
+
+// 24 Dec 2026 (review): the Quality pass's ledger items dropped the full and slow states its method lists, so a run
+// could tick every item without them.
+test('the Quality pass\'s ledger items list every state its method does', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-quality-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  const states = 'loading, empty, partial, full, failed, refused, slow or offline, and first use';
+  assert.ok(skill.includes(`each state it can be in: ${states}.`), 'method');
+  assert.ok(skill.includes(`with each of its states (${states}) as an item of its own`), 'ledger items');
 });
 
 // 21 Dec 2026: quality, user experience and UI passes each took the same screenshots again, and kept every one. The
@@ -2117,6 +2187,15 @@ test('every pass\'s run names the checklist file a rerun keeps without a host pl
 // had to ask for an overview of the run, and the passes ran in Genesis's order, not the one they typed, without a word.
 // With no host and whatever coding tool runs it, every run's own files stay in its pass folder, the Master ledger is
 // the person's overview, and a changed order is told before the first pass.
+// 24 Dec 2026 (review): the Test pass broke behaviour and the whole-run script in the working tree and restored them,
+// against PASS REPORT's break rules, and its failing-part check needed a whole run a Master pass never starts.
+test('the Test pass makes its deliberate breaks with break run, and its failing-part check waits inside a Master pass', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-test-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.doesNotMatch(skill, /then restore it/u);
+  assert.ok(skill.includes('Where you doubt one, break the behavior in a copy with the Genesis `break run` operation (revert the line, return the wrong value, drop the check), several breaks as one JSON array in one run, and see which tests fail.'));
+  assert.ok(skill.includes('Prove it: make one part fail through `break run`, with the whole-run script as its command, and see the run exit non-zero naming that part; inside a Master pass this item waits, marked `[~]`, for the person\'s whole run.'));
+});
+
 test('a Master pass and every pass keep their files in their own folder, the ledger is the overview, and a changed order is told', async (t) => {
   const root = await testProject(t, { stack: [] });
   const flatText = (text) => text.replace(/\s+/gu, ' ');
@@ -2456,6 +2535,14 @@ test('deslop keeps explicit commit scopes and leaves mixed working changes and s
   assert.equal(await readFile(path.join(root, 'other-agent.js'), 'utf8'), 'export const other = true;\n');
 });
 
+// 24 Dec 2026 (review): Deslop's whole app left out retained migration history, which its PASS RUN scope, and so its
+// ledger, includes; the files are read like any other and left unchanged, as Deslop's edit limits already say.
+test('Deslop reads retained migration history in its whole app and never changes it', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-deslop/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.doesNotMatch(skill, /never includes[^.]*retained migration history/u);
+  assert.ok(skill.includes('Retained migration history is part of it: read like any other file, never changed.'));
+});
+
 test('Program prompt repairs invalid explanation and includes Stack guidance', async (t) => {
   const root = await testProject(t, {
     stack: ['vue'],
@@ -2471,6 +2558,14 @@ test('Program prompt repairs invalid explanation and includes Stack guidance', a
   assert.match(result.prompt, /do not edit code, tests/u);
   assert.match(result.prompt, /Every module must designate exactly one main source/u);
   assert.match(result.prompt, /warm query cache/u);
+});
+
+// 24 Dec 2026 (review): the Program skill said a review never changes the subsystem map, while the review prompt, read
+// in the same turn, says to fix its missing, stale or conflicting associations.
+test('the Program skill lets a review fix the subsystem map, as the review prompt says', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-program/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.doesNotMatch(skill, /review do not change the map/u);
+  assert.ok(skill.includes('Blueprint-only work does not change the map. A review fixes the missing, stale or conflicting associations it finds, as its prompt says.'));
 });
 
 test('describe prompt can create the complete Blueprint and Program from an undescribed codebase', async (t) => {
@@ -2497,6 +2592,14 @@ test('describe prompt can create the complete Blueprint and Program from an unde
   assert.equal(result.verificationCommands.length, 0);
 });
 
+// 24 Dec 2026 (review): the review skill offered a run over the changes since its last run but never said how to ask
+// for it, so a direct ask became a narrowed request: never the pass's run, with no PASS RUN or PASS LEDGER.
+test('the review skill says how to ask for its run since the last completed review', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-review/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.match(skill, /the whole app, the changes since its last run, a section/u);
+  assert.ok(skill.includes('When the user asks for the changes since the last completed review, pass that run\'s request from `genesis inspect passes --json` exactly.'));
+});
+
 test('Blueprint prompt requires and preserves explicit user intent', async (t) => {
   const root = await testProject(t, { blueprint: 'People can list notes.' });
   await assert.rejects(
@@ -2521,6 +2624,9 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   });
   const result = await generatePrompt({ projectRoot: root, task: 'review' });
   assert.equal(result.task, 'review');
+  // 24 Dec 2026 (review): the review prompt never named its own skill, which holds its pass ledger lens; where the
+  // serving Genesis ships the skill, the prompt sends the agent to it.
+  assert.ok(result.prompt.split('USER REQUEST')[0].includes('Read and follow `.agents/skills/genesis-review/SKILL.md` completely.'));
   assert.match(result.prompt, /recorded verification in both\s+directions/u);
   // It fixes what it finds within the scope: each defect's failing test first, seen to fail, then the fix.
   assert.match(result.prompt, /Fix what you find within the scope: for each defect, first write or update the\s+test that fails because of it and see it fail, then fix the code until it\s+passes, and correct explanation that misleads\./u);
@@ -2550,8 +2656,10 @@ test('review prompt compares intent, implementation, explanation, and tests, and
     'A change that deletes, skips or loosens a test, or raises a time limit, is a finding, reported like a product defect: read it from the change\'s own diff, never by judging the rest of the suite.',
     'Know which files are tests from what the project declares: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names.',
     'Open a test file only to write or check a finding\'s or a changed behavior\'s test.',
-    'When the project declares no test locations, judge the whole suite as part of the work as well, as before, and say so in the report.',
+    // 24 Dec 2026 (review): "as before" pointed at an earlier Genesis no agent saw; the prompt says what to judge.
+    'When the project declares no test locations, judge every test file too (whether it runs in the suite, its speed and its isolation), and say so in the report.',
   ]) assert.ok(prompt.includes(sentence), sentence);
+  assert.doesNotMatch(prompt, /, as before,/u);
   assert.doesNotMatch(prompt.split('USER REQUEST')[0], /Tests stay fast|where their time goes|never per-test budgets|replays the migration history|share drifting data|cannot run in parallel|time limit raised to absorb/u);
   assert.match(prompt, /Report what makes requests slower than their work/u);
   const testPass = flat(await readFile(path.join(root, '.agents/skills/genesis-test-pass/SKILL.md'), 'utf8'));
@@ -2570,7 +2678,8 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.match(result.prompt, /Report\s+behavior a refactor dropped/u);
   assert.match(result.prompt, /declared constraints and protections that nothing enforces/u);
   assert.match(result.prompt, /Judge the structure, not only the change/u);
-  assert.match(result.prompt, /run the project's lint and checks/u);
+  // 24 Dec 2026 (review): read alone, this sentence started the declared checks without the person's OK.
+  assert.match(result.prompt, /run the project's lint and focused checks and\s+read what they report \(the whole suite and the declared final checks only on\s+the person's OK\)/u);
   assert.match(result.prompt, /every table has one owner, whether every\s+query of a table goes through that owner/u);
   assert.match(result.prompt, /work over a whole population/u);
   assert.match(result.prompt, /matching section and outer limit of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);

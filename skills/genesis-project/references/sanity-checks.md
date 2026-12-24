@@ -52,7 +52,8 @@ locking live in one place. A request works on the rows it concerns; work over a
 whole population runs as a job in bounded chunks.
 
 **Check:** judge the structure, not only a change. Run the project's lint and
-checks and read what they report. For each table, name its owner and search for
+focused checks and read what they report; the whole suite and the declared
+final checks run only on the person's OK, as the baseline says. For each table, name its owner and search for
 queries that reach the table from anywhere else: routes, services, another
 table's owner, raw SQL. Read each request path for work that covers every user,
 row or tenant (a recount, a backfill, a sweep) instead of the request's own
@@ -357,7 +358,8 @@ and the files of every package share one pool.
 **Check:** to fix a slow or failing suite, first run it whole, keeping each
 file's and test's time and the full output, and read that run; fix from its
 evidence, never from guesses or partial runs, and prove each fix against its
-numbers. Rank the run's time by file and by parametrized test, and say where
+numbers. That whole run happens once, on the person's OK, as the baseline says
+(outside a Master pass, a Test pass's own measurement is that run). Rank the run's time by file and by parametrized test, and say where
 each top item's time goes. Measure each test's time before its first check, the
 time it repeats per variant, and any install, clone or build it runs. Read the
 whole-run script and CI for a suite, build or check that runs twice. After

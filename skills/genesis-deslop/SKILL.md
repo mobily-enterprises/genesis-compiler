@@ -44,9 +44,10 @@ existing index and unrelated work. Do not stage, stash, commit, or discard
 changes as a prerequisite or as part of cleanup.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since its last completed run judged
-against the whole app) or a run over the changes since a base commit the
-request names, and its scope is the one that section states, whatever the
+runs (the whole app, or the changes since a commit, judged against the whole
+app: since its last completed run, since the last completed Master pass, or
+since a commit the request names) or a run over the changes since a base commit
+the request names, and its scope is the one that section states, whatever the
 defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
 section; follow it with "Pass ledger" below.
 
@@ -68,10 +69,11 @@ Resolve the user's scope as follows:
   the project's own source: every file the project writes and maintains, in
   every subsystem, whoever changed it and whenever. It never includes generated
   output or build artifacts, vendored or copied third-party code, dependency
-  directories or lockfiles, retained migration history, or Genesis-derived
-  files under `.genesis/`. Ownership does not narrow this scope, but uncommitted
-  edits by the user or other agents stay as they are. Work through it one
-  subsystem at a time, using the Program's subsystem map.
+  directories or lockfiles, or Genesis-derived files under `.genesis/`.
+  Retained migration history is part of it: read like any other file, never
+  changed. Ownership does not narrow this scope, but uncommitted
+  edits by the user or other agents stay as they are. Work through it as
+  `PASS LEDGER` says, its files shared along the Program's subsystem map.
 - “The last commit” means `HEAD` against its first parent.
 - “The last N commits” means the net surviving change from the first parent
   before those N commits through `HEAD`.
