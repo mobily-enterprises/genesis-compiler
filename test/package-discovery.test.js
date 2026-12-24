@@ -235,3 +235,22 @@ test('Stack package discovery is generic, explicit and validates declared paths'
   assert.deepEqual(facts.packages, []);
   assert.ok(facts.diagnostics.some(entry => entry.code === 'PACKAGE_ADAPTER_UNSUPPORTED'));
 });
+
+test('re-export surfaces are resolved once per file, however many barrel paths share them', async t => {
+  // Two barrels per level, each re-exporting both of the next level: 2^22 paths reach the one declaration.
+  const levels = 22;
+  const files = { 'package.json': '{"dependencies":{"deep":"file:packages/deep"}}', 'packages/deep/package.json': '{"name":"deep","exports":"./index.js"}',
+    'packages/deep/index.js': 'export * from "./a1.js"; export * from "./b1.js";', 'packages/deep/leaf.js': 'export function leaf() { return 1; }' };
+  for (let level = 1; level <= levels; level++) {
+    const next = level === levels ? 'export * from "./leaf.js";' : `export * from "./a${level + 1}.js"; export * from "./b${level + 1}.js";`;
+    files[`packages/deep/a${level}.js`] = next;
+    files[`packages/deep/b${level}.js`] = next;
+  }
+  const root = await testProject(t, { sections: [discovery], files });
+  const started = performance.now();
+  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  const ms = performance.now() - started;
+  // The leaf sits 24 files deep, within the 32-file bound, and every path names the same declaration.
+  assert.deepEqual(facts.packages.find(entry => entry.name === 'deep').entryPoints[0].symbols.map(symbol => [symbol.name, symbol.sourceFile]), [['leaf', 'packages/deep/leaf.js']]);
+  assert.ok(ms < 8000, `indexing took ${Math.round(ms)} ms`);
+});
