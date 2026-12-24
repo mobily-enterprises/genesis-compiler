@@ -234,7 +234,7 @@ which runs every pass, or Genesis's own source repository: its
 skill it lacks fails with `PASS_UNAVAILABLE`, except the
 review, a task before it was a pass (`selfContained`): its prompt needs no
 skill, so there it still runs as that task and over a base, with no run of its
-own. `baseRun()` recognises a run over the changes since a base commit a host
+own; where the skill is served, the review prompt opens by sending the agent to it. `baseRun()` recognises a run over the changes since a base commit a host
 chose, `<pass title>: the changes since base commit <hash>, judged against the
 whole app.` or its deep form (`baseRequest()`, listed as each pass's
 `sinceBase`); it refuses a base that is not a commit with

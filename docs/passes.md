@@ -29,8 +29,10 @@ app. Only a pass's own runs are the pass, and only they are recorded, once
 declared finished (see [The pass record](#the-pass-record)). The
 [Master pass](#the-master-pass) runs them one after another.
 
-The review was a task before it was a pass, and its prompt carries all its
-instructions (`selfContained` in `src/index/passes.js`). A project whose own
+The review was a task before it was a pass, and its prompt runs without its
+skill (`selfContained` in `src/index/passes.js`); where the Genesis serving the
+project has the skill, the prompt sends the agent to it, for the lens the
+review adds to its ledger. A project whose own
 Genesis predates the Review pass still runs the review task and its runs over a
 base; it has no Review run of its own or record until it updates.
 

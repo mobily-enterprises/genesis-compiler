@@ -922,8 +922,12 @@ export async function generateProjectPrompt({
         warnings: inspection.diagnostics, verificationCommands: [] };
     }
   }
+  // A self-contained pass's prompt runs without its skill, but where the serving Genesis ships the skill, the prompt
+  // sends the agent to it: the skill holds the pass's PASS LEDGER lens, which its own prompt does not repeat.
   const [instructions, collaboration, engineering, passReport, ledger, screenshotGuidance] = await Promise.all([
-    readInstalledAsset(task),
+    readInstalledAsset(task).then((text) => (ownRuns && pass.selfContained
+      ? `Read and follow \`.agents/skills/genesis-${task}/SKILL.md\` completely.\n\n${text}`
+      : text)),
     collaborationForPrompt(root),
     readEngineering(root),
     pass || master ? readInstalledAsset('pass-report') : '',

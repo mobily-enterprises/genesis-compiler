@@ -2501,6 +2501,9 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   });
   const result = await generatePrompt({ projectRoot: root, task: 'review' });
   assert.equal(result.task, 'review');
+  // 24 Dec 2026 (review): the review prompt never named its own skill, which holds its pass ledger lens; where the
+  // serving Genesis ships the skill, the prompt sends the agent to it.
+  assert.ok(result.prompt.split('USER REQUEST')[0].includes('Read and follow `.agents/skills/genesis-review/SKILL.md` completely.'));
   assert.match(result.prompt, /recorded verification in both\s+directions/u);
   // It fixes what it finds within the scope: each defect's failing test first, seen to fail, then the fix.
   assert.match(result.prompt, /Fix what you find within the scope: for each defect, first write or update the\s+test that fails because of it and see it fail, then fix the code until it\s+passes, and correct explanation that misleads\./u);
