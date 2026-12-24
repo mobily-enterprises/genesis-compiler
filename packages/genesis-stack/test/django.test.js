@@ -151,3 +151,19 @@ test("django database pieces declare framework names without password defaults",
     ], id);
   }
 });
+
+// `--parallel` clones the supplied test database once per process, so it does not spare the permission to create
+// databases; and `--keepdb` is in the Verification every host runs, not a local convenience.
+test("django's test-database guidance says what a parallel run needs and why the Verification keeps its databases", async () => {
+  const flat = (text) => text.replace(/\s+/gu, " ");
+  const django = flat(section(await read("django"), "Guidance"));
+  assert.match(django, /`--keepdb`, which the proposed Verification passes, keeps the migrated test database and its per-process clones between runs under the same names/u);
+  assert.doesNotMatch(django, /Locally, `--keepdb`/u);
+  for (const id of ["django-postgresql", "django-mysql"]) {
+    const guidance = flat(section(await read(id), "Guidance"));
+    assert.match(guidance, /so a serial run needs no permission to create one\. `--parallel` clones it once per process \(`<name>_1`, `<name>_2`, \.\.\.\)/u, id);
+    assert.doesNotMatch(guidance, /instead of needing permission to create one/u, id);
+  }
+  assert.match(flat(section(await read("django-postgresql"), "Guidance")), /a parallel run, like any run without `TEST_DB_NAME`, needs a test role with `CREATEDB`/u);
+  assert.match(flat(section(await read("django-mysql"), "Guidance")), /`mysqldump` and `mysql` clients/u);
+});
