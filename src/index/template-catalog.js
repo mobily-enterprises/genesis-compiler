@@ -58,10 +58,14 @@ async function installedCatalogs(stackPackages, projectRoot) {
     if (!NAME.test(declaration.namespace) || declaration.path !== 'genesis.templates.json') {
       throw templateCatalogError(`Invalid template declaration in ${packageName}.`);
     }
-    sources.push({
-      namespace: declaration.namespace,
-      catalog: JSON.parse(await readFile(path.join(resolved.directory, declaration.path), 'utf8')),
-    });
+    let catalog;
+    try {
+      catalog = JSON.parse(await readFile(path.join(resolved.directory, declaration.path), 'utf8'));
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+      throw templateCatalogError(`${packageName}/genesis.templates.json is missing or not valid JSON.`);
+    }
+    sources.push({ namespace: declaration.namespace, catalog });
   }
   return sources;
 }
