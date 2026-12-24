@@ -370,7 +370,7 @@ or repeated prompt.
 - `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.
 - `masterSelection()` — reads the run and the passes a Master pass request asks for, in the Master order, refusing any other.
 - `masterPassSection()` — lists a Master pass's passes with each one's run request and the Master ledger.
-- `projectSourceLines()` — walks the project's own source once, and each repository the app is built from, giving each text file's line count for `inspect changes`' share.
+- `projectSourceLines()` — walks the project's own source once, giving each text file's line count for `inspect changes`' share.
 - `sourceLinesOf()` — the line counts of only the given files that are the project's own source, for the Master run since its last completion.
 - `connectedSourceNames()` — names the repositories the app is built from relative to the project's root, refusing a root that is not absolute.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
