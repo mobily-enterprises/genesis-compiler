@@ -208,3 +208,21 @@ test('session start regenerates ignored copies that are missing or outdated, wit
   await assertCopiesPresent(root);
   assert.equal(await status(root), '');
 });
+
+// A manifest Git still tracks is source: session start regenerates no ignored copy while it would rewrite that file.
+test('session start writes nothing while Git tracks a managed copy, even when only an ignored copy is stale', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n');
+  await syncSkills({ projectRoot: root });
+  const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, genesisVersion: '1.0.0' }));
+  await git(root, ['add', '-f', '.agents/skills/.genesis-managed.json']);
+  await commitAll(root);
+  await rm(path.join(root, '.opencode'), { recursive: true });
+
+  const session = await projectSessionContext({ projectRoot: root });
+  assert.match(session.output, /Git tracks Genesis's Agent Skill copies/u);
+  assert.equal(await status(root), '');
+  await assert.rejects(access(path.join(root, '.opencode')), { code: 'ENOENT' });
+});

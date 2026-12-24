@@ -60,7 +60,7 @@ when it lacks any of its lines, recognising the one projects already carry:
 ```
 
 Session start runs the same synchronization when copies Git ignores are missing
-or outdated and no copy Git tracks needs one, so a fresh clone has its guidance
+or outdated and Git tracks no managed copy, so a fresh clone has its guidance
 at the first agent start. Each skill file and Claude link is written atomically
 (a temporary beside it, renamed into place), so Claude's four session hooks
 starting at once each leave whole files; there are no locks. Copies Git tracks
