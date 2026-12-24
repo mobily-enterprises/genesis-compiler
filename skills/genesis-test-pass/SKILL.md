@@ -425,8 +425,9 @@ its longest single run.
 
 The pass never records itself: it ends with its report. It is finished only when
 the person, or the host on their behalf, declares it finished, which records it.
-The whole suite runs once, at the end, only with the person's OK, as `PASS
-REPORT` says; until the end, run focused checks only. Work as the engineering
+Apart from its own measurement ("Measure the run"), the whole suite runs once,
+at the end, only with the person's OK, as `PASS REPORT` says; until the end,
+run focused checks only. Work as the engineering
 approach's "Your own test loop" says: fix in groups, run the narrow files that
 cover each group once, then lint and the tests covering the pass's changes in
 one run, and leave the full run to the pass's end.

@@ -19,6 +19,8 @@ it. That question is the person's alone: picking the
 recommendation never answers it. Inside a Master pass no pass starts a whole
 run of its own, the Test pass's measurement included: the person decides when
 one happens, and the Master pass asks once, at its end.
+Outside a Master pass, the Test pass's own measurement before and after its
+work is part of the pass the person asked for.
 Explain every failure; never call one
 pre-existing or environmental: a missing tool or an environment's refusal is
 a defect to fix, reported with what is missing. The report states whether that
