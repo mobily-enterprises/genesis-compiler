@@ -557,6 +557,30 @@ process.stdout.write(JSON.stringify({ kind: 'contribution', text: 'Host rules. '
   assert.equal(await resolverCalls(), 2);
 });
 
+// 24 Dec 2026 (review): the session id was read only for a host resolver, so without one, as for most Claude users,
+// every one of the parts still rendered the whole guide.
+test('Claude session start renders the guide once without a host resolver too', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const input = JSON.stringify({ session_id: 'no-host' });
+  const strip = (part) => part.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, '');
+  const plain = await runCli(root, ['hook', 'session']);
+  assert.equal(plain.code, 0, plain.stderr);
+  const first = await runCli(root, ['hook', 'session', '--claude-part', '1'], { input });
+  assert.equal(first.code, 0, first.stderr);
+  const record = JSON.parse(await readFile(path.join(root, '.git/genesis/claude-session/no-host.json'), 'utf8'));
+  assert.equal(record.text, plain.stdout.trimEnd());
+  const collaborationFile = path.join(root, 'genesis/collaboration.md');
+  await writeFile(collaborationFile, `${(await readFile(collaborationFile, 'utf8')).trimEnd()}\n\n- Changed after part 1.\n`);
+  const parts = [strip(first.stdout)];
+  for (let part = 2; part <= CLAUDE_SESSION_PARTS; part++) {
+    const result = await runCli(root, ['hook', 'session', '--claude-part', String(part)], { input });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    parts.push(strip(result.stdout));
+  }
+  assert.equal(parts.join(''), plain.stdout.trimEnd());
+});
+
 test('Codex session hook resolves host context from its native session id', async (t) => {
   const root = await testProject(t, { stack: [] });
   const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-codex-resolver-'));

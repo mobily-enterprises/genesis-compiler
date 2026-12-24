@@ -718,10 +718,21 @@ function writeResult(command, result) {
   line(process.stdout, `${command}: ${result.status}`);
 }
 
-async function hookSessionInput(environment = process.env) {
-  if (!environment[HOST_CONTEXT_RESOLVER_ENV]) return {};
-  let source = environment[HOST_CONTEXT_INPUT_ENV];
-  if (source === undefined && !process.stdin.isTTY) {
+// How long a Claude part with no host resolver waits for its input: Claude writes it at once and closes it, and a caller
+// that never closes standard input still gets the guide, rendered by each part.
+const CLAUDE_INPUT_WAIT_MS = 1_000;
+
+// The host's native hook input. Without a host resolver only a Claude part reads it, for the session id its parts share
+// one render under, and input that does not read or arrive in time gives no id rather than failing the hook.
+async function hookSessionInput({ claudePart = false } = {}, environment = process.env) {
+  if (environment[HOST_CONTEXT_RESOLVER_ENV]) return hostHookInput(environment);
+  if (!claudePart) return {};
+  try { return await hostHookInput(environment, CLAUDE_INPUT_WAIT_MS); } catch { return {}; }
+}
+
+// Standard input, at most 16 KiB, or null when `waitMs` passes before it ends.
+async function standardInput(waitMs) {
+  const reading = (async () => {
     const chunks = [];
     let bytes = 0;
     for await (const chunk of process.stdin) {
@@ -731,8 +742,26 @@ async function hookSessionInput(environment = process.env) {
       }
       chunks.push(chunk);
     }
-    source = Buffer.concat(chunks).toString('utf8');
+    return Buffer.concat(chunks).toString('utf8');
+  })();
+  if (waitMs === undefined) return reading;
+  let timer;
+  const expired = new Promise((resolve) => { timer = setTimeout(resolve, waitMs, null); });
+  try {
+    const source = await Promise.race([reading, expired]);
+    if (source === null) {
+      reading.catch(() => {});
+      process.stdin.destroy();
+    }
+    return source;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+async function hostHookInput(environment, waitMs) {
+  let source = environment[HOST_CONTEXT_INPUT_ENV];
+  if (source === undefined && !process.stdin.isTTY) source = await standardInput(waitMs);
   if (!String(source || '').trim()) return {};
   let input;
   try {
@@ -846,7 +875,7 @@ async function runCommandLine(argv, signal, listen) {
           (scope === 'session' && process.env[SESSION_CONTEXT_INSTALLED_ENV] === '1')) {
         hookResult = { kind: scope, status: 'ready', output: '' };
       } else {
-        const nativeSession = await hookSessionInput();
+        const nativeSession = await hookSessionInput({ claudePart: options.claudePart !== undefined });
         if (options.claudePart !== undefined) {
           claudeRender = await claudeSessionRenderFile(projectRoot, nativeSession.providerSessionId);
           if (claudeRender && options.claudePart !== '1') {

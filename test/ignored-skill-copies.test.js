@@ -208,7 +208,11 @@ test('session start regenerates ignored copies that are missing or outdated, wit
 
   // Claude starts its session hooks at once; on a fresh clone each writes whole files, and they deliver one guide.
   await removeCopies(root);
-  const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GENESIS_')));
+  // No session id, as no input arrives: each part renders the guide itself.
+  const environment = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GENESIS_'))),
+    GENESIS_HOST_CONTEXT_INPUT: '',
+  };
   const parts = await Promise.all(Array.from({ length: CLAUDE_SESSION_PARTS }, (_, index) => index + 1).map((part) => exec(
     process.execPath,
     [cli, 'hook', 'session', '--claude-part', String(part), '--project-root', root],
