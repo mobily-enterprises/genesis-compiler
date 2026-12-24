@@ -1938,6 +1938,8 @@ test('the Master pass goes straight to the next pass, with no catch-ups, and log
   for (const kind of ['start', 'pass-start', 'pass-end', 'item-done', 'finding', 'fix', 'settled', 'bounce', 'question', 'answer', 'skipped', 'whole-suite', 'end']) {
     assert.ok(skill.includes(`\`${kind}\``), kind);
   }
+  // 24 Dec 2026 (review): with the catch-ups gone, nothing said when to log `bounce`, which the run log still takes.
+  assert.ok(skill.includes('When a pass would undo, in the same lines, what an earlier pass of this Master pass changed, the two passes pull against each other: log `bounce` naming both passes, the files and the lines, stop and ask the person, and go on once they answer.'), 'bounce');
 });
 
 // 24 Dec 2026: with no catch-ups, earlier passes see later passes' changes only when the Master pass runs again, so
