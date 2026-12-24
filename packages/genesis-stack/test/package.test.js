@@ -147,6 +147,42 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.doesNotMatch(laravelMysql, /Default `DB_PASSWORD`/u);
 });
 
+// npm shows the manifest's homepage on the package page; releases come from main, and the branch it named is gone.
+test("genesis-stack's homepage is its README on the main branch", async () => {
+  const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+  assert.equal(manifest.homepage, "https://github.com/mobily-enterprises/genesis-compiler/tree/main/packages/genesis-stack#readme");
+});
+
+test("the README names each starter the catalogue offers and never says one is missing", async () => {
+  const readme = await readFile(path.join(root, "README.md"), "utf8");
+  const templates = JSON.parse(await readFile(path.join(root, "genesis.templates.json"), "utf8"));
+  const ids = templates.templates.map((template) => template.id);
+  assert.ok(ids.length > 0);
+  for (const id of ids) assert.ok(readme.includes(`\`official:${id}\``), id);
+  assert.doesNotMatch(readme, /No starter templates exist/u);
+});
+
+test("the README names each output JSKIT proposes Resource estimates for", async () => {
+  const readme = await readFile(path.join(root, "README.md"), "utf8");
+  const jskit = await readFile(path.join(root, "stacks/pieces/jskit.md"), "utf8");
+  const estimates = jskit.match(/^## Resource estimates\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)[1];
+  const outputs = [...estimates.matchAll(/^### Output `([^`]+)`$/gmu)].map((match) => match[1]);
+  assert.deepEqual(outputs, ["app", "test-app"]);
+  const proposal = readme.match(/^## Resource-estimate proposals\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)[1];
+  for (const id of outputs) assert.ok(proposal.includes(`\`${id}\``), id);
+});
+
+// A backslash does not escape a backtick inside a Markdown code span: the text renders mangled, and an agent that copies
+// it writes a heading or line its parser refuses. A span that holds backticks is delimited with double backticks.
+test("no piece or README escapes a backtick with a backslash", async () => {
+  const directory = path.join(root, "stacks/pieces");
+  for (const name of (await readdir(directory)).filter((file) => file.endsWith(".md"))) {
+    assert.doesNotMatch(await readFile(path.join(directory, name), "utf8"), /\\`/u, name);
+  }
+  assert.doesNotMatch(await readFile(path.join(root, "README.md"), "utf8"), /\\`/u, "README.md");
+  assert.ok((await readFile(path.join(directory, "nodejs.md"), "utf8")).includes("`` ### Discovery `npm`: Direct dependencies ``"));
+});
+
 test("no piece proposes a step that runs a program from a Python environment's bin other than its python", async () => {
   // A virtual environment's console scripts name its interpreter by the environment's absolute path in their first
   // line, so they stop starting once an app runs from another folder than the one it was built in, as a host may run
@@ -380,4 +416,34 @@ test("each framework piece's staging mail goes to the test address unless the ho
     const environments = piece.match(/^- Environments with [\s\S]*?(?=^- |^## |(?![\s\S]))/mu)?.[0] || "";
     assert.match(environments, words("the test address unless the host sets `STAGING_REACHES_REAL_PEOPLE=true`, its word that real people use that staging copy"), id);
   }
+});
+
+// Genesis runs the project's Verification, so its proposed serial command stays serial until the project switches.
+test("the laravel piece says the project's Verification runs its tests in parallel once paratest is installed", async () => {
+  const laravel = await readFile(path.join(root, "stacks/pieces/laravel.md"), "utf8");
+  assert.match(laravel.replace(/\s+/gu, " "), /The proposed Verification runs plain `php artisan test` only because a new app lacks paratest: once it is installed, the project's Verification runs `php artisan test --parallel` too\./u);
+});
+
+// The laravel setup step already passes --force; a misquote invites an agent to "correct" it.
+test("each Laravel database piece quotes the laravel piece's migrate command as written", async () => {
+  for (const id of ["laravel-mysql", "laravel-postgresql", "laravel-sqlite"]) {
+    const piece = (await readFile(path.join(root, "stacks/pieces", `${id}.md`), "utf8")).replace(/\s+/gu, " ");
+    assert.ok(piece.includes("production deployment's migration step both run `php artisan migrate --force --no-interaction`"), id);
+    assert.doesNotMatch(piece, /proposed setup runs `php artisan migrate`;/u, id);
+  }
+});
+
+// `app.env` falls back to `production`, so a check of it alone boots an app with no APP_ENV as production.
+test("a Laravel app with a missing or unknown APP_ENV refuses to boot", async () => {
+  const laravel = (await readFile(path.join(root, "stacks/pieces/laravel.md"), "utf8")).replace(/\s+/gu, " ");
+  assert.match(laravel, /refuses to boot, naming the fix, on a missing or unknown name/u);
+  assert.match(laravel, /`config\('app\.declared_env'\)`, which `config\/app\.php` sets to `env\('APP_ENV'\)` without a fallback/u);
+  assert.doesNotMatch(laravel, /`APP_ENV` falls back to `production`, `APP_DEBUG`/u);
+});
+
+// The interceptor is the Rails Action Mailer guide's example; the sanity checks guide, which "the guide" names
+// everywhere else in the catalogue, has none.
+test("rails names the guide its SandboxEmailInterceptor comes from", async () => {
+  const rails = (await readFile(path.join(root, "stacks/pieces/rails.md"), "utf8")).replace(/\s+/gu, " ");
+  assert.match(rails, /\(the Rails Action Mailer guide's `SandboxEmailInterceptor`\)/u);
 });

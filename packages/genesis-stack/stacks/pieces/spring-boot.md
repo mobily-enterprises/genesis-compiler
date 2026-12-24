@@ -33,8 +33,11 @@ https://docs.spring.io/spring-boot/
   rewrites `Host` and sends `X-Forwarded-Host`, `X-Forwarded-Proto` and
   `X-Forwarded-Port`, set `server.forward-headers-strategy=native`,
   `server.tomcat.remoteip.host-header=X-Forwarded-Host` and
-  `server.tomcat.remoteip.port-header=X-Forwarded-Port`. Embedded Tomcat then
-  trusts those headers only from loopback and private internal proxies, so
+  `server.tomcat.remoteip.port-header=X-Forwarded-Port`, and
+  `server.tomcat.remoteip.internal-proxies=127\\.0\\.0\\.1|0:0:0:0:0:0:0:1`
+  (or the deployment's real proxy address), because Tomcat's default list also
+  trusts every private network address. Embedded Tomcat then trusts those
+  headers only from the proxies listed there, so
   login redirects, `ServletUriComponentsBuilder` URLs and the `Secure` session
   cookie use the browser-facing origin. Without it, Spring Security redirects
   to the loopback address. Use `framework` only for a non-Tomcat server, and
@@ -96,13 +99,20 @@ https://docs.spring.io/spring-boot/
 - A Gradle project replaces the proposals with the wrapper equivalents:
   `./gradlew` `bootRun` `--args=--server.address={host} --server.port={port}`,
   `./gradlew` `test`, and `./gradlew` `bootJar` with
-  `bootJar { archiveFileName = 'app.jar' }` serving `build/libs/app.jar`.
+  `bootJar { archiveFileName = 'app.jar' }` serving `build/libs/app.jar`; the
+  host-owned `## Connected development` default it inherits from `java`
+  becomes `gradle`.
 - Sanity checks with Spring Boot. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Spring's
   and the persistence layer's own tools, as their official documentation
   describes them: count a list's statements at a few rows and at a realistic
-  number, run test classes in parallel with a database each, and prepare test
-  databases without replaying every migration per test class. Narrow in the
+  number, run test classes in parallel without sharing rows, and prepare test
+  databases without replaying every migration per test class. On the one
+  supplied `TEST_DB_NAME`, which the database user may not be allowed to
+  copy, each parallel test runs in a transaction it rolls back
+  (`@Transactional` on the test) or each fork uses a schema of its own; a
+  database per fork, copied from one migrated template, needs a user that may
+  create databases. Narrow in the
   repository query (a derived `findBy`, `existsBy` or `countBy` method,
   `@Query`, a `Specification`), never with a stream `filter` over `findAll()`.
 - Test time limits with Spring Boot. Apply the "Tests: time limits" section

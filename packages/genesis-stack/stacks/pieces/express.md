@@ -55,15 +55,16 @@ documentation: https://expressjs.com/
   `referrerPolicy: { policy: 'same-origin' }` when the app checks `Origin`.
 - helmet sends `X-Frame-Options: SAMEORIGIN` and a Content-Security-Policy with
   `frame-ancestors 'self'`, so a development tool that shows the application
-  inside a frame on another origin stays blank. Only when `NODE_ENV` is not
-  `production`, pass `frameguard: false` and
-  `contentSecurityPolicy: { directives: { frameAncestors: null } }`; production
-  keeps both.
+  inside a frame on another origin stays blank. Only when `APP_ENV` is
+  `development`, read through the one environment module below, pass
+  `frameguard: false` and
+  `contentSecurityPolicy: { directives: { frameAncestors: null } }`; every other
+  environment keeps both.
 - Sessions use `express-session` with `secret: process.env.SESSION_SECRET`,
   generated with `openssl rand -base64 32`, supplied through the environment
   and never committed (a dotenv file holding it stays ignored); refuse to
-  start in production without it. Development may fall back to a random
-  per-process secret, which ends sessions on restart. Use
+  start without it unless `APP_ENV` is `development` or `test`, which may fall
+  back to a random per-process secret that ends sessions on restart. Use
   `cookie: { secure: 'auto', httpOnly: true, sameSite: 'lax' }`; `'auto'`
   depends on the proxy trust above. The default MemoryStore leaks and loses
   sessions on restart: production uses a persistent store backed by the app's

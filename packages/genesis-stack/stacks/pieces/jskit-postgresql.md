@@ -67,8 +67,9 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
 ## Guidance
 
 - Use the application-owned JSKIT database preparation command only after the
-  app implements it. Record that exact command in the project's Workspace
-  setup and Deployment contracts when database preparation is part of those
+  app implements it. Record that exact command as a `Prepare database` step of
+  the project's Workspace setup, which a staging host leaves out, and as the
+  Deployment's `Migrate` step, when database preparation is part of those
   operations; do not copy a command that the application does not provide.
 
 - Apply the inherited JSKIT integration guidance to `integrations.json`.
@@ -83,8 +84,13 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
   restore a stored snapshot and never replay the migrations, so it is what
   proves that every migration still builds, from empty on PostgreSQL, the schema
   the tests run on; it fails, naming what differs, when a migration builds
-  something else on each replay. An older `@jskit-ai/jskit-catalog` without the
-  command prints its usage and fails: run `jskit update`.
+  something else on each replay. Selecting this piece writes the entry only
+  into a project without a Verification section: when the project's
+  Verification lacks it, add
+  `` - Verify `migration history`: `node_modules/.bin/jskit` `migration-history` ``
+  as its last entry and as the last section of `npm run verify`. An older
+  `@jskit-ai/jskit-catalog` without the command prints its usage and fails:
+  run `npm run jskit:update`.
 
 ## Verification
 

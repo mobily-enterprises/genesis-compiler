@@ -167,6 +167,42 @@ test("each JSKIT database piece declares the full-history migration check, which
   assert.match(flat(section("Guidance")), /`npm run verify` runs exactly these sections, in the same order, browser included, and with a database piece `jskit migration-history` last/u);
 });
 
+// `stack add` writes a component's Verification only into a project without one, so a database piece added to a jskit
+// project left out the one check that replays its migrations while the Guidance called it "this piece's Verification entry".
+test("each JSKIT database piece tells the agent to add its migration-history check last when the project's Verification lacks it", async () => {
+  for (const id of ["jskit-mysql", "jskit-postgresql"]) {
+    const guidance = flat((await piece(id)).section("Guidance"));
+    assert.ok(guidance.includes("writes the entry only into a project without a Verification section: when the project's Verification "
+      + "lacks it, add `` - Verify `migration history`: `node_modules/.bin/jskit` `migration-history` `` as its last entry and as the "
+      + "last section of `npm run verify`"), id);
+  }
+});
+
+// A bare `jskit` is not on a project's PATH; JSKIT apps move to a newer release with their own script.
+test("each JSKIT database piece names the one update command the jskit piece names", async () => {
+  for (const id of ["jskit-mysql", "jskit-postgresql"]) {
+    const guidance = flat((await piece(id)).section("Guidance"));
+    assert.match(guidance, /prints its usage and fails: run `npm run jskit:update`/u, id);
+    assert.doesNotMatch(guidance, /run `jskit update`/u, id);
+  }
+});
+
+// An ordinary Prepare step runs on a staging host too, where the database comes from its own data and the Deployment's
+// Migrate; a step that prepares the development database is written `Prepare database`.
+test("each JSKIT database piece records its preparation command as a Prepare database step and the Deployment's Migrate step", async () => {
+  for (const id of ["jskit-mysql", "jskit-postgresql"]) {
+    const guidance = flat((await piece(id)).section("Guidance"));
+    assert.match(guidance, /Record that exact command as a `Prepare database` step of the project's Workspace setup, which a staging host leaves out, and as the Deployment's `Migrate` step/u, id);
+  }
+});
+
+// The piece is copied into every JSKIT project's session, where a bare `#241` reads as that project's own issue.
+test("the JSKIT pieces cite no bare issue number", async () => {
+  for (const id of ["jskit", "jskit-mysql", "jskit-postgresql", "jskit-redis", "jskit-bucket"]) {
+    assert.doesNotMatch((await piece(id)).source, /\(#\d+\)/u, id);
+  }
+});
+
 test("jskit-redis gives JSKIT's realtime its Redis by REALTIME_REDIS_URL, and points at JSKIT's own pages", async () => {
   const redis = await piece("jskit-redis");
   assert.deepEqual(redis.section("Requires").split("\n").filter((line) => line.trim()), ["- `jskit`", "- `redis`"]);
@@ -268,6 +304,9 @@ test("jskit's test databases are exactly TEST_DB_NAME and BROWSER_TEST_DB_NAME, 
   assert.match(guidance, /binds `testDatabase` to exactly `TEST_DB_NAME` and `browserTestDatabase` to exactly `BROWSER_TEST_DB_NAME`/u);
   assert.match(guidance, /`<name>_1`, `<name>_2`, \.\.\. up to the machine's test budget/u);
   assert.match(guidance, /restored from one stored snapshot/u);
+  // The snapshot's key is stated once: package-owned migrations change with the lockfile.
+  assert.match(guidance, /restore `TEST_DB_NAME` from the stored schema snapshot, rebuilt only when a migration or `package-lock\.json` changes/u);
+  assert.doesNotMatch(guidance, /keyed by a digest of the migration sources/u);
   assert.match(guidance, /browser run's `prepare` module then seeds each copy/u);
   assert.match(guidance, /`browserTestConfig\(\)` builds the production frontend once per run/u);
   // The copies are the database user's to make: MySQL reads `_` in a GRANT's database name as any one character.
@@ -351,6 +390,9 @@ test("jskit's Verification declares each section of the whole suite once, the br
   const guidance = flat(section("Guidance"));
   assert.match(guidance, /`npm run verify` runs exactly these sections, in the same order, browser included/u);
   assert.match(guidance, /a separate build entry would build twice/u);
+  // One owner builds the frontend for the browser suite: its config, once per run, never a script's `npm run build` first.
+  assert.match(guidance, /\(`npm run test:e2e`, whose `browserTestConfig\(\)` builds the production frontend, so a separate build entry would build twice\)/u);
+  assert.doesNotMatch(guidance, /which runs `npm run build` first/u);
 });
 
 // JSKIT's guide owns its size limits (files under 1,200 lines from JSKIT 0.2.137, 750 before): a number restated here

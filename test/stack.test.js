@@ -232,7 +232,7 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   assert.match(jskit.deslop, /transient command-error alerts that shift page content/u);
   assert.match(jskit.uiPass, /\/guide\/framework\/material-3/u);
   assert.match(jskit.uiPass, /\/guide\/framework\/ui-pass/u);
-  assert.match(jskit.uiPass, /must-fix at every scope \(#241\)/u);
+  assert.match(jskit.uiPass, /Navigation and Up are must-fix at every scope: plain/u);
   assert.match(jskit.uiPass, /`npx jskit check m3`/u);
   assert.match(stack.uiPass, /### `jskit`/u);
   assert.match(jskit.uiMasterclassPass, /https:\/\/m3\.material\.io\//u);

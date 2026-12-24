@@ -102,8 +102,7 @@ for PostgreSQL, MySQL and SQLite; `spring-boot-*` for PostgreSQL and MySQL)
 bind the framework's own configuration names without a password default.
 Express and Next.js have no framework ORM, so their applications declare
 database Resources in the project Stack. `express` and `nextjs` conflict because
-both propose how to run the same Node.js process. No starter templates exist for
-these frameworks yet.
+both propose how to run the same Node.js process.
 
 A proposed Workspace setup step that installs dependencies or prepares a
 database names the files its command reads after `from` (manifests, lockfiles,
@@ -115,7 +114,7 @@ and Django's `migrate`, whose installed apps can bring migrations of their own.
 ## Resource-estimate proposals
 
 JSKIT proposes a host's optional `Resource estimates` section for its concrete
-`app` output and Workspace setup. The startup, running and preparation values
+`app` and `test-app` outputs and Workspace setup. The startup, running and preparation values
 are initial planning estimates, not measured minima, reservations or memory
 limits. The consuming host owns the grammar, admission, learned consumption
 and owner settings; Genesis only materializes and transports the exact text.
@@ -131,7 +130,7 @@ policy. Neither the catalog nor the project stores host observations or limits.
 
 Each package-ecosystem language piece proposes a host's opaque
 `Connected development` section containing only
-`- Default package type: \`<type>\``:
+`` - Default package type: `<type>` ``:
 
 | Piece | Default |
 | --- | --- |

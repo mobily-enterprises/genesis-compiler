@@ -40,7 +40,7 @@ It also owns the passes: the pass listing and the requests Genesis writes for ea
 
 ## `cli` Command line
 
-Presents Genesis operations through its command-line and library entry points.
+Presents Genesis operations through its command-line and library entry points (`src/cli.js`, `src/cli-commands.js` and `src/index.js`); the `bin/genesis.js` launcher that calls them sits in the project root's `bin/`, owned by `project`.
 
 ### Source
 - Directory `src`
@@ -88,7 +88,7 @@ Provides the workflow Agent Skills Genesis installs in every project: the projec
 
 ## `project` Project support
 
-Owns root package configuration and development/support content not assigned to a nested owner: the prompt templates under `prompts/` that the `index` subsystem renders, the engineering profiles, the documentation, the Codex and OpenCode plugins, the release workflows and the changelog.
+Owns root package configuration and development/support content not assigned to a nested owner: the prompt templates under `prompts/` that the `index` subsystem renders, the engineering profiles, the documentation, the Codex and OpenCode plugins, the `bin/` launcher, the test suite under `test/` with its fixtures, the release workflows and the changelog.
 
 ### Source
 - Directory `.`

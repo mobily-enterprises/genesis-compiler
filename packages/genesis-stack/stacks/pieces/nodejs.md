@@ -133,9 +133,9 @@ Node.js package, command, module, dependency, and test conventions.
   module system, supported Node.js version, package entrypoints, and executable
   commands.
 - For optional architecture package boundaries, propose a project-owned
-  `## Package discovery` section with `### Discovery \`npm\`: Direct dependencies`,
-  `- Adapter: \`npm\``, `- Manifest: \`package.json\`` and
-  `- Package root: \`node_modules\``. These are npm's usual project defaults,
+  `## Package discovery` section with
+  `` ### Discovery `npm`: Direct dependencies ``, `` - Adapter: `npm` ``,
+  `` - Manifest: `package.json` `` and `` - Package root: `node_modules` ``. These are npm's usual project defaults,
   not a scan of every manifest or dependency tree. Declare additional manifests
   explicitly for independent packages, relative to the project; the package root
   is relative to each manifest's directory. Preserve an existing declaration.

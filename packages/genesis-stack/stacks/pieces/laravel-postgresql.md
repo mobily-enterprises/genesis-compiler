@@ -52,8 +52,8 @@ Laravel PostgreSQL connection, migration, Eloquent, and database environment con
 ## Guidance
 
 - Use Laravel's application-owned migrations and seeders. The laravel piece's
-  proposed setup runs `php artisan migrate`; production deployment runs
-  `php artisan migrate --force` in its migration step. Never use routine
+  proposed setup and its production deployment's migration step both run
+  `php artisan migrate --force --no-interaction`. Never use routine
   `migrate:fresh`.
 - Keep the project Resource contract aligned with `config/database.php` if the
   application deliberately changes Laravel's conventional environment names.

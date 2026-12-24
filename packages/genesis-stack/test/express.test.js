@@ -74,3 +74,13 @@ test("express prose is host-neutral and names the framework traps", () => {
     assert.ok(prose.includes(token), `express guidance names ${token}`);
   }
 });
+
+// The piece's own Environments rule says nothing branches on NODE_ENV; its development shortcuts read APP_ENV like the
+// rest, so `test` or a mistyped NODE_ENV never gets the relaxed framing or a throwaway session secret.
+test("express's development shortcuts read APP_ENV, never NODE_ENV", () => {
+  const guidance = section("Guidance").replace(/\s+/gu, " ");
+  assert.doesNotMatch(guidance, /when `NODE_ENV` is not `production`/u);
+  assert.match(guidance, /Only when `APP_ENV` is `development`, read through the one environment module below, pass `frameguard: false`/u);
+  assert.match(guidance, /refuse to start without it unless `APP_ENV` is `development` or `test`/u);
+  assert.doesNotMatch(guidance, /refuse to start in production without it/u);
+});

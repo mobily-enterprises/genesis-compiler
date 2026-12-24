@@ -11,7 +11,7 @@
   "bugs": {
     "url": "https://github.com/mobily-enterprises/genesis-compiler/issues"
   },
-  "homepage": "https://github.com/mobily-enterprises/genesis-compiler/tree/genesis-next/packages/genesis-stack#readme",
+  "homepage": "https://github.com/mobily-enterprises/genesis-compiler/tree/main/packages/genesis-stack#readme",
   "files": [
     "genesis.templates.json",
     "stacks"

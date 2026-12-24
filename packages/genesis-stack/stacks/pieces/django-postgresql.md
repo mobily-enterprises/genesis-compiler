@@ -64,8 +64,9 @@ https://docs.djangoproject.com/en/stable/ref/databases/
   truth; do not merge partial values from both.
 - When `TEST_DB_NAME` is supplied, set `DATABASES["default"]["TEST"]["NAME"]`
   to it and run tests with `--keepdb`: Django then reuses the existing
-  database instead of needing permission to create one. Without it, the test
-  role needs `CREATEDB`.
+  database, so a serial run needs no permission to create one. `--parallel`
+  clones it once per process (`<name>_1`, `<name>_2`, ...), so a parallel run,
+  like any run without `TEST_DB_NAME`, needs a test role with `CREATEDB`.
 - Keep schema changes in Django migrations; avoid raw SQL schema edits
   outside `RunSQL` operations committed with the app.
 - Sanity checks with Django and PostgreSQL: the django and postgresql pieces'

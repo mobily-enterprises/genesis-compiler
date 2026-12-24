@@ -139,8 +139,8 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Verification declares each section of the whole suite as its own entry,
   cheapest first: `jskit check`, lint, the Node tests (`npm test`: unit and
   database files), the client tests, then the browser suite on the production
-  build (`npm run test:e2e`, which runs `npm run build` first, so a separate
-  build entry would build twice). `npm run verify` runs exactly these sections,
+  build (`npm run test:e2e`, whose `browserTestConfig()` builds the production
+  frontend, so a separate build entry would build twice). `npm run verify` runs exactly these sections,
   in the same order, browser included, and with a database piece `jskit
   migration-history` last: it is the whole suite a pass or a person runs at
   the end. Each section takes its concurrency from the machine's test budget
@@ -150,8 +150,8 @@ https://mobily-enterprises.github.io/jskit-ai/
   `.agents/skills/genesis-project/references/sanity-checks.md` with JSKIT's
   mechanics, described at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/sanity-checks`.
-  Integration tests restore `TEST_DB_NAME` from a stored schema snapshot keyed
-  by a digest of the migration sources, as
+  Integration tests restore `TEST_DB_NAME` from the stored schema snapshot,
+  rebuilt only when a migration or `package-lock.json` changes, as
   `https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/database-layer#integration-test-databases`
   describes; list, batch and write paths compare their query counts at
   realistic sizes, as
@@ -458,7 +458,7 @@ https://mobily-enterprises.github.io/jskit-ai/
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/ui-pass`
   completely, then follow the method for the resolved scope: the changes, a
   section, or the whole app.
-- Navigation and Up are must-fix at every scope (#241): plain
+- Navigation and Up are must-fix at every scope: plain
   `npx jskit check`, which `npm run verify` runs, fails on every `nav/*` rule.
 - Run `npx jskit check m3` on the scope (the changed UI files, the section's
   directory, or no paths for the whole app) until it reports nothing, and
@@ -619,7 +619,7 @@ https://mobily-enterprises.github.io/jskit-ai/
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3#a-finished-screen`:
   a flat or text-only screen, with no icons, no colour role carrying meaning
   or no focal point, is a finding however many rules it keeps.
-- Navigation and Up are must-fix (#241). After each step run
+- Navigation and Up are must-fix. After each step run
   `npx jskit check m3` on the step's UI files until it reports nothing and
   `npx jskit check` until it passes, with the focused tests of what changed.
 - Take the screenshots as JSKIT's UI pass method does (`emulateMedia` for the

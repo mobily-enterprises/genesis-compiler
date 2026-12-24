@@ -53,8 +53,8 @@ the `files` bucket of JSKIT's `runtime.storage` (`JSKIT_STORAGE_DRIVER` and the
 `JSKIT_STORAGE_S3_*` settings, the endpoint allowed to stay empty). Neither
 proposes an Environment default: the environment supplies every value, and
 without a bucket's settings the application keeps its default storage.
-JSKIT also proposes an opaque `Resource estimates` section for its app output
-and preparation. Node and Vue provide adoption guidance without another competing
+JSKIT also proposes an opaque `Resource estimates` section for its `app` and
+`test-app` outputs and preparation. Node and Vue provide adoption guidance without another competing
 section. The consumer owns memory grammar and policy; Genesis continues to return
 only static text and its normal composition diagnostics.
 Each package-ecosystem language piece, and Laravel, separately proposes a
@@ -66,8 +66,16 @@ metadata and a complete executable recipe; Genesis does not interpret either.
 Existing project sections win. A current-format project missing this newly
 proposed section keeps reading its Stack; the proposal stays pending until the
 project explicitly reconciles its selected Stack, never a runtime default.
-Piece prose stays host-neutral: it names opaque sections as host-owned without
-explaining any host's grammar. Technology run conventions live in ordinary
+The prose of the Django, Express, Next.js, Rails and Spring Boot pieces and
+their database integrations names no host: each one's own test refuses
+`vibe64`, `preview` and `managed` there. A piece whose technology a host
+connects, packages or previews may say what that host does and quote the
+host-owned lines it proposes: each package-ecosystem language piece and
+Laravel name Vibe64 as the host that performs its connected package type's
+treatment and describe that treatment, which `package.test.js` requires;
+Node and Python quote a publishing `## Packaging` declaration, and Next.js
+and JSKIT a phone one; and JSKIT gives its `#### Preview identity` block and
+the Vibe64 command that runs its browser suite against `test-app`. Technology run conventions live in ordinary
 Guidance: JSKIT's test-database identities and incremental browser-test
 startup, and its production mode (`NODE_ENV=production`), which its proposed
 `Deployment` sets on the Serve step only because JSKIT never sets it and

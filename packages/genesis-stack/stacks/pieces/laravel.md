@@ -109,7 +109,10 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
     as a development dependency and run `php artisan test --parallel`: each
     process gets its own `<database>_test_<token>` database, which Laravel
     creates, so the database user needs permission to create databases, and
-    `ParallelTesting::token()` names per-process ports and directories. After a
+    `ParallelTesting::token()` names per-process ports and directories. The
+    proposed Verification runs plain `php artisan test` only because a new app
+    lacks paratest: once it is installed, the project's Verification runs
+    `php artisan test --parallel` too. After a
     run, read `php artisan test --profile` (the ten slowest tests). Keep
     `--stop-on-failure` for diagnosis runs.
   - Feature tests use `RefreshDatabase`, which migrates only when the schema is
@@ -119,8 +122,8 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
     configuration once per run.
   - Tests never use `.env`'s database: `phpunit.xml` and `.env.testing` name a
     test database for `APP_ENV=testing`.
-  - Keep `config/app.php`'s fail-closed defaults (`APP_ENV` falls back to
-    `production`, `APP_DEBUG` to `false`), and never deploy `APP_DEBUG=true`.
+  - Keep `config/app.php`'s fail-closed `APP_DEBUG` default (`false`), and
+    never deploy `APP_DEBUG=true`.
   - Authorization runs only where it is called: `Gate::authorize`, the `can`
     middleware or `$user->can`. Policy discovery only finds the policy class.
     Test each action with a user who must be refused.
@@ -168,8 +171,12 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   token, answers only for `testing`): `phpunit.xml` sets
   `<env name="APP_ENV" value="testing" force="true"/>`, since without `force`
   a shell's `APP_ENV` wins, and Laravel then loads `.env.testing`. A service
-  provider refuses to boot on any name but `development`, `testing`,
-  `staging` and `production`. Deployed environments, staging included, set
+  provider refuses to boot, naming the fix, on a missing or unknown name: any
+  but `development`, `testing`, `staging` and `production`. It reads
+  `config('app.declared_env')`, which `config/app.php` sets to
+  `env('APP_ENV')` without a fallback so it survives `config:cache`, because
+  `app.env` falls back to `production` and would start an unnamed app as
+  production. Deployed environments, staging included, set
   `APP_DEBUG=false`. Development keeps `MAIL_MAILER=log`;
   staging calls `Mail::alwaysTo(...)` with its test address from a service
   provider's `boot` when `$this->app->environment('staging')`, which also
