@@ -2,7 +2,7 @@ import path from 'node:path';
 import { connectArchitectureObservations, ENTRY_POINT_KINDS } from './architecture-observations.js';
 import { buildCityPresentation } from './city-presentation.js';
 import { GenesisError } from './errors.js';
-import { sha256, stableJson } from './utils.js';
+import { compareText, sha256, stableJson } from './utils.js';
 
 const owns = (root, file) => root === '.' || file.startsWith(`${root}/`);
 // Function and call tables live in the call web; Machine City keeps the rest.
@@ -45,7 +45,7 @@ const READABLE_ARCHITECTURE_SCHEMAS = Object.freeze(['genesis.architecture.v1', 
 // unexplained project's initial inventory; they never split an authored owner.
 export function buildArchitectureFacts({ machine, subsystemMap, program = null, uiDiscovery, packageDiscovery, packages: discoveredPackages = [], stackHash, diagnostics = [], observations = null, previous = null, inventory = [], cityRegions = [] }) {
   const indexedPaths = new Set(machine.buildings.map(file => file.path));
-  const sourceFiles = [...machine.buildings, ...inventory.filter(file => !indexedPaths.has(file.path)).map(file => ({ ...file, id: `file:${file.path}`, title: path.posix.basename(file.path), language: 'unknown', analysis: 'unsupported', functionIds: [], dependencies: [] }))].sort((a, b) => a.path.localeCompare(b.path));
+  const sourceFiles = [...machine.buildings, ...inventory.filter(file => !indexedPaths.has(file.path)).map(file => ({ ...file, id: `file:${file.path}`, title: path.posix.basename(file.path), language: 'unknown', analysis: 'unsupported', functionIds: [], dependencies: [] }))].sort((a, b) => compareText(a.path, b.path));
   const presentation = inventory.length ? buildCityPresentation({ files: sourceFiles, districts: [], regions: cityRegions }) : { regions: machine.presentationRegions, campuses: machine.presentationCampuses };
   const authored = new Map((subsystemMap?.subsystems || []).filter(entry => entry.sourceRoot).map(entry => [entry.sourceRoot, entry]));
   const regions = new Map(presentation.regions.map(entry => [entry.id, entry]));
@@ -60,7 +60,7 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
   const subsystems = [...roots.values()].map(entry => {
     const authoredEntry = authored.get(entry.root);
     return { id: `directory:${entry.root}`, root: entry.root, title: authoredEntry?.title || (entry.root === '.' ? 'Project' : path.posix.basename(entry.root)), description: authoredEntry?.description || '', authoredId: authoredEntry?.id || null, program: authoredEntry?.program || [], dataOwned: authoredEntry?.dataOwned || [], dataUsed: authoredEntry?.dataUsed || [], provenance: entry.provenance, fileIds: [], parentId: null };
-  }).sort((a, b) => b.root.length - a.root.length || a.root.localeCompare(b.root));
+  }).sort((a, b) => b.root.length - a.root.length || compareText(a.root, b.root));
   const authoritative = subsystems.filter(entry => entry.provenance !== 'fallback');
   const fallback = subsystems.filter(entry => entry.provenance === 'fallback');
   const files = sourceFiles.map(file => {
@@ -138,7 +138,7 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
   const snapshotId = sha256(stableJson({ sourceHash, stackHash, subsystemIdentity: subsystemMap?.identity || null, programHash: program?.programHash, packages, observations: ui }));
   return {
     schema: ARCHITECTURE_SCHEMA, snapshotId, codeHash: machine.codeHash, sourceHash, stackHash,
-    subsystems: visibleSubsystems.sort((a, b) => a.root.localeCompare(b.root)), files, symbols, relations,
+    subsystems: visibleSubsystems.sort((a, b) => compareText(a.root, b.root)), files, symbols, relations,
     ui, packages, packageIdentity, program: programFacts,
     uiDiscovery: uiDiscovery || { status: 'unconfigured', discoveries: [] },
     packageDiscovery: packageDiscovery || { status: 'unconfigured', discoveries: [] },

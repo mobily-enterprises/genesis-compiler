@@ -21,7 +21,7 @@ import { CITY_SCHEMA_VERSION, MACHINE_CITY_SCHEMA, PROGRAM_CITY_SCHEMA } from '.
 import { gitVisibleFileStates } from './project-files.js';
 import { stackPackageRoots } from './source-size.js';
 import { readStack } from './stack.js';
-import { sha256, stableJson, stableJsonParts } from './utils.js';
+import { compareText, sha256, stableJson, stableJsonParts } from './utils.js';
 
 export const MACHINE_CITY_PATH = '.genesis/machine-city.json';
 export const PROGRAM_CITY_PATH = '.genesis/program-city.json';
@@ -155,10 +155,10 @@ function mergeIndexedFiles(contributions) {
     }
   }
   return {
-    files: [...files.values()].sort((left, right) => left.path.localeCompare(right.path)),
+    files: [...files.values()].sort((left, right) => compareText(left.path, right.path)),
     symbols,
     functions: functions.sort((left, right) => (
-      left.path.localeCompare(right.path) || left.line - right.line || left.qualifiedName.localeCompare(right.qualifiedName)
+      compareText(left.path, right.path) || left.line - right.line || compareText(left.qualifiedName, right.qualifiedName)
     )),
   };
 }

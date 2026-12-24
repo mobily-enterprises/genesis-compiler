@@ -499,3 +499,17 @@ test('JSKIT emits exact Machine City regions and package campuses without host i
   );
   assert.equal(byPath.get('scripts/release.js').presentationRegionId, 'everything-else');
 });
+
+test('Machine City orders files and functions the same under every locale', async (t) => {
+  // Danish collation sorts `aa` (å) after `z`; code-unit order puts it first, on every host.
+  const root = await testProject(t, { files: Object.fromEntries(['aa.js', 'b.js', 'z.js'].map((file) => [file, `export function f${file[0]}() { return 1; }\n`])) });
+  const script = `const { indexCodebase } = await import(${JSON.stringify(new URL('../src/index.js', import.meta.url).href)});
+const { machine, functions } = await indexCodebase({ projectRoot: ${JSON.stringify(root)}, write: false });
+process.stdout.write(JSON.stringify({ codeHash: machine.codeHash, files: machine.architecture.files.map(file => file.path), functions: functions.map(entry => entry.path) }));`;
+  const run = async (locale) => JSON.parse((await exec(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, LANG: locale, LC_ALL: locale, LC_COLLATE: locale },
+  })).stdout);
+  const [plain, danish] = [await run('C'), await run('da_DK.UTF-8')];
+  assert.deepEqual(plain.files.filter((file) => file.endsWith('.js')), ['aa.js', 'b.js', 'z.js']);
+  assert.deepEqual(danish, plain);
+});

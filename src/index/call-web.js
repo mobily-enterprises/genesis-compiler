@@ -4,7 +4,7 @@ import path from 'node:path';
 import { CALL_CERTAINTIES, CALL_METHODS, EXACT_CALL_METHODS, FUNCTION_KINDS, MAX_CALLEE_LENGTH, MAX_CALL_TARGETS, MAX_CALLS_PER_FILE, functionId } from './architecture-observations.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
-import { sha256 } from './utils.js';
+import { compareText, sha256 } from './utils.js';
 
 export const CALL_WEB_SCHEMA = 'genesis.call-web.v1';
 export const CALL_WEB_PATH = '.genesis/call-web.json';
@@ -332,7 +332,7 @@ export function buildCallWeb({ architecture, extractions, machineFunctions = [],
 
   // Each file's module code comes first, then its functions by position.
   functions.sort((left, right) => filesByPath.get(left.file).index - filesByPath.get(right.file).index
-    || Number(right.kind === 'module') - Number(left.kind === 'module') || comparePoints(left.start, right.start) || left.id.localeCompare(right.id));
+    || Number(right.kind === 'module') - Number(left.kind === 'module') || comparePoints(left.start, right.start) || compareText(left.id, right.id));
   const indexById = new Map(functions.map((entry, index) => [entry.id, index]));
   calls.sort((left, right) => indexById.get(left.fromId) - indexById.get(right.fromId) || comparePoints(left.site.start, right.site.start) || comparePoints(left.site.end, right.site.end));
   const bridges = [];

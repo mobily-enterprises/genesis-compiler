@@ -3,7 +3,7 @@ import { access, readFile, readdir, rm, rmdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { runGitText } from './process.js';
-import { writeFileAtomic } from './utils.js';
+import { compareText, writeFileAtomic } from './utils.js';
 
 export const EXTRACTION_CACHE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const STORE_BATCH = 64;
@@ -34,7 +34,7 @@ export async function loadExtractions(root, entries) {
       }
     }));
   }
-  return { values, misses: misses.sort((left, right) => left.path.localeCompare(right.path)) };
+  return { values, misses: misses.sort((left, right) => compareText(left.path, right.path)) };
 }
 
 /** Entries without a cache file. Only presence is checked; nothing is read. */
@@ -49,7 +49,7 @@ export async function absentExtractions(entries) {
       }
     }));
   }
-  return absent.sort((left, right) => left.path.localeCompare(right.path));
+  return absent.sort((left, right) => compareText(left.path, right.path));
 }
 
 export async function storeExtractions(entries) {

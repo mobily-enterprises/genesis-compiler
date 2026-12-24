@@ -79,6 +79,11 @@ export function* stableJsonParts(value, depth = 0) {
   if (depth === 0) yield '\n';
 }
 
+/** Orders text by its UTF-16 code units: the same on every host, whatever its locale (localeCompare is not). */
+export function compareText(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 export function uniqueSorted(values = []) {
   return [...new Set(values)].sort();
 }

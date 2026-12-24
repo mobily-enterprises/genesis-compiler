@@ -2,7 +2,7 @@ import { open, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { ENTRY_POINT_KINDS } from './architecture-observations.js';
-import { sha256 } from './utils.js';
+import { compareText, sha256 } from './utils.js';
 
 export const MAX_ENTRY_POINTS = 20_000;
 export const MAX_TEST_ENTRY_POINTS = 5_000;
@@ -247,7 +247,7 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
 
 /** Applies the 20,000 total / 5,000 test caps in a stable order. */
 export function capEntryPoints(entries, { total = MAX_ENTRY_POINTS, tests = MAX_TEST_ENTRY_POINTS } = {}) {
-  const sorted = [...entries].sort((left, right) => KIND_ORDER.get(left.kind) - KIND_ORDER.get(right.kind) || left.file.localeCompare(right.file) || left.id.localeCompare(right.id));
+  const sorted = [...entries].sort((left, right) => KIND_ORDER.get(left.kind) - KIND_ORDER.get(right.kind) || compareText(left.file, right.file) || compareText(left.id, right.id));
   let testCount = 0;
   const kept = sorted.filter(entry => entry.kind !== 'test' || ++testCount <= tests).slice(0, total);
   const truncated = kept.length < sorted.length;

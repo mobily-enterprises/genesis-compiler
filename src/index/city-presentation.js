@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { compareText } from './utils.js';
 
 function presentationRegionForPath(filePath, regions) {
   return regions.find((region) => (
@@ -76,7 +77,7 @@ export function buildCityPresentation({ districts = [], files = [], regions = []
   return {
     campuses: [...mutableCampuses.values()]
       .filter(({ buildingCount }) => buildingCount > 0)
-      .sort((left, right) => left.id.localeCompare(right.id)),
+      .sort((left, right) => compareText(left.id, right.id)),
     placementForPath: (filePath = '') => placements.get(filePath) || resolvePlacement(filePath),
     regions: [...mutableRegions.values()],
   };
