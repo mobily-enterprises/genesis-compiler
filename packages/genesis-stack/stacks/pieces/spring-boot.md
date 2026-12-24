@@ -33,8 +33,11 @@ https://docs.spring.io/spring-boot/
   rewrites `Host` and sends `X-Forwarded-Host`, `X-Forwarded-Proto` and
   `X-Forwarded-Port`, set `server.forward-headers-strategy=native`,
   `server.tomcat.remoteip.host-header=X-Forwarded-Host` and
-  `server.tomcat.remoteip.port-header=X-Forwarded-Port`. Embedded Tomcat then
-  trusts those headers only from loopback and private internal proxies, so
+  `server.tomcat.remoteip.port-header=X-Forwarded-Port`, and
+  `server.tomcat.remoteip.internal-proxies=127\\.0\\.0\\.1|0:0:0:0:0:0:0:1`
+  (or the deployment's real proxy address), because Tomcat's default list also
+  trusts every private network address. Embedded Tomcat then trusts those
+  headers only from the proxies listed there, so
   login redirects, `ServletUriComponentsBuilder` URLs and the `Secure` session
   cookie use the browser-facing origin. Without it, Spring Security redirects
   to the loopback address. Use `framework` only for a non-Tomcat server, and

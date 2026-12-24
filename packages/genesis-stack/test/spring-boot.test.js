@@ -133,6 +133,14 @@ test("only the spring-boot piece names a forward-headers strategy", async () => 
   assert.match((await piece("kotlin")).replace(/\s+/gu, " "), /For Spring Boot select `spring-boot`; its piece owns the framework traps\./u);
 });
 
+// Tomcat's default internal proxies include every private network range, wider than the loopback proxy java's rule trusts.
+test("spring-boot trusts forwarded headers only from the proxies it lists", async () => {
+  const guidance = section(await piece("spring-boot"), "Guidance").replace(/\s+/gu, " ");
+  assert.ok(guidance.includes("`server.tomcat.remoteip.internal-proxies=127\\\\.0\\\\.0\\\\.1|0:0:0:0:0:0:0:1`"));
+  assert.match(guidance, /trusts those headers only from the proxies listed there/u);
+  assert.doesNotMatch(guidance, /loopback and private internal proxies/u);
+});
+
 // The test databases the Spring database pieces supply are one name the user may not copy.
 test("spring-boot says how parallel test classes share the one supplied test database", async () => {
   const guidance = section(await piece("spring-boot"), "Guidance").replace(/\s+/gu, " ");
