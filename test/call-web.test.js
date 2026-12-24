@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { ARCHITECTURE_OBSERVATIONS_SCHEMA, CALL_WEB_SCHEMA, indexCodebase, readCallWeb, validateCallWeb } from '../src/index.js';
 import { validateArchitectureFacts } from '../src/index/architecture.js';
 import { sha256 } from '../src/index/utils.js';
-import { usageWebProject } from './helpers.js';
+import { usageWebProject, withoutParsers } from './helpers.js';
 
 const CALL_WEB = '.genesis/call-web.json';
 const MACHINE_CITY = '.genesis/machine-city.json';
@@ -209,6 +209,16 @@ test('a bare call to a package-bound name is dropped even when the file declares
     const fromFile = web.calls.filter(call => web.files[web.functions[call.from].file].path === file);
     assert.deepEqual(fromFile.map(call => call.callee), [], language);
   }
+});
+
+test('selected-language files without call sites make function and call coverage partial', async t => {
+  const root = await usageWebProject(t, 'python');
+  const offline = await withoutParsers(t, () => indexCodebase({ projectRoot: root, callWeb: true }));
+  assert.ok(offline.callWeb.files.some(file => file.path.endsWith('.py') && file.coverage === 'none'));
+  assert.equal(offline.machine.architecture.capabilities.functions, 'partial');
+  assert.equal(offline.machine.architecture.capabilities.calls, 'partial');
+  const online = (await indexCodebase({ projectRoot: root, callWeb: true })).machine.architecture.capabilities;
+  assert.deepEqual([online.functions, online.calls], ['complete', 'complete']);
 });
 
 test('the call web is written with Machine City and read back by its identity', async t => {

@@ -362,16 +362,19 @@ async function prepareCallSites(root, indexers, files) {
 async function readCallSites(root, indexers, files, callSites, signal) {
   const { values, misses } = await loadExtractions(callSites.cacheRoot, callSites.candidates);
   const late = misses.filter(entry => !callSites.misses.includes(entry));
+  const diagnostics = [];
   if (late.length) {
     const locations = new Map(late.map(entry => [entry.path, entry.location]));
-    const { contributions } = await extractCodeIndexes({ indexers, files: files.filter(file => locations.has(file.path)), projectRoot: root, signal, callSites: [...locations.keys()] });
+    const extraction = await extractCodeIndexes({ indexers, files: files.filter(file => locations.has(file.path)), projectRoot: root, signal, callSites: [...locations.keys()] });
+    const { contributions } = extraction;
+    diagnostics.push(...extraction.diagnostics);
     const extracted = contributions.flatMap(contribution => contribution.files).filter(file => file.callSites);
     for (const file of extracted) values.set(file.path, file.callSites);
     await storeExtractions(extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
     callSites.misses.push(...late);
     callSites.extracted += extracted.length;
   }
-  return values;
+  return { values, diagnostics };
 }
 
 function functionMatches(entry, queries) {
@@ -507,14 +510,23 @@ export async function buildProjectIndex({
   let callWebSource = null;
   architecture.callWeb = null;
   if (callSites) {
-    const extractions = await readCallSites(root, indexers, files, callSites, signal);
+    const { values: extractions, diagnostics: lateDiagnostics } = await readCallSites(root, indexers, files, callSites, signal);
+    // A late re-extraction's diagnostics join this build's extraction diagnostics, which Machine City saves.
+    diagnostics.push(...lateDiagnostics);
+    if (lateDiagnostics.length && machine.status === 'current') machine.status = 'completed-with-warning';
     const built = buildCallWeb({ architecture, extractions, machineFunctions: functions, observations, sourceIdentity: architecture.sourceHash });
     callWebDocument = built.document;
     callWebSource = stableJson(callWebDocument, { space: 0 });
     architecture.callWeb = { path: CALL_WEB_PATH, identity: sha256(callWebSource), sourceIdentity: architecture.sourceHash, counts: built.counts, coverage: built.coverage };
     const adapterCoverage = name => observations?.capabilities?.[name];
-    architecture.capabilities.functions = adapterCoverage('functions') === 'partial' ? 'partial' : 'complete';
-    architecture.capabilities.calls = built.truncated.length || adapterCoverage('calls') === 'partial' ? 'partial' : 'complete';
+    // A selected-language file that could not be extracted (its parser, read, size or worker failed) has no call
+    // sites, so neither its functions nor its calls are known.
+    const failed = new Set(diagnostics.map(entry => entry.path));
+    const indexerFailed = diagnostics.some(entry => entry.code === 'CODE_INDEXER_FAILED');
+    const candidatePaths = new Set(callSites.candidates.map(entry => entry.path));
+    const missing = built.document.files.some(file => file.coverage === 'none' && candidatePaths.has(file.path) && (indexerFailed || failed.has(file.path)));
+    architecture.capabilities.functions = missing || adapterCoverage('functions') === 'partial' ? 'partial' : 'complete';
+    architecture.capabilities.calls = missing || built.truncated.length || adapterCoverage('calls') === 'partial' ? 'partial' : 'complete';
     architecture.entryPoints = attachEntryFunctions(discovered.entries, callWebDocument);
   } else if (callWeb) {
     architecture.capabilities.functions = 'unconfigured';

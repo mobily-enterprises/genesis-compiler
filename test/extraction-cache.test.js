@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
-import os from 'node:os';
+import { mkdir, readFile, readdir, rename, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -8,7 +7,7 @@ import { indexCodebase } from '../src/index.js';
 import { extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
 import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
-import { usageWebProject } from './helpers.js';
+import { usageWebProject, withoutParsers } from './helpers.js';
 
 test('call sites are extracted once per content and extractor identity', async t => {
   const root = await usageWebProject(t, 'python');
@@ -116,16 +115,6 @@ test('the cache lives in the Git common directory and prunes unused old entries'
   await indexCodebase({ projectRoot: root, callWeb: true });
   assert.deepEqual((await readdir(path.dirname(kept.location))).includes(path.basename(kept.location)), false);
 });
-
-// Runs `operation` with no installed parser and automatic installation off, as offline.
-async function withoutParsers(t, operation) {
-  const empty = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-parsers-'));
-  t.after(() => rm(empty, { recursive: true, force: true }));
-  const saved = { GENESIS_PARSER_ROOT: process.env.GENESIS_PARSER_ROOT, GENESIS_PARSER_AUTO_INSTALL: process.env.GENESIS_PARSER_AUTO_INSTALL };
-  Object.assign(process.env, { GENESIS_PARSER_ROOT: empty, GENESIS_PARSER_AUTO_INSTALL: '0' });
-  try { return await operation(); }
-  finally { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
-}
 
 test('call sites of a file whose parser was unavailable are extracted again', async t => {
   const root = await usageWebProject(t, 'python');
