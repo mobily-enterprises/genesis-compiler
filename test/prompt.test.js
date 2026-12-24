@@ -1422,7 +1422,8 @@ test('a record that landed with later work marks the commit carrying it, and --a
     assert.deepEqual({ commit: since.commit, commitsSince: since.commitsSince }, { commit: await shortOf(saved), commitsSince: 8 }, id);
   }
   const sincePrompt = (await generatePrompt({ projectRoot: root, task: 'review', request: (await listed('review')).runs[1].request })).prompt;
-  assert.match(sincePrompt, new RegExp(`Start from those changes: the ranges the Genesis \`inspect changes --since ${await shortOf(saved)}\` operation lists`, 'u'));
+  // The review's inventory leaves out its declared test files (24 Dec 2026, review).
+  assert.match(sincePrompt, new RegExp(`Start from those changes: the ranges the Genesis \`inspect changes --since ${await shortOf(saved)} --pass review\` operation lists`, 'u'));
 });
 
 // Records Genesis wrote before 1.10.50, as each pass's own last step: a bare time.
