@@ -352,9 +352,10 @@ describe('the status folds each kind of event a host shows', () => {
 });
 
 // 24 Dec 2026 (review): every logged step measured each settled pass against HEAD again, two Git processes a pass,
-// though passes that found nothing settle at the commit the one before them did. A step and a read of the run measure
-// each distinct seen-through commit once, and never grow with the events logged: the same Git processes after 2 events
-// as after 200, and with one settled pass as with ten settled at one commit.
+// though passes that found nothing settle at the commit the one before them did. A read of the run measures each
+// distinct seen-through commit once (a step such as item-done measures none, the test below), and neither grows with
+// the events logged: the same Git processes after 2 events as after 200, and with one settled pass as with ten settled
+// at one commit.
 test('logging a step and inspecting the run cost the same Git processes after 2 events as after 200, and for one settled pass as for ten at one commit', async (t) => {
   const passes = MASTER_PASS.order;
   const running = passes.at(-1);
@@ -383,4 +384,41 @@ test('logging a step and inspecting the run cost the same Git processes after 2 
   const counts = Object.values(work);
   assert.ok(counts[0].step > 0 && counts[0].read > 0, JSON.stringify(counts[0]));
   assert.deepEqual(counts.slice(1), counts.slice(1).map(() => counts[0]), JSON.stringify(work));
+});
+
+// 24 Dec 2026 (review, the owner's answer to question 20): `item-done` is logged once per file a pass reads, and each
+// logged step measured `behindBy` for every distinct seen-through commit, up to about 22 Git processes per file late in
+// a Master pass. A logged step writes the status without measuring it, whatever the passes settled at; `settled`,
+// `pass-end` and `end` measure it; `inspect run` measures it against HEAD on each read.
+test('a logged step measures behindBy only on settled, pass-end and end, and inspect run on each read', async (t) => {
+  const passes = MASTER_PASS.order;
+  const running = passes.at(-1);
+  const work = {};
+  for (const commits of [1, 5]) {
+    const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+    const start = await commit(root, 'src/b.js', 'b\n', 'Start');
+    const log = async (event) => (await logPassRunEvent({ projectRoot: root, run: 'master-pass', event })).status;
+    const written = async () => JSON.parse(await readFile(path.join(root, '.git/genesis/passes/master-pass.json'), 'utf8'));
+    await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes });
+    // Each of the first passes settled at a commit of its own.
+    for (const [index, pass] of passes.slice(0, commits).entries()) {
+      await log({ kind: 'settled', pass, seenThrough: await commit(root, 'src/a.js', `a ${index}\n`, `Work ${index}`) });
+      assert.equal((await written()).passes.find(({ id }) => id === pass).behindBy.commits, 0, 'settled measures');
+    }
+    await log({ kind: 'pass-start', pass: running, runKind: 'full', from: start, itemsTotal: 2 });
+    await commit(root, 'src/c.js', 'c\n', 'Later work');
+    const step = await countedWork(() => log({ kind: 'item-done', pass: running, item: 'src/a.js' }));
+    assert.ok((await written()).passes.every(({ behindBy }) => behindBy === null), 'a step writes no behindBy');
+    const read = await inspectPassRun({ projectRoot: root });
+    assert.deepEqual(read.passes.slice(0, commits).map(({ behindBy }) => behindBy.commits), Array.from({ length: commits }, (_, index) => commits - index));
+    work[commits] = step.git;
+    const end = await commit(root, 'src/a.js', 'a done\n', 'Done');
+    await log({ kind: 'pass-end', pass: running, runKind: 'full', to: end, itemsTotal: 2, itemsDone: 2 });
+    assert.equal((await written()).passes[0].behindBy.commits, commits + 1, 'pass-end measures');
+    await commit(root, 'src/c.js', 'c later\n', 'After the pass');
+    await log({ kind: 'end', state: 'finished' });
+    assert.equal((await written()).passes[0].behindBy.commits, commits + 2, 'end measures');
+  }
+  t.diagnostic(`Git processes per item-done step: ${JSON.stringify(work)}`);
+  assert.equal(work[5], work[1], JSON.stringify(work));
 });

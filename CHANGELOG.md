@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A logged pass-run step measures each pass's `behindBy` only on `settled`, `pass-end` and `end`, no longer on every `item-done`; `inspect run` still measures it on each read.
+
 ## 1.10.69
 
 Fixes from a Review pass that read all of Genesis, each with a test that failed

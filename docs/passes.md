@@ -726,7 +726,10 @@ running pass shows done of total. Each pass says whether a run of its own (full
 or since) has ended (`fullRunDone`, named before runs since a commit existed), and `counts` gives `{ passes, fullRunDone, settledAtHead }`:
 "settled" means a pass has seen the code through some commit; settled at HEAD
 means it has seen the code as it is now. `behindBy` is measured against HEAD
-each time the status is read, never kept from when it was written. A run
+each time the status is read, never kept from when it was written; the status
+file itself holds it as measured by its last `settled`, `pass-end` or `end`
+event, and null after any other step (an `item-done` is logged once per file a
+pass reads), so a host takes it from `inspect run`. A run
 logged by Genesis 1.10.66 or earlier, with catch-up rounds, still reads: its
 `catch-up-start` and `catch-up-end` events are left out of the status, and its
 catch-up runs stay runs of kind `catch-up`.
