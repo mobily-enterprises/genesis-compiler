@@ -50,7 +50,7 @@ async function repository(t) {
 
 // Verification evidence names the code by these identities: one that changed on staging or committing would read
 // verified code as stale, and one Git does not record (a mode, a link's target) would miss a change.
-test('file identities are Git\'s own for plain, executable and linked files, untracked, staged and committed', { skip: process.platform === 'win32' }, async (t) => {
+test('file identities are Git\'s own for plain, executable and linked files, untracked, staged and committed', { skip: process.platform === 'win32' && 'executable modes and symbolic links' }, async (t) => {
   const { root, git } = await repository(t);
   await writeFile(path.join(root, 'plain.txt'), 'plain\n');
   await writeFile(path.join(root, 'run.sh'), '#!/bin/sh\n');

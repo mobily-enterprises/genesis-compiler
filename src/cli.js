@@ -443,6 +443,9 @@ function namedItems(label, values) {
   for (const value of values) line(process.stdout, `  - ${value}`);
 }
 
+// What `passes done` says the passes it leaves unrecorded keep.
+const keepEntries = (passes) => (passes.length === 1 ? 'it keeps its entry' : 'they keep their entries');
+
 function writeCheck(result) {
   const format = result.projectFormat;
   const version = format.projectVersion === null ? format.status : format.projectVersion;
@@ -603,8 +606,8 @@ function writeResult(command, result) {
     const committed = result.committed ? `, committed as ${result.committed}` : '';
     const counts = result.commit ? '' : '; it counts from the commit that carries it';
     if (result.recorded.length) line(process.stdout, `${result.recorded.join(', ')}: recorded ${result.lastRun}${at} in ${result.changedFiles.join(', ')}${committed}${counts}`);
-    if (result.notRecorded?.length) line(process.stdout, `${result.notRecorded.join(', ')}: not recorded, with no seen-through commit; they keep their entries`);
-    if (result.skipped?.length) line(process.stdout, `${result.skipped.join(', ')}: skipped by the run, not recorded; ${result.skipped.length === 1 ? 'it keeps its entry' : 'they keep their entries'}`);
+    if (result.notRecorded?.length) line(process.stdout, `${result.notRecorded.join(', ')}: not recorded, with no seen-through commit; ${keepEntries(result.notRecorded)}`);
+    if (result.skipped?.length) line(process.stdout, `${result.skipped.join(', ')}: skipped by the run, not recorded; ${keepEntries(result.skipped)}`);
     return;
   }
   if (command === 'inspect' && result.inspection === 'skills') {
