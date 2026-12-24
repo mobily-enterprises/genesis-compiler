@@ -313,12 +313,14 @@ test('a project City exclusions section adds its Ignore globs to the component e
 });
 
 test('a project City exclusions section rejects anything but distinct canonical Ignore globs', async (t) => {
-  for (const lines of [
-    [],
-    ['- Ignore `../examples/**`'],
-    ['- Ignore `examples/[ab]/**`'],
-    ['- Ignore `examples/**`', '- Ignore `examples/**`'],
-    ['- Match `examples` as `Examples`: `examples/**`'],
+  const unsafe = '## City exclusions ignore patterns must be canonical project-relative globs using only * and ** wildcards.';
+  const distinct = '## City exclusions needs distinct Ignore entries or `- Nothing.`.';
+  for (const [lines, message] of [
+    [[], distinct],
+    [['- Ignore `../examples/**`'], unsafe],
+    [['- Ignore `examples/[ab]/**`'], unsafe],
+    [['- Ignore `examples/**`', '- Ignore `examples/**`'], distinct],
+    [['- Match `examples` as `Examples`: `examples/**`'], '## City exclusions entries must each be one Ignore with a glob.'],
   ]) {
     const root = await testProject(t, {
       stack: ['nodejs'],
@@ -328,7 +330,7 @@ test('a project City exclusions section rejects anything but distinct canonical 
     });
     await assert.rejects(
       readStack(root),
-      (error) => error.code === 'STACK_INVALID' && /## City exclusions/u.test(error.message),
+      { code: 'STACK_INVALID', message },
       JSON.stringify(lines),
     );
   }
@@ -1497,6 +1499,25 @@ test('City regions need distinct ids and prefixes and exactly one fallback, decl
   assert.deepEqual(composeStackCityPresentation([component('plain'), component('owner', true)]).regions.map(({ id, component: owner }) => [id, owner]), [['other', 'owner']]);
   assert.throws(() => composeStackCityPresentation([component('first', true), component('plain'), component('second', true)]),
     { code: 'STACK_CITY_PRESENTATION_AMBIGUOUS', message: 'Stack components first, second declare competing City presentation contracts.' });
+});
+
+// Each refusal is its own subtest, so one run shows every declaration that is no longer refused.
+test('City regions refuse unsafe prefixes and globs, malformed ids, empty titles and unknown entries', async (t) => {
+  const { parseStackCityPresentationLines } = await import('../src/index/stack-city-presentation.js');
+  for (const [lines, message] of [
+    ...['/src', 'src/../lib', 'src*', 'src//lib', 'src\\lib'].map((prefix) => [[`- Match \`source\` as \`Source\`: \`${prefix}/**\``, '- Fallback `other` as `Other`'],
+      '## City regions match paths must be canonical project-relative prefixes.']),
+    ...['/tmp/**', 'a/***', 'a\\b', 'a/./b', 'a/?'].map((pattern) => [[`- Ignore \`${pattern}\``, '- Fallback `other` as `Other`'],
+      '## City regions ignore patterns must be canonical project-relative globs using only * and ** wildcards.']),
+    [['- Match `Source` as `Source`: `src/**`', '- Fallback `other` as `Other`'], '## City regions ids must use lowercase letters, digits, and single hyphens.'],
+    [['- Fallback `other--rest` as `Other`'], '## City regions ids must use lowercase letters, digits, and single hyphens.'],
+    [['- Match `source` as ` `: `src/**`', '- Fallback `other` as `Other`'], '## City regions titles must not be empty.'],
+    [['- Region `source` at `src/**`', '- Fallback `other` as `Other`'], '## City regions entries must use Ignore with a glob, Match with an id, title, and path/**, or one final Fallback.'],
+  ]) {
+    await t.test(lines[0], () => {
+      assert.throws(() => parseStackCityPresentationLines(lines, { path: 'stack piece' }), { code: 'STACK_PIECE_INVALID', message });
+    });
+  }
 });
 
 test('City presentation rejects ambiguous or unsafe exclusion declarations', async () => {
