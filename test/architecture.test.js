@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { indexCodebase, inspectSubsystems } from '../src/index.js';
@@ -50,6 +50,21 @@ test('one real root per authored subsystem is required without limiting it to St
   }
   await writeFile(path.join(root, 'genesis/subsystems.md'), map('tools').replace('- Directory `tools`', '- Directory `tools`\n- Directory `other`'));
   await assert.rejects(inspectSubsystems({ projectRoot: root }), { code: 'SUBSYSTEMS_INVALID' });
+});
+
+test('an authored source root that is missing or reached through a link is reported, and indexing goes on', async t => {
+  const owner = (id, root) => map(root).replace('# Subsystems\n\n', '').replace('`importer` Importer', `\`${id}\` ${id}`);
+  const root = await testProject(t, { files: {
+    'real/tool.js': 'export function tool() { return 1; }\n',
+    'genesis/subsystems.md': `# Subsystems\n\n${owner('project', '.')}${owner('missing', 'missing/dir')}${owner('linked', 'linked')}`,
+  } });
+  await symlink('real', path.join(root, 'linked'));
+  await mkdir(path.join(root, 'missing'));
+  const graph = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  const unavailable = graph.diagnostics.filter(entry => entry.code === 'SUBSYSTEM_SOURCE_UNAVAILABLE');
+  assert.deepEqual(unavailable.map(entry => entry.path).sort(), ['linked', 'missing/dir']);
+  assert.match(unavailable.find(entry => entry.path === 'linked').message, /without symbolic links/u);
+  assert.equal(graph.files.find(entry => entry.path === 'real/tool.js').subsystemId, graph.subsystems.find(entry => entry.root === '.').id);
 });
 
 test('registered discovery and filesystem routing have independent declared inputs', () => {
@@ -135,10 +150,11 @@ test('an authored map is the only owner list and uncovered source is rejected', 
   assert.equal(validateArchitectureFacts(facts), facts);
   assert.equal(facts.program.modules[0].mainSource, 'app/run.js');
   const invalidAnchor = structuredClone(facts);
+  // A cited source outside the declared subsystem cannot anchor its operation.
   invalidAnchor.program.modules[0].mainSource = 'shared/library.js';
-  assert.throws(() => validateArchitectureFacts(invalidAnchor), { code: 'ARCHITECTURE_INVALID' });
+  assert.throws(() => validateArchitectureFacts(invalidAnchor), { code: 'ARCHITECTURE_INVALID', message: 'Program main source must belong to its declared subsystem.' });
   invalidAnchor.program.modules[0].mainSource = 'app/uncited.js';
-  assert.throws(() => validateArchitectureFacts(invalidAnchor), { code: 'ARCHITECTURE_INVALID' });
+  assert.throws(() => validateArchitectureFacts(invalidAnchor), { code: 'ARCHITECTURE_INVALID', message: 'Program main source must be a cited source.' });
   const duplicate = structuredClone(facts);
   duplicate.program.modules.push(duplicate.program.modules[0]);
   assert.throws(() => validateArchitectureFacts(duplicate), { code: 'ARCHITECTURE_INVALID' });
