@@ -14,14 +14,14 @@ import { inspectProgram } from './program.js';
 import { inspectSubsystemsAtRoot } from './subsystems.js';
 import { buildArchitectureFacts } from './architecture.js';
 import { CALL_WEB_PATH, buildCallWeb } from './call-web.js';
-import { absentExtractions, extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions, storeExtractions } from './extraction-cache.js';
+import { absentExtractions, extractionCachePath, extractionCacheRoot, extractionPruneDue, loadExtractions, markExtractionsPruned, pruneExtractions, storeExtractions } from './extraction-cache.js';
 import { attachEntryFunctions, discoverEntryPoints } from './entry-points.js';
 import { runGit } from './process.js';
 import { CITY_SCHEMA_VERSION, MACHINE_CITY_SCHEMA, PROGRAM_CITY_SCHEMA } from './city-documents.js';
 import { gitVisibleFileStates } from './project-files.js';
 import { stackPackageRoots } from './source-size.js';
 import { readStack } from './stack.js';
-import { sha256, stableJson, stableJsonParts } from './utils.js';
+import { compareText, sha256, stableJson, stableJsonParts } from './utils.js';
 
 export const MACHINE_CITY_PATH = '.genesis/machine-city.json';
 export const PROGRAM_CITY_PATH = '.genesis/program-city.json';
@@ -46,7 +46,8 @@ export const GENESIS_DERIVED_ARTIFACTS = Object.freeze([
   }),
 ]);
 
-// Both Cities are rebuilt from the working tree, so projects ignore them.
+// Every derived artifact (both Cities and the call web) is rebuilt from the
+// working tree, so projects ignore them.
 export const GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES = Object.freeze(
   GENESIS_DERIVED_ARTIFACTS.map(({ path: artifactPath }) => `/${artifactPath}`),
 );
@@ -154,10 +155,10 @@ function mergeIndexedFiles(contributions) {
     }
   }
   return {
-    files: [...files.values()].sort((left, right) => left.path.localeCompare(right.path)),
+    files: [...files.values()].sort((left, right) => compareText(left.path, right.path)),
     symbols,
     functions: functions.sort((left, right) => (
-      left.path.localeCompare(right.path) || left.line - right.line || left.qualifiedName.localeCompare(right.qualifiedName)
+      compareText(left.path, right.path) || left.line - right.line || compareText(left.qualifiedName, right.qualifiedName)
     )),
   };
 }
@@ -298,15 +299,26 @@ async function writeIfChanged(projectRoot, relativePath, value) {
   }
 }
 
-// The call web is never written where Git would offer it for commit.
-async function callWebIgnored(root) {
+// The call web is never written where Git would offer it for commit: its
+// path must be ignored and untracked. Reports the exact fix otherwise, the
+// ignore line (matched without the index, which never ignores tracked files)
+// and/or untracking the tracked copy.
+async function callWebDiagnostic(root) {
+  const { stdout } = await runGit(root, ['ls-files', '-z', '--cached', '--', CALL_WEB_PATH]);
+  const tracked = stdout.toString('utf8').split('\0').some(Boolean);
+  let ignored = true;
   try {
-    await runGit(root, ['check-ignore', '--quiet', CALL_WEB_PATH]);
-    return true;
+    await runGit(root, ['check-ignore', '--quiet', '--no-index', CALL_WEB_PATH]);
   } catch (error) {
-    if (error.details?.status === 1) return false;
-    throw error;
+    if (error.details?.status !== 1) throw error;
+    ignored = false;
   }
+  if (ignored && !tracked) return null;
+  const untrack = `\`git rm --cached -- ${CALL_WEB_PATH}\` and commit`;
+  const message = !ignored
+    ? `Add \`/${CALL_WEB_PATH}\` to .gitignore${tracked ? `, then run ${untrack}` : ''}`
+    : `Run ${untrack}`;
+  return { code: 'CALL_WEB_NOT_IGNORED', path: CALL_WEB_PATH, message };
 }
 
 // The Cities are rebuilt from the working tree, so a copy Git tracks is stale
@@ -337,11 +349,16 @@ async function trackedCityDiagnostics(root) {
 // Call sites are only checked for presence up front. Their values are read
 // when the call web is built, after the observation reader, so a host's
 // inspector never runs beside them.
-async function prepareCallSites(root, indexers, files) {
+async function callSiteEntries(root, indexers, files) {
   const cacheRoot = await extractionCacheRoot(root, 'call-sites');
   const version = await extractorIdentity();
   const candidates = extractionCandidates(indexers, files)
     .map(entry => ({ ...entry, location: extractionCachePath(cacheRoot, { version, ...entry }) }));
+  return { cacheRoot, candidates };
+}
+
+async function prepareCallSites(root, indexers, files) {
+  const { cacheRoot, candidates } = await callSiteEntries(root, indexers, files);
   return { cacheRoot, candidates, misses: await absentExtractions(candidates), extracted: 0 };
 }
 
@@ -350,16 +367,19 @@ async function prepareCallSites(root, indexers, files) {
 async function readCallSites(root, indexers, files, callSites, signal) {
   const { values, misses } = await loadExtractions(callSites.cacheRoot, callSites.candidates);
   const late = misses.filter(entry => !callSites.misses.includes(entry));
+  const diagnostics = [];
   if (late.length) {
     const locations = new Map(late.map(entry => [entry.path, entry.location]));
-    const { contributions } = await extractCodeIndexes({ indexers, files: files.filter(file => locations.has(file.path)), projectRoot: root, signal, callSites: [...locations.keys()] });
+    const extraction = await extractCodeIndexes({ indexers, files: files.filter(file => locations.has(file.path)), projectRoot: root, signal, callSites: [...locations.keys()] });
+    const { contributions } = extraction;
+    diagnostics.push(...extraction.diagnostics);
     const extracted = contributions.flatMap(contribution => contribution.files).filter(file => file.callSites);
     for (const file of extracted) values.set(file.path, file.callSites);
     await storeExtractions(extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
     callSites.misses.push(...late);
     callSites.extracted += extracted.length;
   }
-  return values;
+  return { values, diagnostics };
 }
 
 function functionMatches(entry, queries) {
@@ -432,8 +452,9 @@ export async function buildProjectIndex({
   const callWebDiagnostics = [];
   let callSites = null;
   if (callWeb) {
-    if (await callWebIgnored(root)) callSites = await prepareCallSites(root, indexers, files);
-    else callWebDiagnostics.push({ code: 'CALL_WEB_NOT_IGNORED', path: CALL_WEB_PATH, message: 'Add `/.genesis/call-web.json` to .gitignore' });
+    const unpublishable = await callWebDiagnostic(root);
+    if (unpublishable) callWebDiagnostics.push(unpublishable);
+    else callSites = await prepareCallSites(root, indexers, files);
   }
   const cityDiagnostics = await trackedCityDiagnostics(root);
   const extractionRoot = await extractionCacheRoot(root, 'extractions');
@@ -494,14 +515,23 @@ export async function buildProjectIndex({
   let callWebSource = null;
   architecture.callWeb = null;
   if (callSites) {
-    const extractions = await readCallSites(root, indexers, files, callSites, signal);
+    const { values: extractions, diagnostics: lateDiagnostics } = await readCallSites(root, indexers, files, callSites, signal);
+    // A late re-extraction's diagnostics join this build's extraction diagnostics, which Machine City saves.
+    diagnostics.push(...lateDiagnostics);
+    if (lateDiagnostics.length && machine.status === 'current') machine.status = 'completed-with-warning';
     const built = buildCallWeb({ architecture, extractions, machineFunctions: functions, observations, sourceIdentity: architecture.sourceHash });
     callWebDocument = built.document;
     callWebSource = stableJson(callWebDocument, { space: 0 });
     architecture.callWeb = { path: CALL_WEB_PATH, identity: sha256(callWebSource), sourceIdentity: architecture.sourceHash, counts: built.counts, coverage: built.coverage };
     const adapterCoverage = name => observations?.capabilities?.[name];
-    architecture.capabilities.functions = adapterCoverage('functions') === 'partial' ? 'partial' : 'complete';
-    architecture.capabilities.calls = built.truncated.length || adapterCoverage('calls') === 'partial' ? 'partial' : 'complete';
+    // A selected-language file that could not be extracted (its parser, read, size or worker failed) has no call
+    // sites, so neither its functions nor its calls are known.
+    const failed = new Set(diagnostics.map(entry => entry.path));
+    const indexerFailed = diagnostics.some(entry => entry.code === 'CODE_INDEXER_FAILED');
+    const candidatePaths = new Set(callSites.candidates.map(entry => entry.path));
+    const missing = built.document.files.some(file => file.coverage === 'none' && candidatePaths.has(file.path) && (indexerFailed || failed.has(file.path)));
+    architecture.capabilities.functions = missing || adapterCoverage('functions') === 'partial' ? 'partial' : 'complete';
+    architecture.capabilities.calls = missing || built.truncated.length || adapterCoverage('calls') === 'partial' ? 'partial' : 'complete';
     architecture.entryPoints = attachEntryFunctions(discovered.entries, callWebDocument);
   } else if (callWeb) {
     architecture.capabilities.functions = 'unconfigured';
@@ -532,8 +562,14 @@ export async function buildProjectIndex({
     if (callWebSource !== null && await writeIfChanged(root, CALL_WEB_PATH, callWebSource)) changedFiles.push(CALL_WEB_PATH);
     if (await writeIfChanged(root, MACHINE_CITY_PATH, machine)) changedFiles.push(MACHINE_CITY_PATH);
     if (await writeIfChanged(root, PROGRAM_CITY_PATH, program)) changedFiles.push(PROGRAM_CITY_PATH);
-    await pruneExtractions(extractionRoot, cacheLocations);
-    if (callSites) await pruneExtractions(callSites.cacheRoot, callSites.candidates.map(entry => entry.location));
+    // Pruning walks the entries every worktree left, so it runs at most once a
+    // day, for both kinds, whether or not this build asked for the call web.
+    if (await extractionPruneDue(extractionRoot)) {
+      const sites = callSites || await callSiteEntries(root, indexers, files);
+      await pruneExtractions(extractionRoot, cacheLocations);
+      await pruneExtractions(sites.cacheRoot, sites.candidates.map(entry => entry.location));
+      await markExtractionsPruned(extractionRoot);
+    }
   }
   const allMatches = functions.filter((entry) => functionMatches(entry, queries));
   // Entry-point, call-web and tracked-City diagnostics are already part of the architecture's.

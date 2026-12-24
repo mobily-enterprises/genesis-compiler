@@ -7,6 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { installParsers, listParsers, verifyParsers } from '../src/index.js';
+import { npmCliPath } from '../src/index/code-indexers/parsers.js';
 import { sha256 } from '../src/index/utils.js';
 
 const exec = promisify(execFile);
@@ -164,4 +165,48 @@ test('independent CLI installers can atomically prepare the same parser', async 
   assert.ok(results.every(result => JSON.parse(result.stdout).status === 'ready'));
   assert.deepEqual(await readdir(path.join(f.directory, 'python/0.0.6')), [`${process.platform}-${process.arch}`]);
   await verifyParsers({ languages: ['python'], directory: f.directory });
+});
+
+test('on Windows, parsers install with npm itself even when pnpm or Yarn started Genesis', () => {
+  const node = 'C:\\node\\node.exe';
+  const bundled = 'C:\\node\\node_modules\\npm\\bin\\npm-cli.js';
+  assert.equal(npmCliPath({ npm_execpath: 'C:\\npm\\bin\\npm-cli.js' }, 'win32', node), 'C:\\npm\\bin\\npm-cli.js');
+  for (const other of ['C:\\pnpm\\bin\\pnpm.cjs', 'C:\\yarn\\bin\\yarn.js', undefined]) assert.equal(npmCliPath({ npm_execpath: other }, 'win32', node), bundled, other);
+  assert.equal(npmCliPath({ npm_execpath: 'C:\\pnpm\\bin\\pnpm.cjs' }, 'linux', '/usr/bin/node'), null);
+});
+
+test('a damaged installation is kept and refused with the folder to remove and the install to rerun', async (t) => {
+  const f = await fixture(t);
+  const options = { directory: f.directory, languages: ['python'], environment: f.environment };
+  await installParsers(options);
+  const installed = path.join(f.directory, 'python/0.0.6', `${process.platform}-${process.arch}`);
+  await rm(path.join(installed, 'node_modules/@ast-grep/lang-python/index.js'));
+  const fix = `Remove ${installed}, then run genesis parsers install python.`;
+  for (const operation of [verifyParsers, installParsers]) {
+    await assert.rejects(operation(options), error => error.code === 'PARSER_INSTALL_INVALID' && error.message.endsWith(fix), operation.name);
+  }
+  await access(installed);
+  await rm(installed, { recursive: true });
+  await installParsers(options);
+  await verifyParsers(options);
+});
+
+test('an extensionless executable whose shebang is not a shell prepares no shell parser', async (t) => {
+  const f = await fixture(t);
+  const loader = path.resolve('src/index/code-indexers/ast-grep.js');
+  const files = { 'tools/tool': '#!/usr/bin/env node\nconsole.log(1);\n', 'tools/run': '#!/bin/sh\nmain() { echo 1; }\n' };
+  await mkdir(path.join(f.root, 'tools'));
+  for (const [file, source] of Object.entries(files)) await writeFile(path.join(f.root, file), source, { mode: 0o755 });
+  const extract = names => `
+    const { extractCodeIndexes } = await import(${JSON.stringify(loader)});
+    const files = ${JSON.stringify(names.map(name => ({ path: name, hash: sha256(files[name]), mode: 0o100755 })))};
+    const indexed = await extractCodeIndexes({ indexers: ['shell'], files, projectRoot: ${JSON.stringify(f.root)} });
+    console.log(JSON.stringify(indexed.contributions[0].files.map(file => file.path)));
+  `;
+  const node = await exec(process.execPath, ['--input-type=module', '-e', extract(['tools/tool'])], { env: f.environment });
+  assert.equal(node.stdout.trim(), '[]');
+  await assert.rejects(access(f.calls), { code: 'ENOENT' }, 'no parser installation was attempted');
+  // A shell shebang still prepares the parser (this fixture's installer has only Python to give).
+  await exec(process.execPath, ['--input-type=module', '-e', extract(['tools/tool', 'tools/run'])], { env: f.environment });
+  assert.deepEqual((await readFile(f.calls, 'utf8')).trim().split('\n').map(line => JSON.parse(line).at(-1)), ['@ast-grep/lang-bash@0.0.8']);
 });

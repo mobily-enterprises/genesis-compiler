@@ -4,7 +4,7 @@ import path from 'node:path';
 import { CALL_CERTAINTIES, CALL_METHODS, EXACT_CALL_METHODS, FUNCTION_KINDS, MAX_CALLEE_LENGTH, MAX_CALL_TARGETS, MAX_CALLS_PER_FILE, functionId } from './architecture-observations.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
-import { sha256 } from './utils.js';
+import { compareText, sha256 } from './utils.js';
 
 export const CALL_WEB_SCHEMA = 'genesis.call-web.v1';
 export const CALL_WEB_PATH = '.genesis/call-web.json';
@@ -92,7 +92,8 @@ const comparePoints = (left, right) => left.line - right.line || left.column - r
 
 /**
  * Resolves cached per-file call-site syntax against one snapshot and joins
- * adapter observations by the §3.1.6 precedence rules. The generic baseline is
+ * adapter observations by the precedence rules of the Program's "Build the
+ * codebase indexes" (genesis/program/index/build.md). The generic baseline is
  * name and import scope only, so it never claims an exact edge.
  */
 export function buildCallWeb({ architecture, extractions, machineFunctions = [], observations = null, sourceIdentity }) {
@@ -223,6 +224,7 @@ export function buildCallWeb({ architecture, extractions, machineFunctions = [],
     if (!name) return language === 'shell' ? null : unresolved;
     if (receiver && PARENT_RECEIVERS.has(rootName(receiver))) return unresolved;
     const self = receiver !== null && SELF_RECEIVERS[language]?.includes(receiver);
+    const boundExternal = value => value && (entry.named.get(value)?.external || entry.namespaces.get(value)?.external);
     if (!receiver) {
       const binding = entry.named.get(name);
       if (binding?.target) {
@@ -232,6 +234,9 @@ export function buildCallWeb({ architecture, extractions, machineFunctions = [],
         const owners = entry.wildcards.map(wildcard => exportedFunctions(wildcard.target, name)).filter(targets => targets.length);
         if (owners.length === 1 && owners[0].length === 1) return found(owners[0], 'import-scope');
       }
+      // A package-bound name never reaches a project function, so name
+      // matching (rules 4 and 5) does not apply to it, as for receivers below.
+      if (boundExternal(name)) return null;
     } else if (!self) {
       const namespace = namespaceTarget(entry, receiver);
       if (namespace?.target) {
@@ -248,14 +253,12 @@ export function buildCallWeb({ architecture, extractions, machineFunctions = [],
     // literal, imported-package or builtin receiver never reaches a project
     // function, so name matching (rules 4 and 5) does not apply to it.
     const root = rootName(receiver);
-    const boundExternal = value => value && (entry.named.get(value)?.external || entry.namespaces.get(value)?.external);
     if (receiver && !self && (call.literal || boundExternal(root) || boundExternal(receiver) || BUILTIN_GLOBALS[language]?.has(root))) return null;
     const same = entry.byName.get(name) || [];
     if (same.length === 1) return found(same, 'same-file-name');
     const candidates = [...entry.imports].flatMap(file => generic.get(file)?.byName.get(name) || []);
     if (candidates.length >= 2 && candidates.length <= MAX_CALL_TARGETS) return found(candidates, 'receiver-name');
     if (language === 'shell') return null;
-    if (!receiver && boundExternal(name)) return null;
     if (!projectNames.has(name)) {
       if (!receiver && BUILTIN_GLOBALS[language]?.has(name)) return null;
       if (receiver && BUILTIN_MEMBERS[language]?.has(name)) return null;
@@ -329,7 +332,7 @@ export function buildCallWeb({ architecture, extractions, machineFunctions = [],
 
   // Each file's module code comes first, then its functions by position.
   functions.sort((left, right) => filesByPath.get(left.file).index - filesByPath.get(right.file).index
-    || Number(right.kind === 'module') - Number(left.kind === 'module') || comparePoints(left.start, right.start) || left.id.localeCompare(right.id));
+    || Number(right.kind === 'module') - Number(left.kind === 'module') || comparePoints(left.start, right.start) || compareText(left.id, right.id));
   const indexById = new Map(functions.map((entry, index) => [entry.id, index]));
   calls.sort((left, right) => indexById.get(left.fromId) - indexById.get(right.fromId) || comparePoints(left.site.start, right.site.start) || comparePoints(left.site.end, right.site.end));
   const bridges = [];
@@ -376,14 +379,16 @@ export function validateCallWeb(document, { files } = {}) {
     if (known) check(known.get(file.path) === file.hash, `${file.path} does not match the indexed source.`);
     paths.add(file.path);
   }
+  // Indexes are positions in their list, never other property names of it.
+  const at = (list, index) => Number.isSafeInteger(index) && index >= 0 ? list[index] : undefined;
   const ids = new Set();
   for (const entry of document.functions) {
-    const file = document.files[entry?.file];
+    const file = at(document.files, entry?.file);
     check(file && isRange(entry.start, entry.end) && entry.id === functionId(file.path, entry.start, entry.kind) && !ids.has(entry.id), 'Invalid or duplicate call-web function.');
     check(FUNCTION_KINDS.includes(entry.kind) && typeof entry.name === 'string', `${entry.id} needs a known kind and a name.`);
     ids.add(entry.id);
   }
-  const fn = index => document.functions[index];
+  const fn = index => at(document.functions, index);
   for (const call of document.calls) {
     const from = fn(call?.from);
     check(from && Array.isArray(call.targets) && call.targets.every(target => fn(target)), 'A call must reference known functions.');

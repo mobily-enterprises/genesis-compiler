@@ -149,9 +149,20 @@ export async function inspectNpmPackages({ projectRoot, discovery, files, indexe
   const result = candidates.length ? await extractCodeIndexes({ indexers: ['javascript'], files: candidates, projectRoot, signal, cacheRoot }) : { contributions: [], diagnostics: [], cacheLocations: [] };
   diagnostics.push(...result.diagnostics);
   const indexed = new Map([...projectIndexes, ...result.contributions.flatMap(contribution => contribution.files.map(file => [file.path, file]))]);
-  function publicSurface(filePath, visited = new Set()) {
+  // A file's surface is computed once: barrels that share re-exported files
+  // (a diamond) would otherwise repeat it once per path through them. Only a
+  // surface whose walk never met the cycle or depth guard is kept, since that
+  // one does not depend on the path that reached it.
+  const surfaces = new Map();
+  function publicSurface(filePath) {
+    return [...surfaceOf(filePath, new Set()).surface];
+  }
+  function surfaceOf(filePath, visited) {
+    if (surfaces.has(filePath)) return { surface: surfaces.get(filePath), bounded: false };
     const contribution = indexed.get(filePath);
-    if (!contribution || visited.has(filePath) || visited.size >= 32) return [];
+    if (!contribution) return { surface: [], bounded: false };
+    if (visited.has(filePath) || visited.size >= 32) return { surface: [], bounded: true };
+    let bounded = false;
     const branch = new Set([...visited, filePath]);
     const surface = [...(contribution.functions || []), ...(contribution.symbols || [])].filter(symbol => symbol.visibility === 'public').map(symbol => ({ ...symbol, sourceFile: filePath, sourceHash: contribution.hash, sourceName: symbol.name, sourceQualifiedName: symbol.qualifiedName }));
     // Follow only already indexed project source. External packages remain
@@ -161,7 +172,8 @@ export async function inspectNpmPackages({ projectRoot, discovery, files, indexe
       const base = path.posix.normalize(path.posix.join(path.posix.dirname(filePath), reference.specifier));
       const target = [base, ...['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.vue'].map(extension => base + extension), ...['.js', '.ts', '.tsx', '.jsx'].map(extension => base + '/index' + extension)].find(candidate => known.has(candidate) && indexed.has(candidate));
       if (!target) continue;
-      const available = publicSurface(target, branch);
+      const { surface: available, bounded: below } = surfaceOf(target, branch);
+      bounded ||= below;
       for (const exposure of reference.exports) for (const symbol of available) {
         const exported = symbol.exportName || symbol.name;
         if (exposure.name === '*' ? exported === 'default' : exposure.name !== exported) continue;
@@ -177,7 +189,9 @@ export async function inspectNpmPackages({ projectRoot, discovery, files, indexe
       else if (!previous || previous[0].sourceFile !== symbol.sourceFile) names.set(name, null);
       else if (!previous.some(entry => entry.start?.line === symbol.start?.line && entry.start?.column === symbol.start?.column)) previous.push(symbol);
     }
-    return [...names.values()].filter(Boolean).flat();
+    const result = [...names.values()].filter(Boolean).flat();
+    if (!bounded) surfaces.set(filePath, result);
+    return { surface: result, bounded };
   }
   for (const { record, point, file } of entries) {
     const contribution = indexed.get(file.path);

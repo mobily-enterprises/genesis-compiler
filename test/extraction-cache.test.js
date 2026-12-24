@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, readdir, rename, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import { indexCodebase } from '../src/index.js';
-import { extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
-import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions } from '../src/index/extraction-cache.js';
+import { extractCodeIndexes, extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
+import { EXTRACTION_CACHE_RETENTION_MS, EXTRACTION_PRUNE_INTERVAL_MS, extractionCachePath, extractionCacheRoot, extractionPruneMarker, loadExtractions, pruneExtractions } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
-import { usageWebProject } from './helpers.js';
+import { usageWebProject, withoutParsers } from './helpers.js';
 
 test('call sites are extracted once per content and extractor identity', async t => {
   const root = await usageWebProject(t, 'python');
@@ -114,4 +115,84 @@ test('the cache lives in the Git common directory and prunes unused old entries'
   await utimes(kept.location, past, past);
   await indexCodebase({ projectRoot: root, callWeb: true });
   assert.deepEqual((await readdir(path.dirname(kept.location))).includes(path.basename(kept.location)), false);
+});
+
+test('call sites of a file whose parser was unavailable are extracted again', async t => {
+  const root = await usageWebProject(t, 'python');
+  const offline = await withoutParsers(t, () => indexCodebase({ projectRoot: root, callWeb: true }));
+  assert.ok(offline.diagnostics.some(entry => entry.code === 'PARSER_NOT_INSTALLED'));
+  assert.deepEqual(offline.callSites, { extracted: 0, cached: 0 }, 'nothing is cached without a parser');
+  const online = await indexCodebase({ projectRoot: root, callWeb: true });
+  assert.deepEqual(online.callSites, { extracted: 5, cached: 0 });
+  assert.ok(online.callWeb.functions.some(entry => entry.name === 'greet'));
+});
+
+test('a source that is too large or not UTF-8 is skipped once per content, and says why', async t => {
+  const latin1 = Buffer.from('export const café = 1;\n', 'latin1');
+  const large = `export const data = "${'x'.repeat(4 * 1024 * 1024)}";\n`;
+  const root = await usageWebProject(t, 'javascript');
+  await writeFile(path.join(root, 'latin1.js'), latin1);
+  await writeFile(path.join(root, 'large.js'), large);
+  const skipped = result => result.diagnostics.filter(entry => ['large.js', 'latin1.js'].includes(entry.path)).map(entry => [entry.path, entry.code]).sort();
+  const first = await indexCodebase({ projectRoot: root });
+  assert.deepEqual(skipped(first), [['large.js', 'CODE_INDEX_FILE_TOO_LARGE'], ['latin1.js', 'CODE_INDEX_SOURCE_NOT_UTF8']]);
+  // Each outcome follows from the content, so it is cached and the next run reads neither file again.
+  const cache = await extractionCacheRoot(root, 'extractions');
+  const version = await extractorIdentity();
+  for (const [content, code] of [[latin1, 'CODE_INDEX_SOURCE_NOT_UTF8'], [large, 'CODE_INDEX_FILE_TOO_LARGE']]) {
+    const stored = JSON.parse(await readFile(extractionCachePath(cache, { version, language: 'javascript', variant: 'JavaScript', hash: sha256(content) }), 'utf8'));
+    assert.deepEqual([stored.record, stored.diagnostics.map(entry => entry.code)], [null, [code]]);
+  }
+  assert.deepEqual(skipped(await indexCodebase({ projectRoot: root })), skipped(first));
+});
+
+test('written builds prune both caches at most once a prune interval, with or without the call web', async t => {
+  const root = await usageWebProject(t, 'python');
+  const past = new Date(Date.now() - EXTRACTION_CACHE_RETENTION_MS - 60_000);
+  const plant = async kind => {
+    const location = extractionCachePath(await extractionCacheRoot(root, kind), { version: 'old', language: 'python', variant: 'python', hash: `sha256:${kind}` });
+    await mkdir(path.dirname(location), { recursive: true });
+    await writeFile(location, '{}');
+    await utimes(location, past, past);
+    return location;
+  };
+  const present = location => readFile(location).then(() => true, () => false);
+  await indexCodebase({ projectRoot: root });
+  const unused = [await plant('extractions'), await plant('call-sites')];
+  // Pruned a moment ago: the next build walks neither cache.
+  await indexCodebase({ projectRoot: root });
+  assert.deepEqual(await Promise.all(unused.map(present)), [true, true]);
+  // A prune interval later, a build without the call web prunes both.
+  const marker = extractionPruneMarker(await extractionCacheRoot(root, 'extractions'));
+  const due = new Date(Date.now() - EXTRACTION_PRUNE_INTERVAL_MS - 60_000);
+  await utimes(marker, due, due);
+  await indexCodebase({ projectRoot: root });
+  assert.deepEqual(await Promise.all(unused.map(present)), [false, false]);
+});
+
+test('extraction runs in bounded worker batches, and a failed batch loses only its own files', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-batches-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cacheRoot = path.join(root, '.cache');
+  const sources = { 'a.js': 'export function a() {}\n', 'b.js': 'export function b() {}\n', 'c.js': 'export function c() {}\n' };
+  for (const [file, source] of Object.entries(sources)) await writeFile(path.join(root, file), source);
+  const files = names => names.map(name => ({ path: name, hash: sha256(sources[name]), mode: 0o100644 }));
+  const extract = (names, batch) => extractCodeIndexes({ indexers: ['javascript'], files: files(names), projectRoot: root, cacheRoot, batch });
+  const indexed = result => result.contributions.flatMap(contribution => contribution.files.map(file => file.path)).sort();
+  const location = name => extractionCachePath(cacheRoot, { version, language: 'javascript', variant: 'JavaScript', hash: sha256(sources[name]) });
+  const version = await extractorIdentity();
+  const cached = name => readFile(location(name)).then(() => true, () => false);
+
+  // One file per worker: every file is still indexed and cached.
+  const split = await extract(['a.js', 'b.js'], { files: 1 });
+  assert.deepEqual([indexed(split), split.diagnostics], [['a.js', 'b.js'], []]);
+  assert.deepEqual([await cached('a.js'), await cached('b.js')], [true, true]);
+
+  // A worker whose output passes its limit fails; the cached files stay and the failed one is named and not cached.
+  const failed = await extract(['a.js', 'b.js', 'c.js'], { outputBytes: 16 });
+  assert.deepEqual(indexed(failed), ['a.js', 'b.js']);
+  assert.deepEqual(failed.diagnostics.map(entry => [entry.code, entry.path]), [['CODE_INDEXER_FAILED', 'c.js']]);
+  assert.match(failed.diagnostics[0].message, /This file was not indexed\./u);
+  assert.equal(await cached('c.js'), false);
+  assert.deepEqual(indexed(await extract(['a.js', 'b.js', 'c.js'])), ['a.js', 'b.js', 'c.js']);
 });

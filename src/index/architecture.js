@@ -2,7 +2,7 @@ import path from 'node:path';
 import { connectArchitectureObservations, ENTRY_POINT_KINDS } from './architecture-observations.js';
 import { buildCityPresentation } from './city-presentation.js';
 import { GenesisError } from './errors.js';
-import { sha256, stableJson } from './utils.js';
+import { compareText, sha256, stableJson } from './utils.js';
 
 const owns = (root, file) => root === '.' || file.startsWith(`${root}/`);
 // Function and call tables live in the call web; Machine City keeps the rest.
@@ -45,7 +45,7 @@ const READABLE_ARCHITECTURE_SCHEMAS = Object.freeze(['genesis.architecture.v1', 
 // unexplained project's initial inventory; they never split an authored owner.
 export function buildArchitectureFacts({ machine, subsystemMap, program = null, uiDiscovery, packageDiscovery, packages: discoveredPackages = [], stackHash, diagnostics = [], observations = null, previous = null, inventory = [], cityRegions = [] }) {
   const indexedPaths = new Set(machine.buildings.map(file => file.path));
-  const sourceFiles = [...machine.buildings, ...inventory.filter(file => !indexedPaths.has(file.path)).map(file => ({ ...file, id: `file:${file.path}`, title: path.posix.basename(file.path), language: 'unknown', analysis: 'unsupported', functionIds: [], dependencies: [] }))].sort((a, b) => a.path.localeCompare(b.path));
+  const sourceFiles = [...machine.buildings, ...inventory.filter(file => !indexedPaths.has(file.path)).map(file => ({ ...file, id: `file:${file.path}`, title: path.posix.basename(file.path), language: 'unknown', analysis: 'unsupported', functionIds: [], dependencies: [] }))].sort((a, b) => compareText(a.path, b.path));
   const presentation = inventory.length ? buildCityPresentation({ files: sourceFiles, districts: [], regions: cityRegions }) : { regions: machine.presentationRegions, campuses: machine.presentationCampuses };
   const authored = new Map((subsystemMap?.subsystems || []).filter(entry => entry.sourceRoot).map(entry => [entry.sourceRoot, entry]));
   const regions = new Map(presentation.regions.map(entry => [entry.id, entry]));
@@ -60,7 +60,7 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
   const subsystems = [...roots.values()].map(entry => {
     const authoredEntry = authored.get(entry.root);
     return { id: `directory:${entry.root}`, root: entry.root, title: authoredEntry?.title || (entry.root === '.' ? 'Project' : path.posix.basename(entry.root)), description: authoredEntry?.description || '', authoredId: authoredEntry?.id || null, program: authoredEntry?.program || [], dataOwned: authoredEntry?.dataOwned || [], dataUsed: authoredEntry?.dataUsed || [], provenance: entry.provenance, fileIds: [], parentId: null };
-  }).sort((a, b) => b.root.length - a.root.length || a.root.localeCompare(b.root));
+  }).sort((a, b) => b.root.length - a.root.length || compareText(a.root, b.root));
   const authoritative = subsystems.filter(entry => entry.provenance !== 'fallback');
   const fallback = subsystems.filter(entry => entry.provenance === 'fallback');
   const files = sourceFiles.map(file => {
@@ -108,6 +108,13 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
     if (!symbolsByFile.has(symbol.fileId)) symbolsByFile.set(symbol.fileId, []);
     symbolsByFile.get(symbol.fileId).push(symbol);
   }
+  // Relations by source position, so each inspector import finds its own at once.
+  const relationKey = (fileId, specifier, start) => `${fileId}\0${specifier}\0${start?.line}:${start?.column}`;
+  const relationsAt = new Map();
+  for (const relation of relations) {
+    const key = relationKey(relation.fromFileId, relation.specifier, relation.start);
+    if (!relationsAt.has(key)) relationsAt.set(key, relation);
+  }
   for (const use of ui?.imports || []) {
     if (use.resolution !== 'resolved') continue;
     const from = filesByPath.get(use.fromFile);
@@ -115,12 +122,15 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
     if (!from || !target) continue;
     const importedSymbolIds = (symbolsByFile.get(target.id) || []).filter(symbol => use.names.includes(symbol.exportName || symbol.name)).map(symbol => symbol.id);
     const evidence = use.evidence.find(entry => entry.path === from.path);
-    const matching = relations.find(relation => relation.fromFileId === from.id && relation.specifier === use.specifier
-      && relation.start.line === evidence.start.line && relation.start.column === evidence.start.column);
+    const matching = relationsAt.get(relationKey(from.id, use.specifier, evidence.start));
     const resolved = { targetFileId: target.id, resolution: 'resolved', reason: 'Resolved by the configured source inspector.', importedNames: use.names, importedSymbolIds, typeOnly: use.typeOnly };
     if (matching) Object.assign(matching, resolved);
-    else relations.push({ id: `dependency:${use.id}`, fromFileId: from.id, kind: 'import', specifier: use.specifier,
-      start: evidence.start, end: evidence.end, evidence, ...resolved });
+    else {
+      const added = { id: `dependency:${use.id}`, fromFileId: from.id, kind: 'import', specifier: use.specifier,
+        start: evidence.start, end: evidence.end, evidence, ...resolved };
+      relations.push(added);
+      relationsAt.set(relationKey(from.id, use.specifier, evidence.start), added);
+    }
   }
   const packageIdentity = sha256(stableJson(packages));
   const programFacts = program ? { status: program.status, hash: program.programHash, diagnostics: program.diagnostics,
@@ -128,7 +138,7 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
   const snapshotId = sha256(stableJson({ sourceHash, stackHash, subsystemIdentity: subsystemMap?.identity || null, programHash: program?.programHash, packages, observations: ui }));
   return {
     schema: ARCHITECTURE_SCHEMA, snapshotId, codeHash: machine.codeHash, sourceHash, stackHash,
-    subsystems: visibleSubsystems.sort((a, b) => a.root.localeCompare(b.root)), files, symbols, relations,
+    subsystems: visibleSubsystems.sort((a, b) => compareText(a.root, b.root)), files, symbols, relations,
     ui, packages, packageIdentity, program: programFacts,
     uiDiscovery: uiDiscovery || { status: 'unconfigured', discoveries: [] },
     packageDiscovery: packageDiscovery || { status: 'unconfigured', discoveries: [] },
@@ -171,11 +181,14 @@ export function validateArchitectureFacts(snapshot) {
     }
   }
   const roots = new Set();
+  // Proven unique below, so membership is a set lookup, not a search per file.
+  const members = new Map();
   for (const subsystem of subsystems.values()) {
     check(typeof subsystem.root === 'string' && subsystem.root.length > 0 && path.posix.normalize(subsystem.root) === subsystem.root && !path.posix.isAbsolute(subsystem.root) && !/[\\\0]/u.test(subsystem.root) && !subsystem.root.split('/').includes('..') && !roots.has(subsystem.root), 'Subsystems require unique canonical directory roots.');
     roots.add(subsystem.root);
     check(Array.isArray(subsystem.fileIds) && new Set(subsystem.fileIds).size === subsystem.fileIds.length, 'Invalid subsystem file membership.');
     for (const id of subsystem.fileIds) check(files.get(id)?.subsystemId === subsystem.id, 'Conflicting subsystem ownership.');
+    members.set(subsystem.id, new Set(subsystem.fileIds));
     if (subsystem.parentId != null) {
       const parent = subsystems.get(subsystem.parentId);
       check(parent && parent.id !== subsystem.id && owns(parent.root, subsystem.root), 'Subsystem parent must be an enclosing directory owner.');
@@ -186,7 +199,7 @@ export function validateArchitectureFacts(snapshot) {
     check(typeof file.path === 'string' && file.path.length > 0 && file.path !== '.' && path.posix.normalize(file.path) === file.path && !path.posix.isAbsolute(file.path) && !/[\\\0]/u.test(file.path) && !file.path.split('/').includes('..') && !paths.has(file.path), 'Invalid or duplicate file path.');
     paths.add(file.path);
     const owner = subsystems.get(file.subsystemId);
-    check(owner && owns(owner.root, file.path) && owner.fileIds.includes(file.id), 'File has no matching directory owner.');
+    check(owner && owns(owner.root, file.path) && members.get(owner.id).has(file.id), 'File has no matching directory owner.');
     check(typeof file.hash === 'string' && file.hash.length > 0, 'File requires a content hash.');
   }
   function range(start, end, file, label) {

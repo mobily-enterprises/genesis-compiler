@@ -210,3 +210,13 @@ export async function usageWebProject(t, language, { ignored = true, files: extr
   for (const [file, source] of Object.entries(files)) if (source.startsWith('#!')) await chmod(path.join(root, file), 0o755);
   return root;
 }
+
+// Runs `operation` with no installed parser and automatic installation off, as offline.
+export async function withoutParsers(t, operation) {
+  const empty = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-parsers-'));
+  t.after(() => rm(empty, { recursive: true, force: true }));
+  const saved = { GENESIS_PARSER_ROOT: process.env.GENESIS_PARSER_ROOT, GENESIS_PARSER_AUTO_INSTALL: process.env.GENESIS_PARSER_AUTO_INSTALL };
+  Object.assign(process.env, { GENESIS_PARSER_ROOT: empty, GENESIS_PARSER_AUTO_INSTALL: '0' });
+  try { return await operation(); }
+  finally { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
+}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, symlink, utimes, writeFile } from 'node:fs/promises';
+import { readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { indexCodebase } from '../src/index.js';
@@ -7,7 +7,7 @@ import { validateArchitectureFacts } from '../src/index/architecture.js';
 import { parsePackageDiscovery } from '../src/index/stack-package-discovery.js';
 import { extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
 import { recheckNpmInputs } from '../src/index/code-indexers/npm-packages.js';
-import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot } from '../src/index/extraction-cache.js';
+import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot, extractionPruneMarker } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
 
@@ -93,6 +93,8 @@ test('installed package entry files are read from the extraction cache on the ne
   await writeFile(location, JSON.stringify(stored));
   const past = new Date(Date.now() - EXTRACTION_CACHE_RETENTION_MS - 60_000);
   await utimes(location, past, past);
+  // The second run is due to prune, as the first was.
+  await rm(extractionPruneMarker(await extractionCacheRoot(root, 'extractions')));
   assert.deepEqual(await names(), ['cachedOpen']);
   // The run that used the old entry did not prune it.
   assert.deepEqual(JSON.parse(await readFile(location, 'utf8')), stored);
@@ -219,9 +221,38 @@ test('Stack package discovery is generic, explicit and validates declared paths'
   assert.equal(parsePackageDiscovery(undefined).status, 'unconfigured');
   assert.deepEqual(parsePackageDiscovery(['- Nothing.']).discoveries, []);
   assert.throws(() => parsePackageDiscovery(discovery.lines.map(line => line.replace('node_modules', '../outside'))), { code: 'PACKAGE_DISCOVERY_INVALID' });
+  // Each refusal names the Stack file and the value to fix.
+  const refusals = [
+    [line => line.replace('`package.json`', '`../package.json`'), '../package.json'],
+    [line => line.replace('`npm`', '`NPM`').replace('Discovery `NPM`', 'Discovery `npm`'), 'NPM'],
+    [line => line.replace('`node_modules`', '`.`'), 'Package root'],
+  ];
+  for (const [change, value] of refusals) {
+    assert.throws(() => parsePackageDiscovery(discovery.lines.map(change)), error => error.code === 'PACKAGE_DISCOVERY_INVALID'
+      && error.message.startsWith('genesis/stack.md: ') && error.message.includes(value), value);
+  }
   const root = await testProject(t, { stack: ['python'], sections: [{ ...discovery, lines: discovery.lines.map(line => line.replace('`npm`', '`python-environment`')) }] });
   const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
   assert.equal(facts.packageDiscovery.discoveries[0].adapter, 'python-environment');
   assert.deepEqual(facts.packages, []);
   assert.ok(facts.diagnostics.some(entry => entry.code === 'PACKAGE_ADAPTER_UNSUPPORTED'));
+});
+
+test('re-export surfaces are resolved once per file, however many barrel paths share them', async t => {
+  // Two barrels per level, each re-exporting both of the next level: 2^22 paths reach the one declaration.
+  const levels = 22;
+  const files = { 'package.json': '{"dependencies":{"deep":"file:packages/deep"}}', 'packages/deep/package.json': '{"name":"deep","exports":"./index.js"}',
+    'packages/deep/index.js': 'export * from "./a1.js"; export * from "./b1.js";', 'packages/deep/leaf.js': 'export function leaf() { return 1; }' };
+  for (let level = 1; level <= levels; level++) {
+    const next = level === levels ? 'export * from "./leaf.js";' : `export * from "./a${level + 1}.js"; export * from "./b${level + 1}.js";`;
+    files[`packages/deep/a${level}.js`] = next;
+    files[`packages/deep/b${level}.js`] = next;
+  }
+  const root = await testProject(t, { sections: [discovery], files });
+  const started = performance.now();
+  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  const ms = performance.now() - started;
+  // The leaf sits 24 files deep, within the 32-file bound, and every path names the same declaration.
+  assert.deepEqual(facts.packages.find(entry => entry.name === 'deep').entryPoints[0].symbols.map(symbol => [symbol.name, symbol.sourceFile]), [['leaf', 'packages/deep/leaf.js']]);
+  assert.ok(ms < 8000, `indexing took ${Math.round(ms)} ms`);
 });

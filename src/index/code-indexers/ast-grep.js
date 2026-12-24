@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -11,6 +11,8 @@ import { runProcess } from '../process.js';
 import { parserAbortSignal, prepareCodeParsers } from './parsers.js';
 
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
+// Strict, and keeping a byte order mark as the text's first character.
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const COLLECT_AFTER_CHARACTERS = 512 * 1024;
 const OPENING_PARAMETER_DELIMITERS = '([{<';
 const CLOSING_PARAMETER_DELIMITERS = ')]}>';
@@ -468,6 +470,39 @@ function scriptUnits(source, filePath, definition) {
   return units;
 }
 
+// `async` and generator flags come from the function's own syntax: its
+// `async` token or modifier, its `*`, or a yield whose nearest function is
+// this one. Words in its body, in comments or in nested functions never set them.
+const YIELD_KINDS = { python: new Set(['yield']), php: new Set(['yield_expression']), csharp: new Set(['yield_statement']) };
+const NESTED_CALLABLE_KINDS = new Set([...CALLABLE_KINDS, 'lambda', 'lambda_expression', 'arrow_function', 'function_expression', 'generator_function',
+  'anonymous_function', 'anonymous_function_creation_expression', 'anonymous_method_expression', 'local_function_statement']);
+
+function isAsync(node) {
+  const pending = node.children();
+  while (pending.length) {
+    const child = pending.pop();
+    if (child.kind() === 'async') return true;
+    if (child.kind().includes('modifier')) {
+      if (child.text() === 'async') return true;
+      pending.push(...child.children());
+    }
+  }
+  return false;
+}
+
+function isGenerator(node, language, text) {
+  if (language === 'javascript') return node.kind().startsWith('generator_function') || node.children().some(child => child.kind() === '*');
+  const kinds = YIELD_KINDS[language];
+  if (!kinds || !/\byield\b/u.test(text)) return false;
+  const pending = node.children();
+  while (pending.length) {
+    const child = pending.pop();
+    if (kinds.has(child.kind())) return true;
+    if (!NESTED_CALLABLE_KINDS.has(child.kind())) pending.push(...child.children());
+  }
+  return false;
+}
+
 function functionsInTree(nodes, definition, { language, lineOffset, columnOffset, source, pythonExports = null }) {
   const exportedNames = language === 'javascript' ? javascriptExportedNames(source) : pythonExports?.names;
   return definition.kinds.flatMap(kind => nodes.get(kind)).map(node => ({ node, own: node.range() }))
@@ -496,8 +531,8 @@ function functionsInTree(nodes, definition, { language, lineOffset, columnOffset
         start: range.start,
         end: range.end,
         parameters,
-        async: /^\s*async\b/u.test(text),
-        generator: /\bfunction\s*\*|\byield\b/u.test(text),
+        async: isAsync(node),
+        generator: isGenerator(node, language, text),
         static: /\bstatic\b/u.test(directText(node)),
       };
     }).filter(Boolean);
@@ -782,6 +817,24 @@ function isCandidate(file, definition) {
     || (definition.shebang && file.mode === 0o100755 && path.posix.extname(file.path) === '');
 }
 
+// An extensionless executable is a candidate only by its shebang, so its
+// first line decides before any parser is prepared for it. A failed read
+// counts as a match: the worker reports it.
+const SHEBANG_HEAD_BYTES = 1024;
+async function shebangMatches(projectRoot, file, definition) {
+  if (hasSupportedExtension(file.path, definition)) return true;
+  let handle;
+  try {
+    handle = await open(path.join(projectRoot, file.path), 'r');
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(SHEBANG_HEAD_BYTES), 0, SHEBANG_HEAD_BYTES, 0);
+    return definition.shebang.test(buffer.subarray(0, bytesRead).toString('utf8'));
+  } catch {
+    return true;
+  } finally {
+    await handle?.close();
+  }
+}
+
 function fileRole(filePath) {
   return /(?:^|\/)(?:__tests__|tests?|spec)(?:\/|$)|\.(?:spec|test)\.[^.]+$|(?:Test|Spec)\.[^.]+$/u.test(filePath)
     ? 'test'
@@ -810,9 +863,9 @@ function createIndexer(id) {
         // node object that refers to it is collected. The worker exposes gc so
         // that memory stays bounded by recently parsed source.
         if (globalThis.gc && parsed > COLLECT_AFTER_CHARACTERS) { globalThis.gc(); parsed = 0; }
-        let source;
+        let bytes;
         try {
-          source = await readFile(path.join(projectRoot, file.path), 'utf8');
+          bytes = await readFile(path.join(projectRoot, file.path));
         } catch (error) {
           diagnostics.push({
             code: 'CODE_INDEX_FILE_READ_FAILED',
@@ -821,7 +874,13 @@ function createIndexer(id) {
           });
           continue;
         }
-        if (Buffer.byteLength(source) > MAX_SOURCE_BYTES) {
+        if (sha256(bytes) !== file.hash) {
+          diagnostics.push({ code: 'CODE_INDEX_SOURCE_CHANGED', path: file.path, message: 'The source changed during indexing. Refresh analysis against a stable source snapshot.' });
+          continue;
+        }
+        // An extensionless executable is this language's only by its shebang.
+        if (!hasSupportedExtension(file.path, definition) && !definition.shebang?.test(bytes.subarray(0, SHEBANG_HEAD_BYTES).toString('latin1'))) continue;
+        if (bytes.length > MAX_SOURCE_BYTES) {
           diagnostics.push({
             code: 'CODE_INDEX_FILE_TOO_LARGE',
             message: `Skipped a source file larger than ${MAX_SOURCE_BYTES} bytes.`,
@@ -829,19 +888,25 @@ function createIndexer(id) {
           });
           continue;
         }
-        if (sha256(source) !== file.hash) {
-          diagnostics.push({ code: 'CODE_INDEX_SOURCE_CHANGED', path: file.path, message: 'The source changed during indexing or is not valid UTF-8. Refresh analysis against a stable source snapshot.' });
+        let source;
+        try {
+          source = UTF8.decode(bytes);
+        } catch {
+          diagnostics.push({ code: 'CODE_INDEX_SOURCE_NOT_UTF8', path: file.path, message: 'Skipped a source file that is not valid UTF-8.' });
           continue;
         }
-        if (!hasSupportedExtension(file.path, definition) && !definition.shebang?.test(source)) continue;
         const functions = [];
         const symbols = [];
         const dependencies = [];
         const sites = callSites.has(file.path) ? { functions: [], calls: [], bindings: [], moduleEnd: moduleEnd(source) } : null;
+        // Call sites are cached by content, so a file with a unit that did not
+        // parse (no parser, or a failed parse) returns none and is tried again.
+        let parsedAll = true;
         for (const unit of scriptUnits(source, file.path, definition)) {
           try {
             if (parserErrors[unit.parser]) {
               diagnostics.push({ ...parserErrors[unit.parser], path: file.path });
+              parsedAll = false;
               continue;
             }
             const parsed = await parse(unit.parser, unit.source);
@@ -871,6 +936,7 @@ function createIndexer(id) {
             }
           } catch (error) {
             if (error.code === 'PROCESS_ABORTED') throw error;
+            parsedAll = false;
             diagnostics.push({
               code: error.code?.startsWith('PARSER_') ? error.code : 'CODE_INDEX_PARSE_FAILED',
               message: error.message,
@@ -898,7 +964,7 @@ function createIndexer(id) {
           functions,
           symbols,
           dependencies,
-          ...(sites ? { callSites: sites } : {}),
+          ...(sites && parsedAll ? { callSites: sites } : {}),
         });
       }
       return { files: indexedFiles, diagnostics };
@@ -931,13 +997,36 @@ export const astGrepCodeIndexers = new Map(
 
 // Only outcomes that follow from the content alone are cached. A failed read,
 // an unavailable parser or a failed parse is tried again by the next run.
-const CONTENT_DIAGNOSTICS = new Set(['CODE_INDEX_PARSE_RECOVERED', 'CODE_INDEX_PYTHON_EXPORTS_PARTIAL']);
+const CONTENT_DIAGNOSTICS = new Set(['CODE_INDEX_PARSE_RECOVERED', 'CODE_INDEX_PYTHON_EXPORTS_PARTIAL', 'CODE_INDEX_FILE_TOO_LARGE', 'CODE_INDEX_SOURCE_NOT_UTF8']);
+
+// Each worker parses a bounded batch, so its time, memory and output stay
+// bounded whatever the project's size; its output limit leaves room for call
+// sites, which are larger than the source they describe.
+const WORKER_BATCH = Object.freeze({ files: 2000, bytes: 16 * 1024 * 1024, outputBytes: 512 * 1024 * 1024, timeoutMs: 180_000 });
+
+// Consecutive files up to the batch's file count and source bytes; a file
+// larger than the byte budget is a batch of its own.
+async function workerBatches(projectRoot, files, limits) {
+  const sizes = [];
+  for (let index = 0; index < files.length; index += 64) {
+    sizes.push(...await Promise.all(files.slice(index, index + 64).map(file => stat(path.join(projectRoot, file.path)).then(info => info.size, () => 0))));
+  }
+  const batches = [];
+  let current = []; let bytes = 0;
+  files.forEach((file, index) => {
+    if (current.length && (current.length >= limits.files || bytes + sizes[index] > limits.bytes)) { batches.push(current); current = []; bytes = 0; }
+    current.push(file); bytes += sizes[index];
+  });
+  if (current.length) batches.push(current);
+  return batches;
+}
 
 // ast-grep permits one registration per process. A finite indexing child loads
 // this request's languages once and releases every native parser when it exits.
 // With a cache root, it parses only files whose extraction is not cached; the
 // result is the same as extracting every file.
-export async function extractCodeIndexes({ indexers, files, projectRoot, signal, callSites = [], cacheRoot = null }) {
+export async function extractCodeIndexes({ indexers, files, projectRoot, signal, callSites = [], cacheRoot = null, batch = {} }) {
+  const limits = { ...WORKER_BATCH, ...batch };
   const selected = indexers.filter(id => astGrepCodeIndexers.has(id));
   const diagnostics = indexers.filter(id => !astGrepCodeIndexers.has(id)).map(id => ({
     code: 'CODE_INDEXER_UNAVAILABLE', message: `No installed code indexer exists for ${id}.`,
@@ -951,23 +1040,39 @@ export async function extractCodeIndexes({ indexers, files, projectRoot, signal,
   for (const [id, entries] of candidates) cached.set(id, cacheRoot ? await loadExtractions(cacheRoot, entries) : { values: new Map(), misses: entries });
   const wanted = new Set([...[...cached.values()].flatMap(value => value.misses.map(entry => entry.path)), ...callSites]);
   let extracted = [];
+  const failed = new Set();
   if (wanted.size) {
     const sent = files.filter(file => wanted.has(file.path));
-    const languages = selected.flatMap(id => sent.filter(file => isCandidate(file, DEFINITIONS[id]))
-      .map(file => typeof DEFINITIONS[id].parser === 'function'
-        ? DEFINITIONS[id].parser(file.path) : DEFINITIONS[id].parser));
+    const languages = [];
+    for (const id of selected) {
+      const definition = DEFINITIONS[id];
+      for (const file of sent.filter(candidate => isCandidate(candidate, definition))) {
+        if (!await shebangMatches(projectRoot, file, definition)) continue;
+        languages.push(typeof definition.parser === 'function' ? definition.parser(file.path) : definition.parser);
+      }
+    }
     const { registrations, errors } = await prepareCodeParsers(languages);
-    try {
-      const result = await runProcess(process.execPath, ['--expose-gc', fileURLToPath(new URL('./worker.js', import.meta.url))], {
-        input: JSON.stringify({ indexers: selected, files: sent, projectRoot, registrations, errors, callSites }),
-        signal: signal || parserAbortSignal(), timeoutMs: 180_000, code: 'CODE_INDEXER_FAILED',
-      });
-      extracted = JSON.parse(result.stdout.toString('utf8'));
-    } catch (error) {
-      if (error.code === 'PROCESS_ABORTED') throw error;
-      return { contributions: [], diagnostics: [...diagnostics, {
-        ...asDiagnostic(error), code: 'CODE_INDEXER_FAILED',
-      }], cacheLocations };
+    extracted = selected.map(() => ({ files: [], diagnostics: [] }));
+    // A failed batch loses only its own files: cached results and the other
+    // batches stay, and nothing of it is cached, so the next run tries it again.
+    for (const chunk of await workerBatches(projectRoot, sent, limits)) {
+      const paths = new Set(chunk.map(file => file.path));
+      try {
+        const result = await runProcess(process.execPath, ['--expose-gc', fileURLToPath(new URL('./worker.js', import.meta.url))], {
+          input: JSON.stringify({ indexers: selected, files: chunk, projectRoot, registrations, errors, callSites: callSites.filter(file => paths.has(file)) }),
+          signal: signal || parserAbortSignal(), timeoutMs: limits.timeoutMs, maxBytes: limits.outputBytes, code: 'CODE_INDEXER_FAILED',
+        });
+        JSON.parse(result.stdout.toString('utf8')).forEach((value, index) => {
+          extracted[index].files.push(...value.files);
+          extracted[index].diagnostics.push(...value.diagnostics);
+        });
+      } catch (error) {
+        if (error.code === 'PROCESS_ABORTED') throw error;
+        for (const file of chunk) failed.add(file.path);
+        const { message } = asDiagnostic(error);
+        diagnostics.push({ ...asDiagnostic(error), code: 'CODE_INDEXER_FAILED', path: chunk[0].path,
+          message: `${message} ${chunk.length === 1 ? 'This file was' : `These ${chunk.length} files, from ${chunk[0].path}, were`} not indexed.` });
+      }
     }
   }
   // Reassemble each indexer's files and per-file diagnostics in candidate order.
@@ -990,7 +1095,7 @@ export async function extractCodeIndexes({ indexers, files, projectRoot, signal,
         const { bytes, lines, functions, symbols, dependencies } = value.record || {};
         record = value.record && { path: entry.path, language: id, role: fileRole(entry.path), mode: entry.mode, bytes, lines, hash: entry.hash, functions, symbols, dependencies };
         fileDiagnostics = value.diagnostics.map(diagnostic => ({ ...diagnostic, path: entry.path }));
-      } else if (cacheRoot && missed.has(entry.path) && fileDiagnostics.every(diagnostic => CONTENT_DIAGNOSTICS.has(diagnostic.code))) {
+      } else if (cacheRoot && missed.has(entry.path) && !failed.has(entry.path) && fileDiagnostics.every(diagnostic => CONTENT_DIAGNOSTICS.has(diagnostic.code))) {
         const value = record ? { bytes: record.bytes, lines: record.lines, functions: record.functions, symbols: record.symbols, dependencies: record.dependencies } : null;
         // Diagnostics keep their member order; the path is the reader's own.
         stored.push({ location: entry.location, value: { record: value, diagnostics: fileDiagnostics.map(diagnostic => ({ ...diagnostic, path: '' })) } });

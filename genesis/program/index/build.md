@@ -58,10 +58,12 @@ Cities.
 
 `indexCodebase({ callWeb: true })` and `genesis index --call-web` also write
 `.genesis/call-web.json` (`genesis.call-web.v1`), a compact function-level call
-web for the same snapshot. Genesis writes it only where `git check-ignore` says
-the path is ignored; otherwise it reports `CALL_WEB_NOT_IGNORED` ("Add
-`/.genesis/call-web.json` to .gitignore") and the `functions`/`calls`
-capabilities stay `unconfigured`. It is written atomically just before Machine
+web for the same snapshot. Genesis writes it only where the path is ignored
+and Git does not track it; otherwise it reports `CALL_WEB_NOT_IGNORED` with the
+exact fix ("Add `/.genesis/call-web.json` to .gitignore" when the ignore line
+is missing, then or alone "`git rm --cached -- .genesis/call-web.json` and
+commit" when it is tracked) and the `functions`/`calls` capabilities stay
+`unconfigured`. It is written atomically just before Machine
 City, under the same source-change check, and Machine City's
 `architecture.callWeb` summary names its path, content `identity`, the
 `sourceIdentity` (the architecture `sourceHash`), counts and per-adapter
@@ -116,7 +118,9 @@ manifest commands (npm `bin`, pyproject scripts, Cargo binaries, gemspec
 executables, composer `bin`), language `main` functions, C# top-level
 `Program.cs`, executable shebang files, the declared package API (npm entry
 exports, a pyproject package's `__init__.py`, Rust `src/lib.rs`, exported Go
-functions outside `main`; otherwise public functions outside commands and tests),
+functions outside `main`; otherwise public functions outside commands and tests;
+never a Rust function restricted to its crate or a parent module, such as
+`pub(crate)`),
 Program operations, test files by language convention, and pages, components,
 routes, actions and jobs derived from inspector observations. A page entry is
 titled by its first registration identity (a web page's URL path), else by the
@@ -143,19 +147,27 @@ The files are derived navigation data: warnings are reported without blocking
 ordinary work, and neither projection claims complete runtime behavior,
 semantic correctness, or actual duplication.
 
-Indexing uses one finite child per request, for the files whose extraction is
-not cached. It registers the required languages once (as required by ast-grep),
-returns extracted facts and exits, releasing native parser memory; while it
+Indexing uses finite children, one at a time, for the files whose extraction
+is not cached, in batches of at most 2,000 files or 16 MiB of source (a larger
+file alone), each with its own time and output limit. A failed batch is one
+`CODE_INDEXER_FAILED` diagnostic naming its files; cached results and the
+other batches are kept, and nothing of it is cached. Each child registers the
+required languages once (as required by ast-grep), returns extracted facts and
+exits, releasing native parser memory; while it
 runs, it collects garbage after every 512 Ki characters of parsed source so
 released syntax trees do not accumulate. Per-file functions, symbols,
 dependencies and parse diagnostics are cached under
 `<git-common-dir>/genesis-cache/extractions/` by extractor identity (the
 extractor code, its pinned grammars and the Node.js version), language, grammar
 variant and content hash, so worktrees of one repository share them and Git
-never lists them. Only outcomes that follow from the content are cached: a
-failed read, an unavailable parser or a failed parse is tried again. Unreadable
-entries are extracted again; after each written build, entries the snapshot
-does not use and older than 14 days are deleted. Machine City is serialized in
+never lists them. Only outcomes that follow from the content are cached,
+skipping a source over 4 MiB (`CODE_INDEX_FILE_TOO_LARGE`) or one that is not
+valid UTF-8 (`CODE_INDEX_SOURCE_NOT_UTF8`) included: a failed read, a source
+that changed during indexing, an unavailable parser or a failed parse is tried
+again. Unreadable
+entries are extracted again; a written build, at most once a day (the
+`genesis-cache/pruned` marker), deletes the entries of both caches its snapshot
+does not use and older than 14 days, whether or not it built the call web. Machine City is serialized in
 parts beside its destination and compared there, so neither version is held
 whole in memory. The parent prepares missing parsers without loading them. A missing
 parser uses Genesis's pinned parser installation operation, outside the project.

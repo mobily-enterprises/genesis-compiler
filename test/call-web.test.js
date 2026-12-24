@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { access, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 import { ARCHITECTURE_OBSERVATIONS_SCHEMA, CALL_WEB_SCHEMA, indexCodebase, readCallWeb, validateCallWeb } from '../src/index.js';
 import { validateArchitectureFacts } from '../src/index/architecture.js';
 import { sha256 } from '../src/index/utils.js';
-import { usageWebProject } from './helpers.js';
+import { usageWebProject, withoutParsers } from './helpers.js';
 
 const CALL_WEB = '.genesis/call-web.json';
 const MACHINE_CITY = '.genesis/machine-city.json';
@@ -29,14 +31,14 @@ function views(web) {
 // external calls (`dropped`) left out rather than shown as unresolved.
 const EXPECTED = {
   javascript: {
-    functions: ['app.js module  1:1', 'app.js function local 6:1', 'app.js method Runner.start 9:3', 'app.js arrow Runner. 17:16', 'app.js method Runner.stop 22:3',
+    functions: ['Widget.vue module  1:1', 'Widget.vue arrow save 4:14', 'app.js module  1:1', 'app.js function local 6:1', 'app.js method Runner.start 9:3', 'app.js arrow Runner. 17:16', 'app.js method Runner.stop 22:3',
       'app.test.js module  1:1', 'lib.js module  1:1', 'lib.js function helper 1:8', 'lib.js arrow twice 4:22', 'lib.js function format 5:8', 'lib.js function main 6:16',
-      'other.js module  1:1', 'other.js function format 1:8', 'Widget.vue module  1:1', 'Widget.vue arrow save 4:14'],
-    calls: ['app.js#Runner.start this.stop probable/self -> app.js#Runner.stop', 'app.js#Runner.start help probable/import-scope -> lib.js#helper',
+      'other.js module  1:1', 'other.js function format 1:8'],
+    calls: ['Widget.vue#save helper probable/import-scope -> lib.js#helper', 'app.js#Runner.start this.stop probable/self -> app.js#Runner.stop', 'app.js#Runner.start help probable/import-scope -> lib.js#helper',
       'app.js#Runner.start lib.twice probable/import-scope -> lib.js#twice', 'app.js#Runner.start main probable/import-scope -> lib.js#main',
       'app.js#Runner.start local probable/same-file-name -> app.js#local', 'app.js#Runner.start value.format probable/receiver-name -> lib.js#format | other.js#format',
       'app.js#Runner.start this.missing unresolved/none', 'app.js#Runner.start callback unresolved/none', 'app.test.js#<module> helper probable/import-scope -> lib.js#helper',
-      'app.test.js#<module> show probable/import-scope -> other.js#format', 'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'Widget.vue#save helper probable/import-scope -> lib.js#helper'],
+      'app.test.js#<module> show probable/import-scope -> other.js#format', 'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'lib.js#twice helper probable/same-file-name -> lib.js#helper'],
     dropped: ['fs.readFileSync', '[1, 2].map', 'console.log', 'require'],
   },
   python: {
@@ -51,7 +53,7 @@ const EXPECTED = {
   },
   go: {
     functions: ['main.go module  1:1', 'main.go method Server.Handle 11:1', 'main.go closure  16:7', 'main.go method Server.log 20:1', 'main.go function helper 22:1', 'main.go function main 24:1',
-      'store/store_test.go module  1:1', 'store/store_test.go function TestSave 3:1', 'store/store.go module  1:1', 'store/store.go function Save 3:1', 'store/store.go function internal 5:1'],
+      'store/store.go module  1:1', 'store/store.go function Save 3:1', 'store/store.go function internal 5:1', 'store/store_test.go module  1:1', 'store/store_test.go function TestSave 3:1'],
     calls: ['main.go#Server.Handle s.log probable/same-file-name -> main.go#Server.log', 'main.go#Server.Handle helper probable/same-file-name -> main.go#helper',
       'main.go#Server.Handle store.Save unresolved/none', 'main.go#Server.Handle f unresolved/none', 'main.go#main (&Server{}).Handle probable/same-file-name -> main.go#Server.Handle',
       'store/store_test.go#TestSave Save unresolved/none'],
@@ -168,6 +170,7 @@ test('adapter functions replace the generic baseline per file and calls into tho
   const view = views(web);
   assert.deepEqual(view.functions.filter(entry => /^(?:lib|other)\.js /u.test(entry)), ['lib.js function helper 1:1', 'lib.js arrow twice 4:22', 'other.js function format 1:8']);
   assert.deepEqual(view.calls, [
+    'Widget.vue#save helper probable/import-scope -> lib.js#helper',
     'app.js#Runner.start this.stop probable/self -> app.js#Runner.stop',
     'app.js#Runner.start help probable/import-scope -> lib.js#helper',
     'app.js#Runner.start lib.twice probable/import-scope -> lib.js#twice',
@@ -181,7 +184,6 @@ test('adapter functions replace the generic baseline per file and calls into tho
     'app.test.js#<module> show probable/import-scope -> other.js#format',
     // Generic calls originating in lib.js are replaced by the adapter's.
     'lib.js#twice helper exact/checker -> lib.js#helper',
-    'Widget.vue#save helper probable/import-scope -> lib.js#helper',
   ]);
   assert.deepEqual(web.files.filter(file => file.coverage.startsWith('adapter:')).map(file => [file.path, file.coverage]), [['lib.js', 'adapter:fixture'], ['other.js', 'adapter:fixture']]);
   assert.deepEqual(result.machine.architecture.callWeb.coverage, { generic: 3, adapters: { fixture: 2 } });
@@ -194,6 +196,29 @@ test('adapter functions replace the generic baseline per file and calls into tho
   // Without an exactly evaluated key the bridge stays probable.
   const probable = await indexCodebase({ projectRoot: root, callWeb: true, observations: observations(undefined) });
   assert.deepEqual(probable.callWeb.bridges.map(bridge => bridge.certainty), ['probable']);
+});
+
+test('a bare call to a package-bound name is dropped even when the file declares a function of that name', async t => {
+  const cases = {
+    javascript: ['config.js', 'import { parse } from "yaml";\nexport class Config {\n  parse(text) { return parse(text); }\n}\n', 'parse'],
+    python: ['pkg/codec.py', 'from json import loads\n\nclass Codec:\n    def loads(self, text):\n        return loads(text)\n', 'loads'],
+  };
+  for (const [language, [file, source, callee]] of Object.entries(cases)) {
+    const root = await usageWebProject(t, language, { files: { [file]: source } });
+    const web = (await indexCodebase({ projectRoot: root, callWeb: true })).callWeb;
+    const fromFile = web.calls.filter(call => web.files[web.functions[call.from].file].path === file);
+    assert.deepEqual(fromFile.map(call => call.callee), [], language);
+  }
+});
+
+test('selected-language files without call sites make function and call coverage partial', async t => {
+  const root = await usageWebProject(t, 'python');
+  const offline = await withoutParsers(t, () => indexCodebase({ projectRoot: root, callWeb: true }));
+  assert.ok(offline.callWeb.files.some(file => file.path.endsWith('.py') && file.coverage === 'none'));
+  assert.equal(offline.machine.architecture.capabilities.functions, 'partial');
+  assert.equal(offline.machine.architecture.capabilities.calls, 'partial');
+  const online = (await indexCodebase({ projectRoot: root, callWeb: true })).machine.architecture.capabilities;
+  assert.deepEqual([online.functions, online.calls], ['complete', 'complete']);
 });
 
 test('the call web is written with Machine City and read back by its identity', async t => {
@@ -232,6 +257,22 @@ test('the call web is never written where Git would offer it for commit', async 
   assert.equal(result.callWeb, undefined);
   await assert.rejects(access(path.join(root, CALL_WEB)), { code: 'ENOENT' });
   assert.ok(result.machine.architecture.entryPoints.every(entry => entry.functionIds.length === 0));
+});
+
+test('a tracked call web names the untracking, and the ignore line only when it is missing', async t => {
+  const root = await usageWebProject(t, 'python');
+  const git = (...args) => promisify(execFile)('git', args, { cwd: root });
+  await indexCodebase({ projectRoot: root, callWeb: true });
+  await git('add', '--force', '--', CALL_WEB);
+  const message = async () => {
+    const result = await indexCodebase({ projectRoot: root, callWeb: true });
+    assert.equal(result.callWeb, undefined);
+    return result.diagnostics.find(entry => entry.code === 'CALL_WEB_NOT_IGNORED')?.message;
+  };
+  // The ignore line is there: only the untracking is missing.
+  assert.equal(await message(), 'Run `git rm --cached -- .genesis/call-web.json` and commit');
+  await writeFile(path.join(root, '.gitignore'), '');
+  assert.equal(await message(), 'Add `/.genesis/call-web.json` to .gitignore, then run `git rm --cached -- .genesis/call-web.json` and commit');
 });
 
 test('a source change during analysis keeps the previous call web and Machine City', async t => {
@@ -285,6 +326,9 @@ test('invalid call-web documents are rejected', async t => {
     'function id at another position': [web => web.functions[1].id = 'fn:lib.sh#2:1', /Invalid or duplicate call-web function/u],
     'unknown function kind': [web => web.functions[1].kind = 'lambda', /known kind/u],
     'dangling target': [web => web.calls[0].targets = [99], /known functions/u],
+    // Indexes are positions, never property names of the function list.
+    'caller named by a property': [web => web.calls[0].from = 'length', /known functions/u],
+    'target named by a property': [web => web.calls[0].targets = ['constructor'], /known functions/u],
     'exact by name only': [web => web.calls[0].certainty = 'exact', /exact call needs one target from a resolver/u],
     'unresolved with targets': [web => web.calls[0].certainty = 'unresolved', /unresolved call has no targets/u],
     'site outside the caller': [web => web.calls[1].site = { start: { line: 1, column: 1 }, end: { line: 1, column: 4 } }, /inside its caller/u],

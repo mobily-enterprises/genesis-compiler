@@ -1,18 +1,38 @@
-import { readFile } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { ENTRY_POINT_KINDS } from './architecture-observations.js';
-import { sha256 } from './utils.js';
+import { compareText, sha256 } from './utils.js';
 
 export const MAX_ENTRY_POINTS = 20_000;
 export const MAX_TEST_ENTRY_POINTS = 5_000;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
+// A Go package clause precedes every declaration, after comments only, so a
+// file's head holds it whatever the file's size.
+const GO_PACKAGE_HEAD_BYTES = 64 * 1024;
+const GO_READ_BATCH = 64;
+
+async function goPackageClause(location) {
+  let handle;
+  try {
+    handle = await open(location, 'r');
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(GO_PACKAGE_HEAD_BYTES), 0, GO_PACKAGE_HEAD_BYTES, 0);
+    return buffer.subarray(0, bytesRead).toString('utf8').match(/^\s*package\s+(\w+)/mu)?.[1] || null;
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) return null;
+    throw error;
+  } finally {
+    await handle?.close();
+  }
+}
 const TEST_FILE = [
   /(?:^|\/)[^/]+\.(?:test|spec)\.[^/]+$/u, /(?:^|\/)test_[^/]+\.py$/u, /_test\.py$/u, /_test\.go$/u, /(?:^|\/)src\/test\//u,
   /Test\.java$/u, /Test\.kt$/u, /Tests\.cs$/u, /(?:^|\/)spec\/(?:.+\/)?[^/]+_spec\.rb$/u, /(?:^|\/)tests\/(?:.+\/)?[^/]+\.rs$/u, /(?:^|\/)tests\/(?:.+\/)?[^/]+Test\.php$/u,
 ];
 const KIND_ORDER = new Map(ENTRY_POINT_KINDS.map((kind, index) => [kind, index]));
 const isTestFile = filePath => TEST_FILE.some(pattern => pattern.test(filePath));
+// Rust `pub(crate)`, `pub(super)` and `pub(in path)` are public within the crate only, never its API.
+const isApiPublic = entry => entry.visibility === 'public' && (entry.visibilityScope === undefined || entry.visibilityScope === 'public');
 
 const lineRange = (source, needle) => {
   const lines = source.split('\n');
@@ -123,7 +143,7 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
     const crate = sections.find(entry => entry.name === 'package')?.values.name || path.posix.basename(directory === '.' ? projectRoot : directory);
     add({ id: `entry:cli-command:${manifest}#main`, kind: 'cli-command', title: crate, file: main, evidence: evidence(manifest, lineRange(source, '[package]')) }, { name: 'main', file: main });
     const library = join(directory, 'src/lib.rs');
-    for (const entry of (byFile.get(library) || []).filter(entry => entry.visibility === 'public' && !entry.container)) {
+    for (const entry of (byFile.get(library) || []).filter(entry => isApiPublic(entry) && !entry.container)) {
       libraryExports++;
       add({ id: `entry:library-export:${library}#${entry.name}`, kind: 'library-export', title: entry.name, file: library, evidence: evidence(manifest, lineRange(source, '[package]')) }, { name: entry.name, file: library });
     }
@@ -150,10 +170,11 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
   }
   // Language entry functions: Go `package main`, Java/Kotlin, C#, C++ `main`.
   const goPackages = new Map();
-  for (const [filePath, file] of files) {
-    if (file.language !== 'go') continue;
-    const source = await read(filePath);
-    goPackages.set(filePath, source?.match(/^\s*package\s+(\w+)/mu)?.[1] || null);
+  const goFiles = [...files.values()].filter(file => file.language === 'go').map(file => file.path);
+  for (let index = 0; index < goFiles.length; index += GO_READ_BATCH) {
+    const batch = goFiles.slice(index, index + GO_READ_BATCH);
+    const clauses = await Promise.all(batch.map(filePath => goPackageClause(path.join(projectRoot, filePath))));
+    batch.forEach((filePath, position) => goPackages.set(filePath, clauses[position]));
   }
   for (const entry of functions) {
     const file = files.get(entry.path);
@@ -193,7 +214,7 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
   }
   if (!libraryExports) {
     // Without a declared package API, public functions outside commands and tests stand in for it.
-    for (const entry of functions.filter(value => value.visibility === 'public' && !value.container && value.role !== 'test' && !isTestFile(value.path) && !commandFiles.has(value.path) && value.start && value.end)) {
+    for (const entry of functions.filter(value => isApiPublic(value) && !value.container && value.role !== 'test' && !isTestFile(value.path) && !commandFiles.has(value.path) && value.start && value.end)) {
       add({ id: `entry:library-export:${entry.path}#${entry.name}`, kind: 'library-export', title: entry.name, file: entry.path, evidence: evidence(entry.path, { start: entry.start, end: entry.end }) }, { name: entry.name, file: entry.path, within: { start: entry.start, end: entry.end } });
     }
   }
@@ -226,7 +247,7 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
 
 /** Applies the 20,000 total / 5,000 test caps in a stable order. */
 export function capEntryPoints(entries, { total = MAX_ENTRY_POINTS, tests = MAX_TEST_ENTRY_POINTS } = {}) {
-  const sorted = [...entries].sort((left, right) => KIND_ORDER.get(left.kind) - KIND_ORDER.get(right.kind) || left.file.localeCompare(right.file) || left.id.localeCompare(right.id));
+  const sorted = [...entries].sort((left, right) => KIND_ORDER.get(left.kind) - KIND_ORDER.get(right.kind) || compareText(left.file, right.file) || compareText(left.id, right.id));
   let testCount = 0;
   const kept = sorted.filter(entry => entry.kind !== 'test' || ++testCount <= tests).slice(0, total);
   const truncated = kept.length < sorted.length;

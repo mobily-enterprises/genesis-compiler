@@ -76,7 +76,8 @@ async function installedParser(definition, directory) {
     await access(entry);
     return { entry, packageRoot };
   } catch (error) {
-    throw new GenesisError('PARSER_INSTALL_INVALID', `Parser installation is invalid at ${directory}: ${error.message}`, { directory });
+    // A damaged version is kept for inspection, so the message names the deliberate fix.
+    throw new GenesisError('PARSER_INSTALL_INVALID', `Parser installation is invalid at ${directory}: ${error.message} Remove ${directory}, then run genesis parsers install ${definition.language}.`, { directory });
   }
 }
 
@@ -101,6 +102,17 @@ async function verifyParser(definition, installation, signal) {
   return result.stdout.toString('utf8');
 }
 
+/**
+ * Windows cannot spawn npm.cmd without a shell, so npm's JavaScript entry runs with Node and cache paths are never
+ * interpreted as shell code; null elsewhere. npm_execpath names it only when npm started Genesis: under pnpm or Yarn it
+ * names their entry, which would read npm's install flags its own way, so npm beside Node is used instead.
+ */
+export function npmCliPath(environment = process.env, platform = process.platform, execPath = process.execPath) {
+  if (platform !== 'win32') return null;
+  const declared = environment.npm_execpath;
+  return declared && path.win32.basename(declared) === 'npm-cli.js' ? declared : path.win32.join(path.win32.dirname(execPath), 'node_modules/npm/bin/npm-cli.js');
+}
+
 async function installParser(definition, root, { signal, onProgress, environment = process.env }) {
   const destination = parserLocation(definition, root);
   const existing = await installedParser(definition, destination);
@@ -110,11 +122,7 @@ async function installParser(definition, root, { signal, onProgress, environment
   const staging = await mkdtemp(`${destination}.install-`);
   try {
     await writeFile(path.join(staging, 'package.json'), JSON.stringify({ private: true }));
-    // Windows cannot spawn npm.cmd without a shell; invoke npm's JavaScript
-    // entry with Node so cache paths are never interpreted as shell code.
-    const npmCli = process.platform === 'win32'
-      ? environment.npm_execpath || path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
-      : null;
+    const npmCli = npmCliPath(environment);
     await runProcess(npmCli ? process.execPath : 'npm', [
       ...(npmCli ? [npmCli] : []),
       'install', '--prefix', staging, '--ignore-scripts', '--no-audit', '--no-fund',

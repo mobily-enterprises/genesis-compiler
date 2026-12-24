@@ -243,11 +243,12 @@ export function mergeArchitectureObservations(documents, { files = [], packages 
     requireFact(values.every(value => states.includes(value)), `Invalid ${capability} coverage.`);
     merged.capabilities[capability] = new Set(values).size === 1 ? values[0] : 'partial';
   }
-  const importCoverage = documents.map(document => document.capabilities?.imports || 'unconfigured');
-  merged.capabilities.imports = new Set(importCoverage).size === 1 ? importCoverage[0] : 'partial';
-  for (const capability of callCollections) {
-    if (!documents.some(document => document.capabilities?.[capability] !== undefined)) continue;
-    const values = documents.map(document => document.capabilities?.[capability] || 'unconfigured');
+  // An optional coverage is checked before combining, as one document alone
+  // would be: a disagreement becomes partial and would hide an invalid value.
+  for (const capability of ['imports', ...callCollections]) {
+    if (capability !== 'imports' && !documents.some(document => document.capabilities?.[capability] !== undefined)) continue;
+    const values = documents.map(document => document.capabilities?.[capability] === undefined ? 'unconfigured' : document.capabilities[capability]);
+    requireFact(values.every(value => states.includes(value)), `Invalid ${capability} coverage.`);
     merged.capabilities[capability] = new Set(values).size === 1 ? values[0] : 'partial';
   }
   return validateArchitectureObservations(merged, { files, packages });

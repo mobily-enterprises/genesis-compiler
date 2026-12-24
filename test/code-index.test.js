@@ -499,3 +499,62 @@ test('JSKIT emits exact Machine City regions and package campuses without host i
   );
   assert.equal(byPath.get('scripts/release.js').presentationRegionId, 'everything-else');
 });
+
+test('Machine City orders files and functions the same under every locale', async (t) => {
+  // Danish collation sorts `aa` (å) after `z`; code-unit order puts it first, on every host.
+  const root = await testProject(t, { files: Object.fromEntries(['aa.js', 'b.js', 'z.js'].map((file) => [file, `export function f${file[0]}() { return 1; }\n`])) });
+  const script = `const { indexCodebase } = await import(${JSON.stringify(new URL('../src/index.js', import.meta.url).href)});
+const { machine, functions } = await indexCodebase({ projectRoot: ${JSON.stringify(root)}, write: false });
+process.stdout.write(JSON.stringify({ codeHash: machine.codeHash, files: machine.architecture.files.map(file => file.path), functions: functions.map(entry => entry.path) }));`;
+  const run = async (locale) => JSON.parse((await exec(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, LANG: locale, LC_ALL: locale, LC_COLLATE: locale },
+  })).stdout);
+  const [plain, danish] = [await run('C'), await run('da_DK.UTF-8')];
+  assert.deepEqual(plain.files.filter((file) => file.endsWith('.js')), ['aa.js', 'b.js', 'z.js']);
+  assert.deepEqual(danish, plain);
+});
+
+test('async and generator flags come from each function\'s own syntax, never from words in its body', async (t) => {
+  const flags = async (stack, file, source) => {
+    const root = await testProject(t, { stack: [stack], files: { [file]: source } });
+    const { functions } = await indexCodebase({ projectRoot: root, write: false });
+    return Object.fromEntries(functions.filter((entry) => entry.path === file).map((entry) => [entry.qualifiedName, [entry.async, entry.generator]]));
+  };
+  const sources = {
+    'flags.ts': [
+      'export class A {',
+      '  static async load() { return 1; }',
+      '  private async save() { return 2; }',
+      '  *items() { yield 1; }',
+      '}',
+      'export function outer() { function* inner() { yield 1; } return inner; }',
+      'export function quiet() { return "async yield"; } // yield',
+      'export async function* stream() { yield 1; }',
+      '',
+    ].join('\n'),
+    'flags.py': [
+      'def decorate(f):',
+      '    return f',
+      '',
+      '@decorate',
+      'async def fetch():',
+      '    return 1',
+      '',
+      'def outer():',
+      '    def inner():',
+      '        yield 1',
+      '    return inner',
+      '',
+      'def produce():',
+      '    yield 1',
+      '',
+    ].join('\n'),
+  };
+  assert.deepEqual(await flags('nodejs', 'flags.ts', sources['flags.ts']), {
+    'A.load': [true, false], 'A.save': [true, false], 'A.items': [false, true],
+    outer: [false, false], 'outer.inner': [false, true], quiet: [false, false], stream: [true, true],
+  });
+  assert.deepEqual(await flags('python', 'flags.py', sources['flags.py']), {
+    decorate: [false, false], fetch: [true, false], outer: [false, false], 'outer.inner': [false, true], produce: [false, true],
+  });
+});

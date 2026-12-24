@@ -288,3 +288,12 @@ test('merging deduplicates identical functions and keeps the earlier adapter on 
   assert.equal(merged.capabilities.functions, 'partial', 'a missing key counts as unconfigured');
   assert.equal(merged.capabilities.entryPoints, 'partial');
 });
+
+test('merging rejects an invalid optional coverage that one document alone would be refused for', () => {
+  for (const capability of ['imports', 'functions', 'calls', 'entryPoints']) {
+    const second = { ...callDocument(), adapter: 'fixture-second' };
+    second.capabilities = { ...second.capabilities, [capability]: 'bogus' };
+    assert.throws(() => validateArchitectureObservations(second, { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID' }, capability);
+    assert.throws(() => mergeArchitectureObservations([callDocument(), second], { files }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID', message: new RegExp(`Invalid ${capability} coverage`, 'u') }, capability);
+  }
+});
