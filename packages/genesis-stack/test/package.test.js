@@ -153,6 +153,15 @@ test("genesis-stack's homepage is its README on the main branch", async () => {
   assert.equal(manifest.homepage, "https://github.com/mobily-enterprises/genesis-compiler/tree/main/packages/genesis-stack#readme");
 });
 
+test("the README names each starter the catalogue offers and never says one is missing", async () => {
+  const readme = await readFile(path.join(root, "README.md"), "utf8");
+  const templates = JSON.parse(await readFile(path.join(root, "genesis.templates.json"), "utf8"));
+  const ids = templates.templates.map((template) => template.id);
+  assert.ok(ids.length > 0);
+  for (const id of ids) assert.ok(readme.includes(`\`official:${id}\``), id);
+  assert.doesNotMatch(readme, /No starter templates exist/u);
+});
+
 test("no piece proposes a step that runs a program from a Python environment's bin other than its python", async () => {
   // A virtual environment's console scripts name its interpreter by the environment's absolute path in their first
   // line, so they stop starting once an app runs from another folder than the one it was built in, as a host may run

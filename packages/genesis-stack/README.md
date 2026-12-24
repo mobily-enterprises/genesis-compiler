@@ -102,8 +102,7 @@ for PostgreSQL, MySQL and SQLite; `spring-boot-*` for PostgreSQL and MySQL)
 bind the framework's own configuration names without a password default.
 Express and Next.js have no framework ORM, so their applications declare
 database Resources in the project Stack. `express` and `nextjs` conflict because
-both propose how to run the same Node.js process. No starter templates exist for
-these frameworks yet.
+both propose how to run the same Node.js process.
 
 A proposed Workspace setup step that installs dependencies or prepares a
 database names the files its command reads after `from` (manifests, lockfiles,
