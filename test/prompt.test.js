@@ -2113,6 +2113,15 @@ test('every pass\'s run names the checklist file a rerun keeps without a host pl
 // had to ask for an overview of the run, and the passes ran in Genesis's order, not the one they typed, without a word.
 // With no host and whatever coding tool runs it, every run's own files stay in its pass folder, the Master ledger is
 // the person's overview, and a changed order is told before the first pass.
+// 24 Dec 2026 (review): the Test pass broke behaviour and the whole-run script in the working tree and restored them,
+// against PASS REPORT's break rules, and its failing-part check needed a whole run a Master pass never starts.
+test('the Test pass makes its deliberate breaks with break run, and its failing-part check waits inside a Master pass', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-test-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.doesNotMatch(skill, /then restore it/u);
+  assert.ok(skill.includes('Where you doubt one, break the behavior in a copy with the Genesis `break run` operation (revert the line, return the wrong value, drop the check), several breaks as one JSON array in one run, and see which tests fail.'));
+  assert.ok(skill.includes('Prove it: make one part fail through `break run`, with the whole-run script as its command, and see the run exit non-zero naming that part; inside a Master pass this item waits, marked `[~]`, for the person\'s whole run.'));
+});
+
 test('a Master pass and every pass keep their files in their own folder, the ledger is the overview, and a changed order is told', async (t) => {
   const root = await testProject(t, { stack: [] });
   const flatText = (text) => text.replace(/\s+/gu, ' ');
