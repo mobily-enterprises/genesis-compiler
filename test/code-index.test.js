@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -356,6 +356,21 @@ test('context exposes only indexed functions in the requested source path', asyn
   assert.match(result.context, /internal `normalizeItem\(\)`/u);
   assert.doesNotMatch(result.context, /unrelated/u);
   assert.match(result.context, /Search the Machine City before adding a helper/u);
+});
+
+// 24 Dec 2026 (test pass): no test caught the index following a symlink, which would read the file it points at, here
+// one Git never shows, under the link's name.
+test('the code index leaves a symlinked file out, never reading what it points at', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: { 'src/catalog.js': 'export function listItems() {}\n' },
+  });
+  await writeFile(path.join(root, '.git/hidden.js'), 'export function hiddenSecret() {}\n');
+  await symlink('../.git/hidden.js', path.join(root, 'src/link.js'));
+
+  const result = await indexCodebase({ projectRoot: root });
+
+  assert.deepEqual(result.functions.map(({ name, path: file }) => [name, file]), [['listItems', 'src/catalog.js']]);
 });
 
 test('an empty Stack still produces a useful Program City without claiming code coverage', async (t) => {
