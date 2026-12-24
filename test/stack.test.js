@@ -660,7 +660,7 @@ test('generic preflight evaluates component-declared alternatives without databa
     environment: { DB_NAME: 'app', DB_HOST: '127.0.0.1', DB_PORT: '3306', DB_USER: 'root' },
     resources: stack.resources,
   });
-  assert.equal(partial.message, 'Stack component project requires database: '
+  assert.equal(partial.message, "The project's `database` resource needs "
     + 'DB_NAME + DB_HOST + DB_PASSWORD + DB_PORT + DB_USER (missing DB_PASSWORD) OR DATABASE_URL.');
   assert.deepEqual(partial.details.missing, [['DB_PASSWORD'], ['DATABASE_URL']]);
   assert.deepEqual(missingStackResources({
@@ -1456,4 +1456,11 @@ test('conflicting Environment defaults a project has not adopted stay a pending 
   });
   assert.equal(read.environmentDefaultLines, null);
   assert.deepEqual(read.pendingSections.map(({ name }) => name), ['Environment defaults']);
+});
+
+test('a project resource missing its inputs is named as the project\'s, never as a component\'s', () => {
+  const [resource] = parseStackResourceLines(resourceBlock(JSKIT_POSTGRESQL_DATABASE), { path: 'genesis/stack.md' });
+  const [missing] = missingStackResources({ environment: {}, resources: [{ component: 'project', resource }] });
+  assert.match(missing.message, /^The project's `database` resource needs /u);
+  assert.doesNotMatch(missing.message, /Stack component project/u);
 });
