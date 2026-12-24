@@ -160,15 +160,8 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.equal(stack.guidance, '');
   assert.equal(stack.adoption, '');
   assert.equal(stack.postChange, '');
-  assert.equal(stack.deslop, '');
-  assert.equal(stack.uiPass, '');
-  assert.equal(stack.identityPass, '');
-  assert.equal(stack.qualityPass, '');
-  assert.equal(stack.dataPass, '');
-  assert.equal(stack.securityPass, '');
-  assert.equal(stack.uxPass, '');
-  assert.equal(stack.speedPass, '');
-  assert.equal(stack.uiMasterclassPass, '');
+  // Every pass's guidance, including any pass added later.
+  for (const { field } of PASSES) assert.equal(stack[field], '', field);
   assert.deepEqual(await listStackCatalogPieces({ projectRoot: root }), []);
 });
 
@@ -1185,50 +1178,22 @@ test('project Stack customization adds and overrides UI pass guidance', async (t
 
 test('project Stack customization guides a pass its piece does not', async (t) => {
   const root = await testProject(t, { stack: ['nodejs'] });
+  // Every pass the piece leaves unguided (Deslop, which the piece guides, is customized above).
+  const passes = PASSES.filter(({ field }) => field !== 'deslop');
+  const before = await inspectPasses({ projectRoot: root });
+  for (const { task } of passes) assert.equal(before.passes.find(({ id }) => id === task).stackGuidance, false, task);
   await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
   await writeFile(path.join(root, 'genesis/stack/nodejs.md'), `# Stack customization: nodejs
 
 ## Add
 
-### Data pass
-
-- Count the queries of the import job too.
-
-### Security pass
-
-- Send the import job another tenant's file id.
-
-### User experience pass
-
-- Walk the import from the upload screen to the imported list.
-
-### Speed pass
-
-- Time the import job at ten thousand rows too.
-
-### Test pass
-
-- Run the import tests with the importer's sandbox too.
-
-### UI masterclass pass
-
-- Review the import screens with a ten-thousand-row file too.
-`);
+${passes.map(({ section }) => `### ${section}\n\n- Check the import job too, for the ${section}.\n`).join('\n')}`);
   const stack = await readStack(root);
-  assert.equal(stack.dataPass, '### `nodejs`\n\n- Count the queries of the import job too.');
-  assert.equal(stack.securityPass, '### `nodejs`\n\n- Send the import job another tenant\'s file id.');
-  assert.equal(stack.uxPass, '### `nodejs`\n\n- Walk the import from the upload screen to the imported list.');
-  assert.equal(stack.speedPass, '### `nodejs`\n\n- Time the import job at ten thousand rows too.');
-  assert.equal(stack.testPass, '### `nodejs`\n\n- Run the import tests with the importer\'s sandbox too.');
-  assert.equal(stack.uiMasterclassPass, '### `nodejs`\n\n- Review the import screens with a ten-thousand-row file too.');
-  const passes = await inspectPasses({ projectRoot: root });
-  assert.equal(passes.passes.find(({ id }) => id === 'data-pass').stackGuidance, true);
-  assert.equal(passes.passes.find(({ id }) => id === 'security-pass').stackGuidance, true);
-  assert.equal(passes.passes.find(({ id }) => id === 'ux-pass').stackGuidance, true);
-  assert.equal(passes.passes.find(({ id }) => id === 'speed-pass').stackGuidance, true);
-  assert.equal(passes.passes.find(({ id }) => id === 'test-pass').stackGuidance, true);
-  assert.equal(passes.passes.find(({ id }) => id === 'ui-masterclass-pass').stackGuidance, true);
-  assert.equal(passes.passes.find(({ id }) => id === 'identity-pass').stackGuidance, false);
+  const after = await inspectPasses({ projectRoot: root });
+  for (const { task, section, field } of passes) {
+    assert.equal(stack[field], `### \`nodejs\`\n\n- Check the import job too, for the ${section}.`, section);
+    assert.equal(after.passes.find(({ id }) => id === task).stackGuidance, true, task);
+  }
 });
 
 test('stack add preserves project Stack customizations', async (t) => {
@@ -1337,7 +1302,8 @@ test('retired construction commands are rejected instead of silently migrated', 
   });
   await assert.rejects(
     addStackPieces({ pieces: ['nodejs'], projectRoot: root }),
-    (error) => error.code === 'STACK_VERIFICATION_INVALID',
+    (error) => error.code === 'STACK_VERIFICATION_INVALID' && /^Every Verification entry must use /u.test(error.message)
+      && error.details.observed === '- Prepare `dependencies`: `npm` `install`',
   );
 });
 
@@ -1363,9 +1329,11 @@ Broken resource.
 - Keep it small.
 `;
   const { parseStackPieceSource } = await import('../src/index/stack-piece.js');
+  // `required` is no key of an environment alternative.
   assert.throws(
     () => parseStackPieceSource(source),
-    (error) => error.code === 'STACK_PIECE_INVALID',
+    (error) => error.code === 'STACK_PIECE_INVALID'
+      && error.message === 'Stack resource database has an invalid environment alternative.',
   );
 });
 
@@ -1409,14 +1377,15 @@ Broken City presentation.
 
 ${cityRegions}
 `;
-  for (const cityRegions of [
-    '- Match `source` as `Source`: `src/**`\n- Ignore `**/*.test.*`\n- Fallback `other` as `Other`',
-    '- Ignore `../tests/**`\n- Fallback `other` as `Other`',
-    '- Ignore `**/*.test.*`\n- Ignore `**/*.test.*`\n- Fallback `other` as `Other`',
+  for (const [cityRegions, message] of [
+    ['- Match `source` as `Source`: `src/**`\n- Ignore `**/*.test.*`\n- Fallback `other` as `Other`', /Ignore entries must precede Match and Fallback entries/u],
+    ['- Ignore `../tests/**`\n- Fallback `other` as `Other`', /ignore patterns must be canonical project-relative globs/u],
+    ['- Ignore `**/*.test.*`\n- Ignore `**/*.test.*`\n- Fallback `other` as `Other`', /duplicate ignore pattern/u],
   ]) {
     assert.throws(
       () => parseStackPieceSource(source(cityRegions)),
-      (error) => error.code === 'STACK_PIECE_INVALID',
+      (error) => error.code === 'STACK_PIECE_INVALID' && message.test(error.message),
+      cityRegions,
     );
   }
 });
