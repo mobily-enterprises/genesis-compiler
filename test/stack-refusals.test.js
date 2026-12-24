@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { listStackPieces } from '../src/index.js';
 import { readStackCatalog } from '../src/index/stack-catalog.js';
 import { resolveStackPieces } from '../src/index/stack-composition.js';
 import { parseStackPieceSource } from '../src/index/stack-piece.js';
@@ -124,6 +125,31 @@ test('a Stack package whose manifest cannot be read is refused, never skipped', 
   await stackPackage(root, 'refusal-stack', { manifest: '{ not json', pieces: { 'alpha.md': piece('alpha') } });
   await assert.rejects(readStackCatalog({ projectRoot: root, stackPackages: ['refusal-stack'] }), (error) => (
     error.code === 'STACK_PACKAGE_INVALID' && error.message.startsWith('Cannot read Stack package refusal-stack')));
+});
+
+test('a Stack package name that is not an ordinary npm package name is refused before anything is read', async (t) => {
+  const root = await scratch(t, 'genesis-stack-package-name-');
+  for (const name of ['../refusal-stack', 'Refusal-Stack', '@scope', 'refusal stack', '', null]) {
+    await assert.rejects(readStackCatalog({ projectRoot: root, stackPackages: [name] }), (error) => (
+      error.code === 'STACK_PACKAGE_INVALID' && error.message === 'Stack package names must be ordinary npm package names.'
+        && error.details.package === name), String(name));
+  }
+});
+
+test("a Stack catalogue read gives every reader the same pieces, which no reader can change", async (t) => {
+  const root = await scratch(t, 'genesis-stack-frozen-');
+  await stackPackage(root, 'refusal-stack', { pieces: { 'alpha.md': piece('alpha'), 'beta.md': piece('beta').replace('- Nothing.', '- `alpha`') } });
+  const first = (await readStackCatalog({ projectRoot: root, stackPackages: ['refusal-stack'] })).get('beta');
+  assert.deepEqual(first.requires, ['alpha']);
+  assert.throws(() => first.requires.push('gamma'), TypeError);
+  assert.deepEqual((await readStackCatalog({ projectRoot: root, stackPackages: ['refusal-stack'] })).get('beta').requires, ['alpha']);
+});
+
+test('the Stack catalogue lists outside any Git worktree, from the folder it is given', async (t) => {
+  const root = await scratch(t, 'genesis-stack-loose-');
+  await stackPackage(root, 'refusal-stack', { pieces: { 'alpha.md': piece('alpha') } });
+  const pieces = await listStackPieces({ projectRoot: root, stackPackages: ['refusal-stack'] });
+  assert.deepEqual(pieces.map(({ id, stackPackage: owner }) => [id, owner]), [['alpha', 'refusal-stack']]);
 });
 
 // A verification executable runs from the PATH or the project: never an absolute path, a climb out of the project, a
