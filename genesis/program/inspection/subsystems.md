@@ -18,8 +18,10 @@ return the `genesis.subsystems.v0` declaration, status, normalized entries and
 identity. `rootMode: "directory"` reads an explicit absolute project root
 without asking Git for it; the default discovers the worktree. Program
 inspection reads the map at the root its caller resolved, never discovering it
-again. A missing map is explicit and preserves existing Program access with unassigned
-operations. The next implementation prompt asks the agent to author the map. Invalid grammar, duplicate ownership,
+again. A missing or empty map leaves an existing Program unusable
+(`SUBSYSTEMS_REQUIRED`) until the map assigns every module; with no Program
+modules, a missing map is reported as `missing`. The next implementation prompt
+asks the agent to author the map. Invalid grammar, duplicate ownership,
 undeclared resources and invalid cross-subsystem data use fail with a diagnostic.
 No database connection or application command is executed. Program inspection
 checks that every declared operation exists and every module has one owner.
