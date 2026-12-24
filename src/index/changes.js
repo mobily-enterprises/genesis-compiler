@@ -12,25 +12,52 @@ export const CHANGE_FALLBACK_SHARE = 0.5;
 
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/u;
 
+const ESCAPES = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 };
+
+// A name as a `---`/`+++` line gives it, without its `a/` or `b/`: Git ends one holding a space with a tab, and quotes
+// one holding a quote, a backslash or a control character, C-style, even with `core.quotePath=false`.
+function diffName(raw) {
+  let name = raw.replace(/\t$/u, '');
+  if (name.length > 1 && name.startsWith('"') && name.endsWith('"')) {
+    const body = Buffer.from(name.slice(1, -1), 'utf8');
+    const bytes = [];
+    for (let index = 0; index < body.length; index += 1) {
+      if (body[index] !== 0x5c) { bytes.push(body[index]); continue; }
+      index += 1;
+      const next = String.fromCharCode(body[index]);
+      if (/[0-7]/u.test(next)) {
+        bytes.push(Number.parseInt(body.subarray(index, index + 3).toString('latin1'), 8));
+        index += 2;
+      } else bytes.push(ESCAPES[next] ?? body[index]);
+    }
+    name = Buffer.from(bytes).toString('utf8');
+  }
+  return name.replace(/^[ab]\//u, '');
+}
+
 // Each file's new-side hunks in `git diff --unified=0`: where each starts and how many lines it adds, from the
 // `+start,count` of its header, and the files the diff removes. A file whose diff has no hunk (a mode change, a binary
-// file) has none.
+// file) has none. A `---`/`+++` line names a file only in a file's header, before its first hunk: in a hunk it is a
+// changed line, such as an added "++ more" or a removed "-- note".
 function diffHunks(text) {
   const files = new Map();
   const removed = [];
   let source = null;
   let current = null;
+  let header = false;
   for (const line of text.split('\n')) {
-    if (line.startsWith('diff --git ')) current = null;
-    else if (line.startsWith('--- ')) source = line.slice(4).replace(/^a\//u, '');
-    else if (line.startsWith('+++ ')) {
-      const target = line.slice(4);
-      current = target === '/dev/null' ? null : target.replace(/^b\//u, '');
+    if (line.startsWith('diff --git ')) {
+      current = null;
+      header = true;
+    } else if (header && line.startsWith('--- ')) source = line === '--- /dev/null' ? '/dev/null' : diffName(line.slice(4));
+    else if (header && line.startsWith('+++ ')) {
+      current = line === '+++ /dev/null' ? null : diffName(line.slice(4));
       if (current) files.set(current, []);
       else if (source !== '/dev/null') removed.push(source);
-    } else if (current) {
+    } else if (line.startsWith('@@ ')) {
+      header = false;
       const hunk = HUNK.exec(line);
-      if (hunk) files.get(current).push({ start: Number(hunk[1]), count: hunk[2] === undefined ? 1 : Number(hunk[2]) });
+      if (hunk && current) files.get(current).push({ start: Number(hunk[1]), count: hunk[2] === undefined ? 1 : Number(hunk[2]) });
     }
   }
   return { files, removed };

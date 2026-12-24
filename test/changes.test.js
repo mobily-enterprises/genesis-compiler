@@ -148,3 +148,41 @@ test('ranges listed again at each step of a run are where the changed lines are 
   const last = await check('after a fix undoes a change');
   assert.equal(last.files.some(({ path: name }) => name === 'src/b.js'), false);
 });
+
+// 24 Dec 2026 (review): Git ends a `---`/`+++` name that holds a space with a tab, and quotes one that holds a quote or
+// a backslash, so such a changed file was left out of the listing, and a removed one listed with the tab.
+test('inspect changes lists a changed or removed file whatever its name holds', async (t) => {
+  if (process.platform === 'win32') return;
+  const root = await testProject(t, { files: {
+    'src/my file.js': lines(40, 'spaced'),
+    'src/say "hi".js': lines(5, 'quoted'),
+    'src/old file.js': 'old\n',
+  } });
+  const base = await commitAll(root);
+  await writeFile(path.join(root, 'src/my file.js'), lines(40, 'spaced').replace('spaced 20\n', 'changed 20\n'));
+  await writeFile(path.join(root, 'src/say "hi".js'), lines(5, 'quoted').replace('quoted 3\n', 'changed 3\n'));
+  await git(root, ['rm', '-q', 'src/old file.js']);
+  await commitAll(root);
+  const changes = await inspectChanges({ projectRoot: root, since: base });
+  assert.deepEqual(changes.files, [
+    { path: 'src/my file.js', ranges: [{ start: 10, end: 30 }], changedLines: 1 },
+    { path: 'src/say "hi".js', ranges: [{ start: 1, end: 5 }], changedLines: 1 },
+  ]);
+  assert.deepEqual(changes.deleted, ['src/old file.js']);
+});
+
+// 24 Dec 2026 (review): with no context lines, an added line "++ more" is printed "+++ more" and a removed line
+// "-- note" "--- note", and both were read as a file's header, so the file's later changes were lost.
+test('inspect changes takes no changed line for a file header', async (t) => {
+  const sql = lines(60, 'sql').replace('sql 10\n', '-- note\n');
+  const root = await testProject(t, { files: { 'src/query.sql': sql, 'src/after.js': lines(5, 'after') } });
+  const base = await commitAll(root);
+  await writeFile(path.join(root, 'src/query.sql'), sql.replace('-- note\n', '++ more\n').replace('sql 50\n', 'changed 50\n'));
+  await writeFile(path.join(root, 'src/after.js'), lines(5, 'after').replace('after 2\n', 'changed 2\n'));
+  const changes = await inspectChanges({ projectRoot: root, since: base });
+  assert.deepEqual(changes.files, [
+    { path: 'src/after.js', ranges: [{ start: 1, end: 5 }], changedLines: 1 },
+    { path: 'src/query.sql', ranges: [{ start: 1, end: 20 }, { start: 40, end: 60 }], changedLines: 2 },
+  ]);
+  assert.deepEqual(changes.deleted, []);
+});
