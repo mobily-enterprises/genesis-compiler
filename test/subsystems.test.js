@@ -88,21 +88,45 @@ test('Program requires a subsystem owner even when the map is missing or empty',
 
 test('invalid ownership, references, and grammar fail explicitly', async (t) => {
   const root = await fixture(t);
+  const table = '- Table `database` `default` `records`';
+  // Each map breaks one rule, and its refusal names that rule.
   const invalid = [
-    '# Subsystems\n',
-    map(entry('a')).replace('### Source\n- Directory `a`\n\n', ''),
-    map(entry('a', '- Nothing.', '- Table `unknown` `default` `forms`')),
-    map(entry('forms'), entry('forms')),
-    map(entry('a', `- \`${file}\``), entry('b', `- \`${file}\``)),
-    map(entry('a', '- Nothing.', '- Table `database` `default` `forms`'), entry('b', '- Nothing.', '- Table `database` `default` `forms`')),
-    map(entry('a', '- Nothing.', '- Nothing.', '- Table `database` `default` `unknown`')),
-    map(entry('a', '- `../outside.md`')),
-    map(entry('a')).replace('### Data used', '### Unknown'),
+    ['# Subsystems\n', 'An empty map must say - Nothing.'],
+    ['Subsystems\n\n- Nothing.\n', 'Expected # Subsystems.'],
+    ['# Subsystems\n\nStray text.\n', 'Expected a subsystem heading or - Nothing.'],
+    [map(entry('a')).replace('Owns a.\n', ''), 'Subsystem a needs a responsibility'],
+    [map(entry('a')).replace('### Source\n- Directory `a`\n\n', ''), 'Subsystem a needs a responsibility and Source, Program, Data owned, Data used sections.'],
+    [map(entry('a')).replace('### Source\n- Directory `a`\n', '### Source\n'), 'Subsystem a Source requires one Directory.'],
+    [map(entry('a')).replace('### Data used\n- Nothing.\n', '### Data used\n- Nothing.\n\n### Program\n- Nothing.\n'), 'Duplicate Program section.'],
+    [map(entry('a')).replace('### Data used', '### Unknown'), 'Unexpected heading: ### Unknown'],
+    ...['../a', '/a', 'a/./b', 'a//b', 'a\\b', 'a/'].map((directory) => [map(entry('a')).replace('- Directory `a`', `- Directory \`${directory}\``), 'Source requires exactly one canonical project-relative Directory.']),
+    [map(entry('a')).replace('- Directory `a`', '- Directory `a`\n- Directory `b`'), 'Source requires exactly one canonical project-relative Directory.'],
+    [map(entry('a', '- Nothing.\n- Nothing.')), 'Nothing must be the only section entry.'],
+    [map(entry('a', `- Nothing.\n- \`${file}\``)), 'Nothing must be the only section entry.'],
+    [map(entry('a', `- \`${file}\`\n- Nothing.`)), 'Nothing must be the only section entry.'],
+    [map(entry('a', '')), 'a: empty sections must say - Nothing.'],
+    [map(entry('a', '- Nothing.', `${table}\n${table}`)), 'a: duplicate dataOwned entry.'],
+    [map(entry('a', '- Nothing.', '- Table `database` `records`')), 'Expected Table resource, schema, and table: - Table `database` `records`'],
+    [map(entry('a', '- Nothing.', '- Table `unknown` `default` `forms`')), 'Undeclared Stack resource: unknown.'],
+    [map(entry('forms'), entry('forms')), 'Duplicate subsystem forms.'],
+    [map(entry('a'), entry('b').replace('- Directory `b`', '- Directory `a`')), 'Directory has multiple subsystem owners: a.'],
+    [map(entry('a', `- \`${file}\``), entry('b', `- \`${file}\``)), `Program operation has multiple owners: ${file}.`],
+    [map(entry('a', '- Nothing.', '- Table `database` `default` `forms`'), entry('b', '- Nothing.', '- Table `database` `default` `forms`')), 'Table has multiple owners:'],
+    [map(entry('a', '- Nothing.', '- Nothing.', '- Table `database` `default` `unknown`')), 'a: Data used must reference a table owned by another declared subsystem.'],
+    [map(entry('a', '- Nothing.', table, table)), 'a: Data used must reference a table owned by another declared subsystem.'],
+    [map(entry('a', '- `../outside.md`')), 'Invalid Program reference: - `../outside.md`'],
+    [map(entry('a', '- `genesis/program/Upper.md`')), 'Invalid Program reference: - `genesis/program/Upper.md`'],
   ];
-  for (const source of invalid) {
+  // Every map is tried, so one run names each rule that no longer refuses as it should.
+  const wrong = [];
+  for (const [source, reason] of invalid) {
     await writeFile(path.join(root, 'genesis/subsystems.md'), source);
-    await assert.rejects(inspectSubsystems({ projectRoot: root }), { code: 'SUBSYSTEMS_INVALID' });
+    const outcome = await inspectSubsystems({ projectRoot: root }).then(() => 'accepted', (error) => (
+      error.code === 'SUBSYSTEMS_INVALID' && error.message.startsWith('genesis/subsystems.md: ') && error.message.includes(reason)
+        ? null : `${error.code}: ${error.message}`));
+    if (outcome) wrong.push({ reason, outcome });
   }
+  assert.deepEqual(wrong, []);
   await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('a', '- `genesis/program/missing.md`')));
   await assert.rejects(inspectProgram(root), { code: 'SUBSYSTEMS_PROGRAM_MISSING' });
 });
