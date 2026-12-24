@@ -436,7 +436,7 @@ test('composing a prompt never builds or reads the code index, so its work does 
 test('start prompt owns adoption guidance for an existing uninitialized project', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-start-existing-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await execFileAsync('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
   await mkdir(path.join(root, 'src'), { recursive: true });
   await writeFile(path.join(root, 'src/app.js'), 'export const app = true;\n');
 
@@ -455,7 +455,7 @@ test('start prompt owns adoption guidance for an existing uninitialized project'
 test('work prompt routes an existing uninitialized project to adoption onboarding', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-work-existing-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await execFileAsync('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
   await writeFile(path.join(root, 'app.js'), 'export const app = true;\n');
 
   const result = await generatePrompt({
@@ -2758,7 +2758,7 @@ test('review prompt compares intent, implementation, explanation, and tests, and
 test('start opens a new-project conversation in an empty repository that was never initialized', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-uninitialized-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await execFileAsync('git', ['init', '--quiet', '--initial-branch=main', root]);
+  await initGitRepository(root);
 
   const result = await generatePrompt({ projectRoot: root, task: 'start', request: 'A notes page' });
 
