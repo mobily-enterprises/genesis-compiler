@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.10.69
+
+Fixes from a Review pass that read all of Genesis, each with a test that failed
+first:
+
+- `check`, `stack add` and `stack list` follow `--root-mode` like every other
+  project command; `stack add` from a subfolder no longer writes a stray Stack.
+- `--help`, `-h` and `--json` read only the arguments before `--`, so
+  `break run … -- cmd -h` runs the command; options a command would ignore are
+  refused, and the help names every option.
+- The OpenCode adapter reports a hook it had to stop as a timeout instead of an
+  empty success, and runs the project's own Genesis when `genesis` is not on
+  PATH. Projects' generated OpenCode adapters show as outdated until refreshed.
+- `passes done master-pass --at <commit>` records every pass at that commit;
+  a pass the run logged as skipped no longer blocks recording the Master pass;
+  only the run named for the passes being recorded is read.
+- A run since a commit is recognised by any hash of that commit; `inspect
+  changes` reads names Git quotes or tabs, and lists only removed own source.
+- `break run` never breaks a file through a link into the working tree, and
+  copies the tree in batches.
+- `shots changed` and `shots handover` no longer walk the whole history or fold
+  the whole run status; recording a Master pass and logging a step look up each
+  distinct commit once (24 Git processes to 4 or 6).
+- Indexing no longer caches call sites of a file whose parse failed or whose
+  parser was missing, prepares no shell parser for an extensionless non-shell
+  executable, and refuses invalid call-web and architecture documents.
+- Stack refusals name the file, line and text; `verify` hashes the code it
+  checked; the review's run over changes lists ranges with `--pass review`.
+- An unknown prompt asset, including one named after an Object property, is
+  refused by name.
+- Guidance, Stack pieces, Program and documentation corrected where they
+  contradicted the code or each other.
+
 ## 1.10.68
 
 - Passes keep a ledger of what they read instead of a `Deep run:` checklist with
