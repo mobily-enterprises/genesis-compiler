@@ -10,7 +10,7 @@ import {
   setCollaboration,
 } from '../src/index.js';
 import { checkProject } from '../src/index/check.js';
-import { parseCollaborationSource } from '../src/index/collaboration.js';
+import { COLLABORATION_SKELETON_SOURCE, parseCollaborationSource } from '../src/index/collaboration.js';
 import { testProject } from './helpers.js';
 
 test('collaboration inspection owns the portable choices and default expansions', async (t) => {
@@ -126,6 +126,29 @@ test('collaboration grammar rejects unknown choices and structure-breaking requi
     inspectCollaboration({ projectRoot: root }),
     (error) => error.code === 'COLLABORATION_INVALID',
   );
+});
+
+test('the collaboration file needs one title and each known section once, with nothing outside them', () => {
+  const skeleton = COLLABORATION_SKELETON_SOURCE;
+  const title = 'genesis/collaboration.md needs exactly one `# Collaboration approach` title.';
+  const cases = [
+    [skeleton.replace('# Collaboration approach\n', ''), title],
+    [`${skeleton}\n# Collaboration approach\n`, title],
+    [`${skeleton}\n## Tone\n\n- \`direct\`\n`, 'Duplicate collaboration section: Tone.'],
+    [skeleton.replace('# Collaboration approach\n', '# Collaboration approach\nStray text.\n'),
+      'genesis/collaboration.md contains content outside a collaboration section.'],
+    [`${skeleton}\n## Extra\n\n- \`x\`\n`,
+      'genesis/collaboration.md needs only Tone, Response length, Assumed experience, Explanation style, optional Long checks, and Project requirements sections.'],
+  ];
+  const outcome = (source) => {
+    try {
+      return `accepted with tone ${parseCollaborationSource(source).tone}`;
+    } catch (error) {
+      return `${error.code}: ${error.message}`;
+    }
+  };
+  assert.deepEqual(cases.map(([source]) => outcome(source)), cases.map(([, message]) => `COLLABORATION_INVALID: ${message}`));
+  assert.equal(outcome(skeleton), 'accepted with tone encouraging');
 });
 
 // 24 Dec 2026 (review, owner's answer to question 12): a `#` comment inside a fenced code block is code, not a heading.
