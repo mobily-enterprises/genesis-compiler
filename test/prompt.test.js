@@ -2447,6 +2447,14 @@ test('deslop keeps explicit commit scopes and leaves mixed working changes and s
   assert.equal(await readFile(path.join(root, 'other-agent.js'), 'utf8'), 'export const other = true;\n');
 });
 
+// 24 Dec 2026 (review): Deslop's whole app left out retained migration history, which its PASS RUN scope, and so its
+// ledger, includes; the files are read like any other and left unchanged, as Deslop's edit limits already say.
+test('Deslop reads retained migration history in its whole app and never changes it', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-deslop/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.doesNotMatch(skill, /never includes[^.]*retained migration history/u);
+  assert.ok(skill.includes('Retained migration history is part of it: read like any other file, never changed.'));
+});
+
 test('Program prompt repairs invalid explanation and includes Stack guidance', async (t) => {
   const root = await testProject(t, {
     stack: ['vue'],

@@ -68,8 +68,9 @@ Resolve the user's scope as follows:
   the project's own source: every file the project writes and maintains, in
   every subsystem, whoever changed it and whenever. It never includes generated
   output or build artifacts, vendored or copied third-party code, dependency
-  directories or lockfiles, retained migration history, or Genesis-derived
-  files under `.genesis/`. Ownership does not narrow this scope, but uncommitted
+  directories or lockfiles, or Genesis-derived files under `.genesis/`.
+  Retained migration history is part of it: read like any other file, never
+  changed. Ownership does not narrow this scope, but uncommitted
   edits by the user or other agents stay as they are. Work through it as
   `PASS LEDGER` says, its files shared along the Program's subsystem map.
 - “The last commit” means `HEAD` against its first parent.
