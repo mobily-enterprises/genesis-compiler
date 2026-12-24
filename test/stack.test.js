@@ -1062,6 +1062,8 @@ test('adding the same piece twice changes nothing', async (t) => {
   const again = await addStackPieces({ pieces: ['jskit-postgresql'], projectRoot: root });
 
   assert.equal(again.status, 'unchanged');
+  assert.equal(again.summary, 'Every requested Stack component and Agent Skill is already selected.');
+  assert.deepEqual(again.changedFiles, []);
   assert.deepEqual(again.addedResources, []);
   assert.equal(again.prompt, '');
   assert.equal(await readFile(location, 'utf8'), before);
@@ -1150,6 +1152,7 @@ test('a JSKIT app with a database adds Redis and a bucket into its Resources', a
     ['jskit-redis', 'redis', 'redis'],
     ['jskit-bucket', 'files', 'bucket'],
   ]);
+  assert.match(result.summary, / Added resources `redis` \(`redis`\), `files` \(`bucket`\) to `## Resources`\.$/u);
   assert.deepEqual((await readStack(root)).resources.map(({ resource }) => resource.id), [
     'database', 'redis', 'files',
   ]);
@@ -1578,6 +1581,22 @@ test('a malformed project Resources section is refused as the project Stack, not
   });
   await assert.rejects(readStack(root), (error) => error.code === 'STACK_RESOURCES_INVALID'
     && error.details.path === 'genesis/stack.md');
+});
+
+// stack-refusals.test.js refuses the grammar inside a section; these are the refusals of the file's shape.
+test('genesis/stack.md needs exactly one Stack title and a Components section', async (t) => {
+  const root = await testProject(t, { stack: [], stackPackages: [], syncSkills: false });
+  const location = path.join(root, 'genesis/stack.md');
+  for (const [source, message] of [
+    ['## Components\n', 'genesis/stack.md needs exactly one `# Stack` title.'],
+    ['# Stack\n\n# Stack\n\n## Components\n', 'genesis/stack.md needs exactly one `# Stack` title.'],
+    ['# Stack\n\n## Stack packages\n- `genesis-stack`\n', 'genesis/stack.md needs one `## Components` section.'],
+  ]) {
+    await writeFile(location, source);
+    await assert.rejects(readStack(root), { code: 'STACK_INVALID', message }, source);
+    await assert.rejects(addStackPieces({ pieces: ['nodejs'], projectRoot: root }), { code: 'STACK_INVALID', message }, source);
+    assert.equal(await readFile(location, 'utf8'), source, 'a refused Stack is left as the project wrote it');
+  }
 });
 
 test('a project Verification of - Nothing. declares no commands, as every other contract section may', async (t) => {

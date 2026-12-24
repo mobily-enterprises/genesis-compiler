@@ -40,6 +40,21 @@ test('context reports an unmapped path without guessing a subsystem', async (t) 
   const result = await getContext({ paths: ['src/value.js'], projectRoot: root });
   assert.deepEqual(result.modules, []);
   assert.match(result.context, /do not invent a subsystem mapping/u);
+  // What else a project with no subsystem map, Stack, function or Verification in these paths is told.
+  assert.match(result.context, /^Requested paths: `src\/value\.js`$/mu);
+  assert.match(result.context, /## Relevant subsystems\n\nThe subsystem map needs authoring\. Before implementation, create genesis\/subsystems\.md/u);
+  assert.match(result.context, /## Existing functions\n\nNo indexed function is declared in these paths\.\n/u);
+  assert.match(result.context, /\n## Verification\n\nNo verification commands are configured\.\n$/u);
+  assert.deepEqual([result.components, result.verificationCommands, result.subsystems], [[], [], []]);
+});
+
+test('context without a path is refused before it reads the project', async () => {
+  for (const paths of [undefined, []]) {
+    await assert.rejects(getContext({ paths, projectRoot: '/nonexistent-genesis-project' }), {
+      code: 'CONTEXT_PATH_REQUIRED',
+      message: 'Genesis context requires at least one project path.',
+    });
+  }
 });
 
 test('invalid optional Program material does not hide Stack context', async (t) => {
@@ -101,6 +116,12 @@ test('context exposes exact durable project Stack contracts on demand', async (t
   assert.match(result.context, /### `## Verification`/u);
   assert.match(result.context, /### `## Outputs`/u);
   assert.match(result.context, /Genesis executes only Verification/u);
+  // The selection and its Verification commands, as the result gives them and as the context lists them.
+  assert.deepEqual(result.components, ['nodejs', 'jskit', 'mysql', 'jskit-mysql']);
+  assert.deepEqual(result.verificationCommands.find(({ label }) => label === 'lint'), { label: 'lint', argv: ['npm', 'run', 'lint'] });
+  assert.match(result.context, /\n## Verification\n\n(?:- .+\n)*- lint: `npm` `run` `lint`\n/u);
+  // The project's synced Agent Skills, with the path each is read from.
+  assert.match(result.context, /\n## Agent Skills\n\nThe following Agent Skills are available[\s\S]*- `genesis-project` — [^\n]+\n {2}Path: `\.agents\/skills\/genesis-project\/SKILL\.md`/u);
 });
 
 test('context indexes only the requested paths, so it reads no file elsewhere however many there are', async (t) => {
