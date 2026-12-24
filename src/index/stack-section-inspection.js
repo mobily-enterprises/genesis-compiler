@@ -1,6 +1,7 @@
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { inspectionRoot } from './git.js';
-import { readStack } from './stack.js';
+import { GenesisError } from './errors.js';
+import { STACK_SECTIONS, readStack } from './stack.js';
 import { normalizeStackSectionName } from './stack-section.js';
 import { sha256, stableJson } from './utils.js';
 
@@ -23,6 +24,14 @@ export async function inspectProjectStackSections({
     throw new TypeError('Stack section inspection requires a nonempty names array.');
   }
   const sectionNames = names.map(normalizeStackSectionName);
+  // Genesis reads its own sections itself: none is an opaque consumer section, and none is ever unconfigured here.
+  const owned = sectionNames.find((name) => STACK_SECTIONS.has(name));
+  if (owned) {
+    throw new GenesisError('STACK_SECTION_INVALID', `\`## ${owned}\` is a Genesis-owned Stack section, not a consumer `
+      + 'section; read it in `genesis/stack.md` itself, or through `genesis check` and `genesis inspect environment`.', {
+      section: owned,
+    });
+  }
   if (new Set(sectionNames).size !== sectionNames.length) {
     throw new TypeError('Stack section inspection requires distinct names.');
   }
@@ -30,8 +39,9 @@ export async function inspectProjectStackSections({
   const stack = await readStack(root, { stackPackages });
   return sectionNames.map((sectionName) => {
     const section = stack.extensions.find((candidate) => candidate.name === sectionName);
+    // An undecided section rejects the whole Stack read, so a returned section carries no diagnostics.
     const diagnostics = [...(section?.diagnostics || [])];
-    const status = diagnostics.length > 0 ? 'blocked' : section ? 'ready' : 'unconfigured';
+    const status = section ? 'ready' : 'unconfigured';
     const lines = section ? [...section.lines] : [];
     return {
       contract: GENESIS_CONTRACTS.stackSection,

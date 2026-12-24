@@ -45,7 +45,7 @@ import { sha256, stableJson, writeFileAtomic } from './utils.js';
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
 const STACK_PACKAGE_LINE = /^- `((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)`$/u;
 export const EMPTY_STACK_SOURCE = '# Stack\n\n## Components\n';
-const STACK_SECTIONS = new Set([
+export const STACK_SECTIONS = new Set([
   'Stack packages',
   'Components',
   'Resources',

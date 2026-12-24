@@ -18,7 +18,10 @@ data means.
 
 `inspectStackSection()` and `genesis inspect section <name>` return one exact
 project-owned section with its source, lines, content hash,
-Stack hash, and generic composition diagnostics. Genesis treats the body as an
+Stack hash, and diagnostics (always empty: an undecided section rejects the
+Stack read instead). A Genesis-owned name (`Components`, `Stack packages`,
+`Resources`, `Environment defaults`, `Environment files`, `Verification`) is
+refused with `STACK_SECTION_INVALID`, never reported unconfigured. Genesis treats the body as an
 opaque value. The consumer that chose the section name owns its schema,
 validation, execution, and evidence of success.
 
