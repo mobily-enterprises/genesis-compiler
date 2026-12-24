@@ -161,3 +161,10 @@ test("rails-mysql grants the test user the per-worker databases parallel tests c
   const guidance = section(await piece("rails-mysql"), "Guidance").replace(/\s+/gu, " ");
   assert.match(guidance, /and on the per-worker copies parallel tests create \(`<name>-0`, `<name>-1`, \.\.\.\), for example a grant on `<name>` and `<name>-%`/u);
 });
+
+// The interceptor is the Rails Action Mailer guide's example; the sanity checks guide, which "the guide" names
+// everywhere else in the catalogue, has none.
+test("rails names the guide its SandboxEmailInterceptor comes from", async () => {
+  const rails = (await piece("rails")).replace(/\s+/gu, " ");
+  assert.match(rails, /\(the Rails Action Mailer guide's `SandboxEmailInterceptor`\)/u);
+});

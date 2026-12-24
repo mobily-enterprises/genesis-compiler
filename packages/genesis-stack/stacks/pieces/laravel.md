@@ -112,8 +112,8 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
     `ParallelTesting::token()` names per-process ports and directories. The
     proposed Verification runs plain `php artisan test` only because a new app
     lacks paratest: once it is installed, the project's Verification runs
-    `php artisan test --parallel` too. After a
-    run, read `php artisan test --profile` (the ten slowest tests). Keep
+    `php artisan test --parallel` too. After a run, read
+    `php artisan test --profile` (the ten slowest tests). Keep
     `--stop-on-failure` for diagnosis runs.
   - Feature tests use `RefreshDatabase`, which migrates only when the schema is
     stale and wraps each test in a transaction. Keep preparation from replaying

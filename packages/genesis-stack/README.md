@@ -114,9 +114,9 @@ and Django's `migrate`, whose installed apps can bring migrations of their own.
 ## Resource-estimate proposals
 
 JSKIT proposes a host's optional `Resource estimates` section for its concrete
-`app` and `test-app` outputs and Workspace setup. The startup, running and preparation values
-are initial planning estimates, not measured minima, reservations or memory
-limits. The consuming host owns the grammar, admission, learned consumption
+`app` and `test-app` outputs and Workspace setup. The startup, running and
+preparation values are initial planning estimates, not measured minima,
+reservations or memory limits. The consuming host owns the grammar, admission, learned consumption
 and owner settings; Genesis only materializes and transports the exact text.
 
 Node and Vue contribute adoption guidance without competing section proposals.

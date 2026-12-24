@@ -67,14 +67,16 @@ https://docs.djangoproject.com/en/stable/ref/databases/
   so text is stored losslessly and invalid values fail instead of being
   truncated.
 - When `TEST_DB_NAME` is supplied, set `DATABASES["default"]["TEST"]["NAME"]`
-  to it and run tests with `--keepdb`; Django reuses the existing database, so
-  a serial run needs no permission to create one. `--parallel` clones it once
-  per process (`<name>_1`, `<name>_2`, ...), so a parallel run needs `CREATE`
-  and `DROP` on those names (a grant on `<name>` and `<name>\_%`, since a
-  grant reads an unescaped `_` as any character), and Django copies each clone
-  with the `mysqldump` and `mysql` clients, which must be installed where the
-  tests run. Without `TEST_DB_NAME`, the user needs permission to create
-  `test_<NAME>` and its clones.
+  to it. With `--keepdb` Django reuses the existing database, so a serial run
+  needs no permission to create one. `--parallel` clones it once per process
+  (`<name>_1`, `<name>_2`, ...), and the proposed Verification runs it without
+  `--keepdb`, which would reuse stale clones, so Django recreates the database
+  each run: a parallel run needs `CREATE` and `DROP` on `<name>` and those
+  names (a grant on `<name>` and `<name>\_%`, since a grant reads an unescaped
+  `_` as any character), and Django copies each clone with the `mysqldump` and
+  `mysql` clients, which must be installed where the tests run. Without
+  `TEST_DB_NAME`, the user needs permission to create `test_<NAME>` and its
+  clones.
 - Sanity checks with Django and MySQL: the django and mysql pieces' checks
   apply.
 

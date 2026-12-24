@@ -45,7 +45,8 @@ Kotlin package, public callable, coroutine, nullability, build, and test convent
   headers only from a loopback proxy, and read secrets from the environment.
   For Spring Boot select `spring-boot`; its piece owns the framework traps.
   Before running a second copy, apply the "Running on more than one server"
-  section of the sanity checks guide below. Before deploying, apply the guide's "Environments" section.
+  section of the sanity checks guide below. Before deploying, apply the guide's
+  "Environments" section.
 - Sanity checks with Kotlin. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with the
   project's own build, test runner and data-access tools, as their official

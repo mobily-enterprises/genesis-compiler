@@ -124,13 +124,13 @@ https://docs.djangoproject.com/
     `--durations 10` (Python 3.12+) to list the slowest tests, `--timing` for
     database setup time and `--shuffle` to prove order independence. Keep
     `--failfast` for diagnosis runs.
-  - Tests build the database by running migrations. `--keepdb`, which the
-    proposed Verification passes, keeps the migrated test database and its
-    per-process clones between runs under the same names, so each run reuses
-    them instead of migrating again or leaving new ones behind;
-    `"TEST": {"MIGRATE": False}` builds it from the models instead, skipping
-    data migrations, so the full migration run stays as its own check. `TestCase` wraps each test in a
-    transaction.
+  - Tests build the database by running migrations. `--keepdb` keeps the
+    test database between runs and migrates it, but reuses each per-process
+    clone as it was first copied, without the migrations added since, so the
+    proposed Verification, which runs `--parallel`, leaves it out; keep it for
+    serial diagnosis runs. `"TEST": {"MIGRATE": False}` builds the database
+    from the models instead, skipping data migrations, so the full migration
+    run stays as its own check. `TestCase` wraps each test in a transaction.
   - `startproject` writes `DEBUG = True`; this piece reads `DJANGO_DEBUG` and
     defaults it off. `SECURE_HSTS_SECONDS` defaults to `0`, so HSTS is off until
     set.
@@ -221,7 +221,7 @@ https://docs.djangoproject.com/
 
 ## Verification
 
-- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--keepdb` `--parallel` `auto`
+- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--parallel` `auto`
 
 ## Deployment
 
