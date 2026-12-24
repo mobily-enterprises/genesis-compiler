@@ -68,8 +68,8 @@ Python package, module, callable, dependency, and test conventions.
   runs them in workers. Its `-n auto` starts one per CPU, ignoring a shared
   machine, so run `-n <budget>`, the machine's test budget the sanity checks
   guide's "Tests: time" section names, never `-n auto` alone. Give each
-  worker its own database and temporary directory. `--durations=10` lists the slowest tests. For Django,
-  its piece names the test runner's flags.
+  worker its own database and temporary directory. `--durations=10` lists
+  the slowest tests. For Django, its piece names the test runner's flags.
 - Test time limits with Python. Apply the "Tests: time limits" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with pytest,
   which has no limit of its own, and its `pytest-timeout` plugin:
