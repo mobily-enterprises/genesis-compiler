@@ -853,9 +853,11 @@ same time, so a break applied there shows them broken code and failing tests
 that are not theirs. `break run` never touches it. Its copy is a worktree of
 HEAD in the temporary folder holding the working tree's tracked and untracked
 files as they are, uncommitted changes included, with links to its ignored
-ones (dependencies, `.env`, build output); in each `node_modules` folder, a
-package that links to one of the project's own packages, such as a workspace,
-links to the copy's instead, so the command runs the broken code. The command
+ones (dependencies, `.env`, build output), an ignored folder being a folder of
+the copy's own with a link per entry, so Git in the copy ignores it as the
+working tree does; in each `node_modules` folder, a package that links to one
+of the project's own packages, such as a workspace, links to the copy's
+instead, so the command runs the broken code. The command
 runs in the copy's folder that matches where it was started, so it names its
 files relative to the project; a build into an ignored folder writes through
 those links, so the command runs tests, not builds. A break in a file reached

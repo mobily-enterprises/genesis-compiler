@@ -294,6 +294,25 @@ test('a break that is not one named swap by a pass is refused before anything is
   assert.deepEqual([broken, await readFile(path.join(root, 'src/price.js'), 'utf8')], ['export const label = \'$$ broken\';\n', priced]);
 });
 
+// 24 Dec 2026 (test pass): the command's folder in the copy, and the copy's Git index, had no test. A test or a Genesis
+// command run there sees the working tree's changes against HEAD, as it would in the working tree.
+test('break run runs its command in the folder asked for, in a copy whose Git sees the working tree\'s changes', async (t) => {
+  if (process.platform === 'win32') return;
+  const { root } = await breakProject(t);
+  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  const report = `const { execFileSync } = require('node:child_process');
+const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8' });
+process.stdout.write(JSON.stringify({ folder: require('node:path').relative(top, process.cwd()), status: status.split('\\n').filter(Boolean).sort() }));`;
+  let output = '';
+  const stdout = { write: (chunk) => { output += chunk; } };
+  assert.equal(await runWithBreak({ projectRoot: path.join(root, 'src'), pass: 'test-pass', ...swap, stdout, command: [process.execPath, '-e', report] }), 0);
+  assert.deepEqual(JSON.parse(output), {
+    folder: 'src',
+    status: [' D src/gone.js', ' M packages/lib/index.js', ' M src/access.js', '?? probe.mjs', '?? src/access.original', '?? test/new.test.js'],
+  });
+});
+
 test('a revert of a break that is not applied is refused, naming it, and changes nothing', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
   await applyBreak({ projectRoot: root, pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' });
