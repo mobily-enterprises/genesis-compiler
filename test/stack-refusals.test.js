@@ -21,6 +21,11 @@ async function scratch(t, prefix) {
 }
 
 const piece = (id, extra = '') => `# Stack piece: ${id}\n\n## Description\n\n${id} piece.\n\n## Requires\n\n- Nothing.\n${extra}`;
+// The alpha piece declaring the given `json genesis-resource` blocks, each an object or its text.
+const resources = (...blocks) => piece('alpha', `\n## Resources\n\n${blocks
+  .map((block) => `\`\`\`json genesis-resource\n${typeof block === 'string' ? block : JSON.stringify(block)}\n\`\`\``).join('\n\n')}\n`);
+const url = { bindings: { url: 'DATABASE_URL' }, preferred: true };
+const database = (fields = {}) => ({ id: 'database', kind: 'mysql', environmentAlternatives: [url], ...fields });
 
 test('a dependency cycle between Stack pieces is refused, naming a piece in it', () => {
   const catalog = new Map([
@@ -167,12 +172,49 @@ for (const [name, source, phrase] of [
   ['a Skill path that climbs', piece('alpha', '\n## Skill\n\n- Path: `skills/../../alpha`\n'), '## Skill accepts one relative directory Path.'],
   ['two Skill paths', piece('alpha', '\n## Skill\n\n- Path: `skills/alpha`\n- Path: `skills/beta`\n'), '## Skill accepts one Path.'],
   ['a Skill package without a path', piece('alpha', '\n## Skill\n\n- Package: `one`\n'), '## Skill requires one Path.'],
+  // 24 Dec 2026 (test pass): the resource grammar's refusals had no test, so a check dropped from it left the suite green.
+  ['prose in Resources', piece('alpha', '\n## Resources\n\nA database.\n'), '## Resources may contain only `json genesis-resource` fenced objects.'],
+  ['prose beside a resource in Resources', resources(database()).replace('## Resources\n\n', '## Resources\n\nA database.\n\n'),
+    '## Resources may contain only `json genesis-resource` fenced objects.'],
+  ['a resource that is not JSON', resources('{"id": "database",'), /^A Stack resource is invalid JSON: /u],
+  ['a resource with no preferred alternative', resources(database({ environmentAlternatives: [{ bindings: { url: 'DATABASE_URL' } }] })),
+    'Stack resource database needs exactly one preferred environment alternative.'],
+  ['a resource with two preferred alternatives', resources(database({ environmentAlternatives: [url, { ...url, bindings: { url: 'DB_URL' } }] })),
+    'Stack resource database needs exactly one preferred environment alternative.'],
+  ['a resource giving one name two meanings', resources(database({ environmentAlternatives: [{ ...url, bindings: { url: 'DB' } }, { bindings: { database: 'DB' } }] })),
+    'Stack resource database assigns conflicting meanings to DB.'],
+  ['a resource whose fixed bindings are no list', resources(database({ fixedBindings: 'url' })), 'Stack resource database has invalid fixed bindings.'],
+  ['a resource fixing one binding twice', resources(database({ fixedBindings: ['url', 'url'] })), 'Stack resource database has invalid fixed bindings.'],
+  ['two resources with one id', resources(database(), database()), '## Resources contains a duplicate resource id.'],
+  ['a binding semantic that is not camelCase', resources(database({ environmentAlternatives: [{ ...url, bindings: { URL: 'DATABASE_URL' } }] })),
+    'Stack resource database has invalid semantic environment bindings.'],
+  ['a binding to no environment name', resources(database({ environmentAlternatives: [{ ...url, bindings: { url: '1DATABASE_URL' } }] })),
+    'Stack resource database has invalid semantic environment bindings.'],
+  ['two semantics bound to one name', resources(database({ environmentAlternatives: [{ ...url, bindings: { url: 'DB', host: 'DB' } }] })),
+    'Stack resource database has invalid semantic environment bindings.'],
+  ['an alternative with no bindings', resources(database({ environmentAlternatives: [{ ...url, bindings: {} }] })),
+    'Stack resource database has an empty environment alternative.'],
+  ['an alternative allowing an unbound semantic empty', resources(database({ environmentAlternatives: [{ ...url, allowEmpty: ['password'] }] })),
+    'Stack resource database has an invalid environment alternative.'],
+  ['an alternative binding an optional semantic', resources(database({ optionalBindings: { url: 'TEST_DATABASE_URL' } })),
+    'Stack resource database has an invalid environment alternative.'],
 ]) {
   test(`a Stack piece with ${name} is refused`, () => {
     assert.throws(() => parseStackPieceSource(source, { expectedId: 'alpha', path: 'npm:refusal-stack:alpha' }), (error) => (
-      error.code === 'STACK_PIECE_INVALID' && error.message === phrase && error.details.path === 'npm:refusal-stack:alpha'));
+      error.code === 'STACK_PIECE_INVALID' && error.details.path === 'npm:refusal-stack:alpha'
+      && (phrase instanceof RegExp ? phrase.test(error.message) : error.message === phrase)));
   });
 }
+
+test('a well-formed Stack piece resource parses, its defaults filled in', () => {
+  assert.deepEqual(parseStackPieceSource(resources(database({ fixedBindings: ['url'] })), { expectedId: 'alpha' }).resources, [{
+    id: 'database',
+    kind: 'mysql',
+    environmentAlternatives: [{ allowEmpty: [], bindings: { url: 'DATABASE_URL' }, preferred: true }],
+    optionalBindings: {},
+    fixedBindings: ['url'],
+  }]);
+});
 
 test('a well-formed Stack piece with a Skill parses', () => {
   const parsed = parseStackPieceSource(piece('alpha', '\n## Skill\n\n- Package: `one`\n- Path: `skills/alpha`\n'), { expectedId: 'alpha' });
