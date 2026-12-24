@@ -77,8 +77,9 @@ since-run's prompt points at it, and its parts name those ranges.
 `applyBreak`, `revertBreak`, `breakStatus` and `runWithBreak` (`genesis break apply|revert|status|run`)
 make a deliberate break by swapping one exact text, recorded in `.git/genesis/passes/breaks.json` with one pass
 holding breaks at a time, and revert it by that swap alone; `run` makes its breaks (one, or an array) in a
-temporary worktree of HEAD holding the working tree's files as they are, its ignored ones linked and the project's
-own packages in `node_modules` linked to the copy's (a break in a file reached through a link to the working tree
+temporary worktree of HEAD holding the working tree's files as they are, its ignored ones linked (an ignored folder
+is a folder of the copy's own holding a link per entry, so the copy's Git ignores it too) and the project's own
+packages in `node_modules` linked to the copy's (a break in a file reached through a link to the working tree
 goes in a copy of what the link leads to, `ownFile()`), runs its command there and deletes the copy whatever the command
 does, so the working tree never holds the break.
 `addScreen`, `listScreens`, `takeScreenshots`, `changedScreenshots`, `markViewed`, `handoverScreenshots`,

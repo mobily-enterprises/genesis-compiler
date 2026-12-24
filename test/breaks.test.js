@@ -6,8 +6,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { applyBreak, breakStatus, revertBreak, runWithBreak } from '../src/index.js';
-import { countedWork, runCliInProcess, testProject } from './helpers.js';
+import { applyBreak, breakStatus, revertBreak, runWithBreak, setProcessStarter } from '../src/index.js';
+import { countedWork, hostStarter, runCliInProcess, testProject } from './helpers.js';
 
 const SOURCE = 'export function allowed(user) {\n  return user.isOwner;\n}\n\nexport const other = 1;\n';
 
@@ -257,6 +257,62 @@ test('a break names a file inside the project, or is refused before anything is 
   assert.equal(existsSync(outside), false);
 });
 
+// 24 Dec 2026 (test pass): the refusals of a break's own shape, and a swap whose texts hold `$` patterns, had no test.
+test('a break that is not one named swap by a pass is refused before anything is recorded or written', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const swap = { pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  const refusal = (work) => work.then(() => 'applied', (error) => `${error.code}: ${error.message}`);
+  await applyBreak({ projectRoot: root, ...swap });
+  const refused = [
+    await refusal(applyBreak({ projectRoot: root, ...swap, pass: 'lunch-pass' })),
+    await refusal(applyBreak({ projectRoot: root, ...swap, id: 'Owner check' })),
+    await refusal(applyBreak({ projectRoot: root, ...swap, id: 'empty', find: '' })),
+    await refusal(applyBreak({ projectRoot: root, ...swap, id: 'same', replace: swap.find })),
+    await refusal(applyBreak({ projectRoot: root, ...swap, find: 'other = 1', replace: 'other = 2' })),
+    await refusal(runWithBreak({ projectRoot: root, ...swap, command: [] })),
+    await refusal(runWithBreak({ projectRoot: root, ...swap, breaks: [], command: [process.execPath, '-e', 'process.exit(7)'] })),
+  ];
+  assert.deepEqual(refused, [
+    'BREAK_INVALID: "lunch-pass" is not a pass.',
+    'BREAK_INVALID: A break\'s id is lowercase letters, digits and hyphens.',
+    'BREAK_INVALID: A break swaps a nonempty find text for a different replace text.',
+    'BREAK_INVALID: A break swaps a nonempty find text for a different replace text.',
+    'BREAK_INVALID: A break named owner-check is already applied.',
+    'BREAK_INVALID: Give the command to run after --.',
+    'BREAK_INVALID: Give one break, or an array of breaks.',
+  ]);
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied.map(({ id }) => id), ['owner-check']);
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE.replace(swap.find, swap.replace));
+  await revertBreak({ projectRoot: root, id: 'owner-check' });
+
+  // Each text is written as it is: `$&` or `$$` is no replacement pattern, in the break or in its revert.
+  const priced = 'export const label = \'$& total\';\n';
+  await writeFile(path.join(root, 'src/price.js'), priced);
+  await applyBreak({ projectRoot: root, pass: 'security-pass', id: 'price', file: 'src/price.js', find: '\'$& total\'', replace: '\'$$ broken\'' });
+  const broken = await readFile(path.join(root, 'src/price.js'), 'utf8');
+  await revertBreak({ projectRoot: root, id: 'price' });
+  assert.deepEqual([broken, await readFile(path.join(root, 'src/price.js'), 'utf8')], ['export const label = \'$$ broken\';\n', priced]);
+});
+
+// 24 Dec 2026 (test pass): the command's folder in the copy, and the copy's Git index, had no test. A test or a Genesis
+// command run there sees the working tree's changes against HEAD, as it would in the working tree.
+test('break run runs its command in the folder asked for, in a copy whose Git sees the working tree\'s changes', async (t) => {
+  if (process.platform === 'win32') return;
+  const { root } = await breakProject(t);
+  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  const report = `const { execFileSync } = require('node:child_process');
+const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8' });
+process.stdout.write(JSON.stringify({ folder: require('node:path').relative(top, process.cwd()), status: status.split('\\n').filter(Boolean).sort() }));`;
+  let output = '';
+  const stdout = { write: (chunk) => { output += chunk; } };
+  assert.equal(await runWithBreak({ projectRoot: path.join(root, 'src'), pass: 'test-pass', ...swap, stdout, command: [process.execPath, '-e', report] }), 0);
+  assert.deepEqual(JSON.parse(output), {
+    folder: 'src',
+    status: [' D src/gone.js', ' M packages/lib/index.js', ' M src/access.js', '?? probe.mjs', '?? src/access.original', '?? test/new.test.js'],
+  });
+});
+
 test('a revert of a break that is not applied is refused, naming it, and changes nothing', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
   await applyBreak({ projectRoot: root, pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' });
@@ -315,6 +371,32 @@ test('break run in a repository with no commit yet is refused, leaving no copy b
   });
   const git = (args) => promisify(execFile)('git', args, { cwd: root });
   assert.equal((await git(['worktree', 'list', '--porcelain'])).stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1);
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
+});
+
+// 24 Dec 2026 (test pass): when Git cannot remove the copy, it is deleted and Git's record of it pruned; this had no test.
+test('break run deletes its copy and prunes Git\'s record of it when Git cannot remove it', async (t) => {
+  if (process.platform === 'win32') return;
+  const { root, worktrees } = await breakProject(t);
+  const swap = { id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  const calls = [];
+  const own = hostStarter(calls);
+  // Git refuses to remove the worktree, as when a file in it is held open.
+  const previous = setProcessStarter((command, args, options) => {
+    if (command === 'git' && args.includes('worktree') && args.includes('remove')) throw new Error('worktree remove refused');
+    return own(command, args, options);
+  });
+  let output = '';
+  let status;
+  try {
+    status = await runWithBreak({ projectRoot: root, pass: 'test-pass', ...swap, stdout: { write: (chunk) => { output += chunk; } },
+      command: [process.execPath, '-e', 'process.stdout.write(process.cwd())'] });
+  } finally {
+    setProcessStarter(previous);
+  }
+  const pruned = calls.some(({ command, args }) => command === 'git' && args.includes('worktree') && args.includes('prune'));
+  assert.deepEqual({ status, copyLeft: existsSync(output), pruned, worktrees: await worktrees() },
+    { status: 0, copyLeft: false, pruned: true, worktrees: 1 });
   assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
 });
 
