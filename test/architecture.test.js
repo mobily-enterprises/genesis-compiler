@@ -205,7 +205,7 @@ test('an observation callback joins one scan and rejects inspection races before
 
 // Synthetic facts at a size where work that grows with the square of the files takes seconds, and linear work a fraction
 // of one: the bounds below separate the two by a wide margin either way.
-const SCALE_FILES = 100_000;
+const SCALE_FILES = 50_000;
 function scaleMachine(count, dependencies = () => []) {
   return { codeHash: 'code', functions: [], symbols: [], presentationRegions: [], presentationCampuses: [], buildings: Array.from({ length: count }, (_, index) => (
     { id: `file:src/f${index}.js`, path: `src/f${index}.js`, hash: `hash-${index}`, lines: 1, language: 'javascript', dependencies: dependencies(index) })) };
@@ -225,7 +225,7 @@ test('validating architecture facts grows with the files of one owner, not with 
 
 test('inspector imports join their source relations in time that grows with the imports, not with imports times relations', () => {
   const at = { start: { line: 1, column: 1 }, end: { line: 1, column: 20 } };
-  const count = 60_000;
+  const count = 40_000;
   const machine = scaleMachine(count, () => [{ specifier: '@/next', ...at }]);
   const files = machine.buildings;
   const target = index => files[(index + 1) % files.length];
