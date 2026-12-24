@@ -72,6 +72,13 @@ test("each Laravel database piece quotes the laravel piece's migrate command as 
   }
 });
 
+test("the laravel piece's Guidance quotes its own setup and deployment migrate command as they run it", async () => {
+  const laravel = (await read("laravel")).replace(/\s+/gu, " ");
+  assert.match(laravel, /The proposed Workspace setup runs `php artisan migrate --force --no-interaction` after Composer installation\./u);
+  assert.match(laravel, /then `php artisan migrate --force --no-interaction`, then serves the application/u);
+  assert.doesNotMatch(laravel, /`php artisan migrate --force`/u);
+});
+
 // `app.env` falls back to `production`, so a check of it alone boots an app with no APP_ENV as production.
 test("a Laravel app with a missing or unknown APP_ENV refuses to boot", async () => {
   const laravel = (await read("laravel")).replace(/\s+/gu, " ");
