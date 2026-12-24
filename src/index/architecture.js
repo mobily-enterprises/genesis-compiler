@@ -122,14 +122,15 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
     if (!from || !target) continue;
     const importedSymbolIds = (symbolsByFile.get(target.id) || []).filter(symbol => use.names.includes(symbol.exportName || symbol.name)).map(symbol => symbol.id);
     const evidence = use.evidence.find(entry => entry.path === from.path);
-    const matching = relationsAt.get(relationKey(from.id, use.specifier, evidence.start));
+    const key = relationKey(from.id, use.specifier, evidence.start);
+    const matching = relationsAt.get(key);
     const resolved = { targetFileId: target.id, resolution: 'resolved', reason: 'Resolved by the configured source inspector.', importedNames: use.names, importedSymbolIds, typeOnly: use.typeOnly };
     if (matching) Object.assign(matching, resolved);
     else {
       const added = { id: `dependency:${use.id}`, fromFileId: from.id, kind: 'import', specifier: use.specifier,
         start: evidence.start, end: evidence.end, evidence, ...resolved };
       relations.push(added);
-      relationsAt.set(relationKey(from.id, use.specifier, evidence.start), added);
+      relationsAt.set(key, added);
     }
   }
   const packageIdentity = sha256(stableJson(packages));

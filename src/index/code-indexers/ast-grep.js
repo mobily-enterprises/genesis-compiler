@@ -817,17 +817,19 @@ function isCandidate(file, definition) {
     || (definition.shebang && file.mode === 0o100755 && path.posix.extname(file.path) === '');
 }
 
-// An extensionless executable is a candidate only by its shebang, so its
-// first line decides before any parser is prepared for it. A failed read
-// counts as a match: the worker reports it.
+// An extensionless executable is a candidate only by its shebang, read from
+// the file's head, so its first line decides before any parser is prepared
+// for it and again in the worker. A failed read counts as a match: the worker
+// reports it.
 const SHEBANG_HEAD_BYTES = 1024;
+const headHasShebang = (definition, head) => Boolean(definition.shebang?.test(head.subarray(0, SHEBANG_HEAD_BYTES).toString('latin1')));
 async function shebangMatches(projectRoot, file, definition) {
   if (hasSupportedExtension(file.path, definition)) return true;
   let handle;
   try {
     handle = await open(path.join(projectRoot, file.path), 'r');
     const { buffer, bytesRead } = await handle.read(Buffer.alloc(SHEBANG_HEAD_BYTES), 0, SHEBANG_HEAD_BYTES, 0);
-    return definition.shebang.test(buffer.subarray(0, bytesRead).toString('utf8'));
+    return headHasShebang(definition, buffer.subarray(0, bytesRead));
   } catch {
     return true;
   } finally {
@@ -878,8 +880,7 @@ function createIndexer(id) {
           diagnostics.push({ code: 'CODE_INDEX_SOURCE_CHANGED', path: file.path, message: 'The source changed during indexing. Refresh analysis against a stable source snapshot.' });
           continue;
         }
-        // An extensionless executable is this language's only by its shebang.
-        if (!hasSupportedExtension(file.path, definition) && !definition.shebang?.test(bytes.subarray(0, SHEBANG_HEAD_BYTES).toString('latin1'))) continue;
+        if (!hasSupportedExtension(file.path, definition) && !headHasShebang(definition, bytes)) continue;
         if (bytes.length > MAX_SOURCE_BYTES) {
           diagnostics.push({
             code: 'CODE_INDEX_FILE_TOO_LARGE',
@@ -1069,9 +1070,9 @@ export async function extractCodeIndexes({ indexers, files, projectRoot, signal,
       } catch (error) {
         if (error.code === 'PROCESS_ABORTED') throw error;
         for (const file of chunk) failed.add(file.path);
-        const { message } = asDiagnostic(error);
-        diagnostics.push({ ...asDiagnostic(error), code: 'CODE_INDEXER_FAILED', path: chunk[0].path,
-          message: `${message} ${chunk.length === 1 ? 'This file was' : `These ${chunk.length} files, from ${chunk[0].path}, were`} not indexed.` });
+        const failure = asDiagnostic(error);
+        diagnostics.push({ ...failure, code: 'CODE_INDEXER_FAILED', path: chunk[0].path,
+          message: `${failure.message} ${chunk.length === 1 ? 'This file was' : `These ${chunk.length} files, from ${chunk[0].path}, were`} not indexed.` });
       }
     }
   }

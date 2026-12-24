@@ -3,7 +3,7 @@ import { lstat, readFile, readlink } from 'node:fs/promises';
 import path from 'node:path';
 
 import { runGit, runGitText } from './process.js';
-import { pathState } from './utils.js';
+import { compareText, pathState } from './utils.js';
 import { inspectProjectContent } from './project-inspection.js';
 
 /** Git-visible paths: tracked and untracked files that are not ignored or deleted, sorted. */
@@ -122,7 +122,7 @@ export async function gitVisibleFileIdentities(projectRoot, { includePath = () =
       input: await readFile(path.join(projectRoot, file)),
     });
   }
-  return new Map([...identities].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)));
+  return new Map([...identities].sort(([left], [right]) => compareText(left, right)));
 }
 
 /** New or existing, from Git-visible (and, only when needed, ignored) paths; Genesis bootstrap files and dependencies are not content. */

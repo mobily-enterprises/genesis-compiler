@@ -30,7 +30,8 @@ export function missingStackResources({ environment, resources = [] } = {}) {
     ));
     return [{
       code: 'STACK_RESOURCE_MISSING',
-      // Every resource is now the project's own, from genesis/stack.md `## Resources`; no component is named project.
+      // The Stack's resources are the project's own (component `project`, from genesis/stack.md `## Resources`); a
+      // caller passing a component's resource is told the component's id.
       message: `${component === 'project' ? `The project's \`${resource.id}\` resource needs`
         : `Stack component ${component} requires ${resource.id}:`} ${described.join(' OR ')}.`,
       details: { component, resource: resource.id, alternatives, missing },

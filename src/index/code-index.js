@@ -370,9 +370,8 @@ async function readCallSites(root, indexers, files, callSites, signal) {
   const diagnostics = [];
   if (late.length) {
     const locations = new Map(late.map(entry => [entry.path, entry.location]));
-    const extraction = await extractCodeIndexes({ indexers, files: files.filter(file => locations.has(file.path)), projectRoot: root, signal, callSites: [...locations.keys()] });
-    const { contributions } = extraction;
-    diagnostics.push(...extraction.diagnostics);
+    const { contributions, diagnostics: found } = await extractCodeIndexes({ indexers, files: files.filter(file => locations.has(file.path)), projectRoot: root, signal, callSites: [...locations.keys()] });
+    diagnostics.push(...found);
     const extracted = contributions.flatMap(contribution => contribution.files).filter(file => file.callSites);
     for (const file of extracted) values.set(file.path, file.callSites);
     await storeExtractions(extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));

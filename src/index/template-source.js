@@ -11,16 +11,28 @@ import { claudeSkillLinkTarget } from './claude-hooks.js';
  */
 export const TEMPLATE_FOLDER = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/u;
 
-function validateRepository(repository) {
+function validateSource(repository, branch) {
   if (typeof repository !== 'string' || !repository || repository.startsWith('-')) {
     throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template repository is required.');
   }
-  if (path.isAbsolute(repository)) return;
-  let url;
-  try { url = new URL(repository); } catch { /* diagnosed below */ }
-  if (!url || url.protocol !== 'https:' || url.username || url.password || url.hash || url.search) {
-    throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'Template sources must be HTTPS repositories or explicit local absolute paths.');
+  if (!path.isAbsolute(repository)) {
+    let url;
+    try { url = new URL(repository); } catch { /* diagnosed below */ }
+    if (!url || url.protocol !== 'https:' || url.username || url.password || url.hash || url.search) {
+      throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'Template sources must be HTTPS repositories or explicit local absolute paths.');
+    }
   }
+  if (typeof branch !== 'string' || !branch || branch.startsWith('-')) {
+    throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template branch is required.');
+  }
+}
+
+/** Fetch one commit of the branch into a new bare scratch repository at `root`, and return its revision. */
+async function fetchBranch(root, repository, branch) {
+  await runGit(root, ['init', '--bare', '--quiet']);
+  await runGit(root, ['check-ref-format', `refs/heads/${branch}`]);
+  await runGit(root, ['fetch', '--quiet', '--depth=1', '--no-tags', '--', repository, `refs/heads/${branch}`], { timeoutMs: 120_000 });
+  return runGitText(root, ['rev-parse', 'FETCH_HEAD^{commit}']);
 }
 
 /** Read every listed blob through one `git cat-file --batch` process, in listing order. */
@@ -51,16 +63,10 @@ async function readBlobs(root, entries) {
  * whatever else the branch holds, so the cost follows the file and not the repository.
  */
 export async function readGitFile({ repository, branch, file, maxBytes = 1024 * 1024, scratchRoot = os.tmpdir() }) {
-  validateRepository(repository);
-  if (typeof branch !== 'string' || !branch || branch.startsWith('-')) {
-    throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template branch is required.');
-  }
+  validateSource(repository, branch);
   const temporaryRoot = await mkdtemp(path.join(scratchRoot, 'genesis-template-source-'));
   try {
-    await runGit(temporaryRoot, ['init', '--bare', '--quiet']);
-    await runGit(temporaryRoot, ['check-ref-format', `refs/heads/${branch}`]);
-    await runGit(temporaryRoot, ['fetch', '--quiet', '--depth=1', '--no-tags', '--', repository, `refs/heads/${branch}`], { timeoutMs: 120_000 });
-    const revision = await runGitText(temporaryRoot, ['rev-parse', 'FETCH_HEAD^{commit}']);
+    const revision = await fetchBranch(temporaryRoot, repository, branch);
     const listing = (await runGit(temporaryRoot, ['ls-tree', '-lz', '--full-tree', revision, '--', file])).stdout.toString('utf8');
     const item = listing.split('\0').find(Boolean);
     if (!item) return null;
@@ -81,20 +87,14 @@ export async function readGitFile({ repository, branch, file, maxBytes = 1024 * 
  * The scratch repository is created below scratchRoot (the system temporary directory by default).
  */
 export async function readGitSnapshot({ repository, branch, folder = '', scratchRoot = os.tmpdir() }) {
-  validateRepository(repository);
-  if (typeof branch !== 'string' || !branch || branch.startsWith('-')) {
-    throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template branch is required.');
-  }
+  validateSource(repository, branch);
   if (folder !== '' && (typeof folder !== 'string' || !TEMPLATE_FOLDER.test(folder))) {
     throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template folder is a relative path of plain names.');
   }
   const prefix = folder ? `${folder}/` : '';
   const temporaryRoot = await mkdtemp(path.join(scratchRoot, 'genesis-template-source-'));
   try {
-    await runGit(temporaryRoot, ['init', '--bare', '--quiet']);
-    await runGit(temporaryRoot, ['check-ref-format', `refs/heads/${branch}`]);
-    await runGit(temporaryRoot, ['fetch', '--quiet', '--depth=1', '--no-tags', '--', repository, `refs/heads/${branch}`], { timeoutMs: 120_000 });
-    const revision = await runGitText(temporaryRoot, ['rev-parse', 'FETCH_HEAD^{commit}']);
+    const revision = await fetchBranch(temporaryRoot, repository, branch);
     // The long listing carries each blob's size, so the limits hold before any content is read.
     const tree = await runGit(temporaryRoot, ['ls-tree', '-rlz', '--full-tree', revision]);
     const entries = [];

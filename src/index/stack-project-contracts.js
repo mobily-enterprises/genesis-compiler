@@ -148,7 +148,8 @@ function environmentFileLines(components) {
   return files.map(({ path }) => `- Dotenv \`${path}\``);
 }
 
-const verifyLine = ({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`;
+/** One `## Verification` line, as selection writes it. */
+export const verifyLine = ({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`;
 
 function verificationLines(components) {
   const commands = distinctVerificationCommands(components);
@@ -167,9 +168,10 @@ export function unadoptedVerificationLines(components, projectCommands) {
     .map(verifyLine);
 }
 
-function componentGenesisContracts(components, sections, adopt) {
+// `resources` are the components' composed resources, proposed when the project declares none of its own.
+function componentGenesisContracts(components, sections, adopt, resources) {
   return new Map([
-    ['Resources', sections.has('Resources') ? null : resourceLines(composedComponentResources(components, adopt))],
+    ['Resources', sections.has('Resources') ? null : resourceLines(resources)],
     ['Environment defaults', sections.has('Environment defaults')
       ? null
       : environmentDefaultLines(components, adopt)],
@@ -197,7 +199,8 @@ function contractSections({
   newComponents = [],
   sections,
 }) {
-  const genesisContracts = componentGenesisContracts(components, sections, adoptProposals);
+  const composedResources = sections.has('Resources') ? [] : composedComponentResources(components, adoptProposals);
+  const genesisContracts = componentGenesisContracts(components, sections, adoptProposals, composedResources);
   const materializedSections = [];
   const pendingSections = [];
   const projectLines = new Map();
@@ -224,7 +227,7 @@ function contractSections({
     resources = adoptNewResources(projectLines.get('Resources'), newComponents);
     projectLines.set('Resources', resources.lines);
   } else if (materializedSections.includes('Resources')) {
-    resources = { added: composedComponentResources(components, true), kept: [] };
+    resources = { added: composedResources, kept: [] };
   }
 
   const extensions = composeStackSections(
