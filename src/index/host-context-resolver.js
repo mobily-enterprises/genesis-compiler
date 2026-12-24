@@ -1,4 +1,5 @@
 import { GenesisError } from './errors.js';
+import { HOST_CONTEXT_MAX_BYTES } from './host-context.js';
 import { runProcess } from './process.js';
 
 export const HOST_CONTEXT_RESOLVER_ENV = 'GENESIS_HOST_CONTEXT_RESOLVER';
@@ -6,7 +7,10 @@ export const HOST_CONTEXT_RESOLVER_DATA_ENV = 'GENESIS_HOST_CONTEXT_RESOLVER_DAT
 export const HOST_CONTEXT_INPUT_ENV = 'GENESIS_HOST_CONTEXT_INPUT';
 export const SESSION_CONTEXT_INSTALLED_ENV = 'GENESIS_SESSION_CONTEXT_INSTALLED';
 
-const RESOLVER_OUTPUT_MAX_BYTES = 64 * 1024;
+// The resolver's JSON answer carries a contribution of up to the session bound, which JSON escaping can grow sixfold
+// (a control character becomes `\u0000`), so it follows that bound: one within it always arrives whole, and a larger
+// one (up to that answer size) is cut by boundedHostContext rather than failing the render.
+const RESOLVER_OUTPUT_MAX_BYTES = 6 * HOST_CONTEXT_MAX_BYTES.session + 1024;
 const RESOLVER_TIMEOUT_MS = 30_000;
 
 function resolverError(message) {

@@ -46,11 +46,13 @@ async function optionalCollaboration(projectRoot) {
 /**
  * The project's skill copies, after regenerating the ones Git ignores when they are missing or outdated: they are a
  * local cache Git never offers for commit, so a fresh clone has its guidance at the first session. Copies Git tracks
- * are source, so nothing is written while any of them needs a sync; that stays an explicit `genesis skills sync`.
+ * are source, so nothing is written while any copy is tracked (a sync rewrites the manifest and links whatever needs
+ * it); that stays an explicit `genesis skills sync`, which the AGENT_SKILL_COPIES_TRACKED diagnostic names.
  */
 async function sessionSkills(root, stack) {
   const inspected = await inspectProjectSkills({ projectRoot: root, stack });
-  if (inspected.ignored !== 'stale' || ['invalid', 'missing', 'outdated'].includes(inspected.status)) return inspected;
+  if (inspected.ignored !== 'stale' || ['invalid', 'missing', 'outdated'].includes(inspected.status)
+      || inspected.diagnostics.some(({ code }) => code === 'AGENT_SKILL_COPIES_TRACKED')) return inspected;
   await syncManagedCopies({ projectRoot: root, stack });
   return inspectProjectSkills({ projectRoot: root, stack });
 }

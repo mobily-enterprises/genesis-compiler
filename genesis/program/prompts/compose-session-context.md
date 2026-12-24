@@ -38,7 +38,8 @@ giving the sizes, so Genesis's own guidance always arrives whole
 For a current-format project, the session guide first regenerates the managed
 copies Git ignores when they are missing or outdated (`sessionSkills`), the same
 synchronization `genesis skills sync` runs, so a fresh clone has its skills at
-the first session; it writes nothing while a copy Git tracks needs a sync. It
+the first session; it writes nothing while Git tracks any managed copy, since a
+sync could rewrite that copy (the manifest, say). It
 then reports selected-skill maintenance diagnostics, including outdated tracked
 copies and their explicit synchronization command. Those diagnostics are
 returned as structured warnings. Tracked source is never written, and rendering

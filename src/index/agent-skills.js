@@ -626,10 +626,14 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
   for (const name of Object.keys(manifest.value.skills)) {
     if (desiredNames.has(name)) continue;
     const target = path.join(projectRoot, SKILLS_ROOT, name);
-    const installed = await describeSkill(target, `project:${name}`);
+    let installed;
+    try { installed = await describeSkill(target, `project:${name}`); } catch {
+      // A managed copy that no longer reads as a skill is removed like any other.
+      installed = { files: null };
+    }
     if (installed) {
       await rm(target, { recursive: true, force: true });
-      changedFiles.push(...targetFiles(installed));
+      changedFiles.push(...(installed.files ? targetFiles(installed) : [`${SKILLS_ROOT}/${name}`]));
     }
     delete manifest.value.skills[name];
   }
@@ -657,10 +661,12 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
 
 /**
  * The copies genesis skills sync writes: the skills with their manifest and Claude links, and the OpenCode plugin.
- * Session start runs it too, for copies Git ignores.
+ * Session start runs it too, for copies Git ignores. Copies a newer Genesis wrote, the plugin among them, stay as
+ * they are.
  */
 export async function syncManagedCopies({ projectRoot, stack } = {}) {
   const skills = await syncProjectSkills({ projectRoot, stack });
+  if (skills.diagnostics.some(({ code }) => code === 'AGENT_SKILL_NEWER_GENESIS')) return skills;
   const plugin = await installOpenCodePlugin({ projectRoot, rootMode: 'directory' });
   const changedFiles = [...skills.changedFiles, ...plugin.changedFiles].sort();
   return { ...skills, status: changedFiles.length > 0 ? 'updated' : 'unchanged', changedFiles };
@@ -776,9 +782,10 @@ async function inspectNewerGenesisCopies({ projectRoot, manifest, written, runni
       ...(cached ? { ignored: true } : {}),
     });
   }
+  // The OpenCode plugin is that Genesis's too, so it is not compared with this Genesis's own.
   return {
     status: invalid ? 'invalid' : missing ? 'missing' : outdated ? 'outdated' : 'current',
-    ignored: stale || ignored.stalePlugin ? 'stale' : ignored.names.size > 0 ? 'current' : 'none',
+    ignored: stale ? 'stale' : ignored.names.size > 0 ? 'current' : 'none',
     diagnostics,
     skills,
   };
@@ -801,7 +808,9 @@ export async function inspectProjectSkills({ projectRoot, stack } = {}) {
 
 async function inspectSelectedCopies({ projectRoot, manifest, stack }) {
   const desired = await projectSkillPlan(stack, { projectRoot });
-  const ignored = await ignoredCopies(projectRoot, desired.map(({ name }) => name));
+  const desiredNames = new Set(desired.map(({ name }) => name));
+  const deselected = Object.keys(manifest.value.skills).filter((name) => !desiredNames.has(name)).sort();
+  const ignored = await ignoredCopies(projectRoot, [...desiredNames, ...deselected]);
   const diagnostics = [];
   const skills = [];
   let unmanaged = false;
@@ -860,6 +869,23 @@ async function inspectSelectedCopies({ projectRoot, manifest, stack }) {
       component: expected.component,
       status,
       ...(cached ? { ignored: true } : {}),
+    });
+  }
+  // A managed copy of a skill no longer selected is one a sync removes.
+  for (const name of deselected) {
+    try { await lstat(path.join(projectRoot, SKILLS_ROOT, name)); } catch (error) {
+      if (['ENOENT', 'ENOTDIR'].includes(error?.code)) continue;
+      throw error;
+    }
+    if (ignored.names.has(name)) {
+      stale = true;
+      continue;
+    }
+    outdated = true;
+    diagnostics.push({
+      code: 'AGENT_SKILL_OUTDATED',
+      message: `Project Agent Skill ${name} is no longer selected. Run \`genesis skills sync\` to remove it.`,
+      details: { name, path: `${SKILLS_ROOT}/${name}/SKILL.md` },
     });
   }
   return {

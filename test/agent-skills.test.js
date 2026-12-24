@@ -576,6 +576,51 @@ test('deselecting a Stack component removes its managed skill, edited or not', a
   await access(path.join(root, '.agents/skills/genesis-project/SKILL.md'));
 });
 
+test('deselecting a Stack component removes its managed skill even when the copy no longer reads as a skill', async (t) => {
+  const root = await testProject(t, {
+    stack: ['example-framework'],
+    stackPackages: ['external-skill-stack'],
+  });
+  await rm(path.join(root, '.agents/skills/example-framework/SKILL.md'));
+  await writeFile(path.join(root, 'genesis/stack.md'), '# Stack\n\n## Components\n');
+
+  const result = await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
+
+  assert.equal(result.changedFiles.includes('.agents/skills/example-framework'), true);
+  await assert.rejects(access(path.join(root, '.agents/skills/example-framework')), { code: 'ENOENT' });
+  const manifest = JSON.parse(await readFile(path.join(root, '.agents/skills/.genesis-managed.json'), 'utf8'));
+  assert.equal(Object.hasOwn(manifest.skills, 'example-framework'), false);
+});
+
+test('inspection reports a managed copy of a skill no longer selected until a sync removes it', async (t) => {
+  const root = await testProject(t, {
+    stack: ['example-framework'],
+    stackPackages: ['external-skill-stack'],
+  });
+  await writeFile(path.join(root, 'genesis/stack.md'), '# Stack\n\n## Components\n');
+
+  const stale = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
+  assert.equal(stale.status, 'outdated');
+  assert.deepEqual(stale.diagnostics.map(({ code, details }) => [code, details.name]), [['AGENT_SKILL_OUTDATED', 'example-framework']]);
+  assert.match(stale.diagnostics[0].message, /example-framework is no longer selected\. Run `genesis skills sync` to remove it\./u);
+
+  await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
+  const synced = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
+  assert.equal(synced.status, 'current');
+  assert.deepEqual(synced.diagnostics, []);
+
+  // A skill a later release dropped, in a project that ignores its copies, is a stale cache session start removes.
+  await writeFile(path.join(root, '.gitignore'), '/.agents/skills/genesis-*/\n');
+  await cp(path.join(root, '.agents/skills/genesis-review'), path.join(root, '.agents/skills/genesis-retired-pass'), { recursive: true });
+  const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.skills['genesis-retired-pass'] = manifest.skills['genesis-review'];
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const retired = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
+  assert.equal(retired.status, 'current');
+  assert.equal(retired.ignored, 'stale');
+});
+
 test('check reports an invalid selected Agent Skill', async (t) => {
   const root = await testProject(t, { stack: [] });
   const skill = path.join(root, '.agents/skills/genesis-program/SKILL.md');
