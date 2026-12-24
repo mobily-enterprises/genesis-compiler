@@ -1104,7 +1104,8 @@ test('every pass run keeps a checklist and ticks it only with evidence a reader 
     assert.equal(requestOf(prompt), deep.request);
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source in every subsystem, whoever changed it and whenever, worked through item by item as PASS LEDGER says\\.`, 'u'));
     // The ledger comes first, written where PASS LEDGER opens by saying it lives, so an interrupted run finds it again.
-    assert.match(prompt, /Otherwise, before changing anything, write the ledger\s+yourself in the file named above, outside the project's tracked files, so an\s+interrupted run finds it again/u);
+    // 24 Dec 2026 (review): the ledger went in the checklist file, so `inspect run` counted files as checklist items.
+    assert.match(prompt.replace(/\s+/gu, ' '), /Otherwise, before changing anything, write the ledger yourself in its own file, `ledger\.md` in the folder named above, never in the checklist, so an interrupted run finds it again/u);
     // Ticks point to evidence someone else can verify; prose alone never ticks what the pass asks to prove.
     assert.match(prompt, /Tick an item only when it says what was read and checked and points to\s+evidence someone else can verify: a test, by its file and name, that exists,\s+is part of the whole suite and passed; a measurement or output file the run\s+kept; a commit; or the command run and the refusal it saw\./u);
     assert.match(prompt, /Prose alone, such as "checked, looks fine", never ticks an item the pass asks\s+to prove\./u);
@@ -1162,6 +1163,10 @@ test('a pass keeps a ledger of every file it reads, counts a file read only when
       'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, listing each file it read in full and what it found; the coordinator reads those files, never waiting for a message a tool may not deliver.',
       'Where the host offers a read-coverage check, its report outranks any agent\'s account of what it read: a file it reports missing is read in full.',
       'Open with the files read in full out of the ledger, for example "196 of 196 files read in full", and the checklist count',
+      // 24 Dec 2026 (review): the ledger's own file keeps the checklist file's count to the checklist's items, and a
+      // host still matches that file to its run; a run since a commit's report had lost its count of ranges.
+      'A checklist kept in the file named above opens with the same `Request:` line, so a host matches it to the run.',
+      'A run since a commit counts its ranges instead, for example "41 of 41 changed ranges read with their context", and names any it only searched against the whole app.',
     ]) assert.ok(text.includes(sentence), `${pass.id} lacks: ${sentence}`);
     assert.doesNotMatch(text, /Deep run|deep run|DEEP RUN|`Files:`|Files: `|inventory/u, pass.id);
     assert.doesNotMatch(prompt, old, pass.id);
@@ -2244,7 +2249,7 @@ test('every pass\'s run names the checklist file a rerun keeps without a host pl
   for (const { pass, prompt: text } of await deepRuns()) {
     const prompt = flatText(text);
     for (const sentence of [
-      'Otherwise, before changing anything, write the ledger yourself in the file named above, outside the project\'s tracked files, so an interrupted run finds it again:',
+      'Otherwise, before changing anything, write the ledger yourself in its own file, `ledger.md` in the folder named above, never in the checklist, so an interrupted run finds it again:',
       'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, listing each file it read in full and what it found; the coordinator reads those files, never waiting for a message a tool may not deliver.',
       // 21 Dec 2026: a run since a commit committed fixes in a file, so the line ranges it had not yet read pointed a
       // few lines off. Ranges are now worked out again right before each part is read, never trusted from the

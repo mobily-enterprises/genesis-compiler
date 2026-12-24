@@ -349,7 +349,8 @@ the product was broken on purpose, and every such break is reverted, with the
 test seen passing again, before the pass ends. Every run of a pass
 reads every file of its scope and keeps a ledger of what it read: the host's,
 where the host provides ledger commands and ticks each read from its own record
-of what was read, or else one the run writes itself, opening with its request.
+of what was read, or else one the run writes itself in its own file beside its
+checklist, opening with its request.
 The run reads every file of that ledger in full under its own lens, once per
 pass, never counting a search as reading, and a tick is never undone: what its
 own commits change stays read, which one review of its diffs since it started

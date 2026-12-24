@@ -409,7 +409,8 @@ function passRunScope(title, run, connected = [], task = null) {
 
 // Where a pass keeps its own files: in Git's own directory for this worktree, which is never committed or pushed, so
 // they survive an interrupted run and are found again when it continues. `<name>.md` is a run's checklist where the
-// host keeps no plan of its own, or a Master pass's ledger; the folder `<name>` holds a run's working files.
+// host keeps no plan of its own, or a Master pass's ledger; the folder `<name>` holds a run's working files, among
+// them the ledger of what it reads (`ledger.md`) where the host provides no ledger commands.
 async function passPath(root, name) {
   return path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', `genesis/passes/${name}`]));
 }
@@ -424,7 +425,8 @@ async function sharedScreenshotRules() {
 // then the guidance written once in prompts/pass-ledger.txt; each pass's skill adds only its lens's checklist items.
 // The checklist is the plan the host keeps for the person, when it keeps one, so a host's plan and Genesis never name
 // two places for it. The ledger of what the pass reads is the host's where it provides ledger commands; otherwise the
-// pass keeps it in its checklist file, whose first line, `Request: ` and the run's request, a host can match to the run.
+// pass keeps it in `ledger.md` in its folder, apart from the checklist, so `inspect run` counts only checklist items.
+// Both files open with `Request: ` and the run's request, which a host can match to the run.
 async function ledgerGuidance(root, task, request) {
   const [folder, guidance] = await Promise.all([passPath(root, task), readInstalledAsset('pass-ledger')]);
   return 'When the host keeps a plan of its own that the person sees, this run\'s checklist is that plan, with no '

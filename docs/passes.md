@@ -176,9 +176,11 @@ pass's skill adds only what its lens puts on the checklist, under its own
   files, or, for a run since a commit, the changed ranges `inspect changes`
   lists. Where the host provides ledger commands, the pass starts with them:
   the host writes the ledger and ticks each read from its own record of what
-  was read, and that ledger is the only one. Otherwise the run writes it in its
-  checklist file, opening with `Request: ` and the run's request word for word,
-  then one line per file or range. A tick is never undone: a file read in full
+  was read, and that ledger is the only one. Otherwise the run writes it in a
+  file of its own, `ledger.md` in the pass's folder
+  (`.git/genesis/passes/<pass>/ledger.md`), never in the checklist, opening with
+  `Request: ` and the run's request word for word, then one line per file or
+  range; a checklist file opens with the same `Request:` line. A tick is never undone: a file read in full
   stays read, also after the run's own commits change it, because one review of
   every change since the run's start commit, diff by diff, checks those (the
   host's, such as a plan's Review and Deslop, or else the run's own before its
@@ -768,7 +770,8 @@ reads the review's diff since `b2c3d4e`.
 checklist file (`.git/genesis/passes/<pass>.md`), which stays the source:
 `{ request, items: [{ text, mark: to-do | built | done, done }], done, total }`, one
 item per `- [ ]`, `- [~]` or `- [x]` line, or `null` where the pass keeps no
-such file (as when its checklist is the host's own plan). A single pass's run
+such file (as when its checklist is the host's own plan); the ledger, in its own
+`ledger.md`, is never counted in it. A single pass's run
 (`--run <pass>`) carries its own `checklist` at the top level, logged or not.
 `request` is the checklist file's `Request:` line (or the `Deep run:` line a file
 written before the ledger has), or `null`: the file holds a

@@ -187,8 +187,9 @@ see, when it keeps one, with no second copy; otherwise a file in Git's own
 directory for the worktree), the folder beside that file that always keeps its
 working files, and the shared `prompts/pass-ledger.txt` guidance (a ledger of
 every file or changed range the run reads: the host's, where it provides ledger
-commands and ticks reads from its own records, or else one the run keeps in its
-checklist file, opening with `Request: ` and the run's request word for word;
+commands and ticks reads from its own records, or else one the run keeps in
+`ledger.md` in its folder, opening, like its checklist file, with `Request: `
+and the run's request word for word;
 every file read in full under the pass's own lens, search never counting as
 reading, and a tick never undone, the run's own commits never making it read a
 file again (one review of its diffs since its start commit checks them, the

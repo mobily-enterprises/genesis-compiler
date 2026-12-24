@@ -14,10 +14,12 @@ The ledger
   writes the ledger and ticks each read from its own record of what was read.
   That ledger is the only one; never keep a second, and never write the files
   into the checklist. Otherwise, before changing anything, write the ledger
-  yourself in the file named above, outside the project's tracked files, so an
-  interrupted run finds it again: its first line is the run's request word for
-  word, `Request: {request}`, then the commit the run starts from, then one
-  `- [ ]` line per file or range, ticked only once it was read in full.
+  yourself in its own file, `ledger.md` in the folder named above, never in the
+  checklist, so an interrupted run finds it again: its first line is the run's
+  request word for word, `Request: {request}`, then the commit the run starts
+  from, then one `- [ ]` line per file or range, ticked only once it was read
+  in full. A checklist kept in the file named above opens with the same
+  `Request:` line, so a host matches it to the run.
 - A tick is never undone. A file read in full stays read, also after the run's
   own commits change it: the review of the run's changes, below, checks those,
   and reading the file again only starts more reading. Only a change from
@@ -129,6 +131,9 @@ Report
   ticked with evidence", then how many ticks rest on each kind of evidence:
   tests, kept measurements or output, commits, and commands with the refusals
   they saw.
+- A run since a commit counts its ranges instead, for example "41 of 41
+  changed ranges read with their context", and names any it only searched
+  against the whole app.
 - List every unticked item with its reason, and every commit of the run.
 - Say how the run was done: with several agents (how many, over which files),
   or as one agent working through the ledger.
