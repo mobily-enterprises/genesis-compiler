@@ -27,7 +27,7 @@ const USAGE = `Usage:
   genesis stack list
   genesis stack add <piece...>
   genesis skills sync
-  genesis passes done <pass...> [--at <commit>] [--commit]
+  genesis passes done <pass...> [--at <commit> | --seen <pass>=<commit>...] [--commit]
   genesis passes done master-pass <pass...> [--at <commit> | --seen <pass>=<commit>...] [--commit]
   genesis passes done --request <run request> [--at <commit>] [--commit]
   genesis passes log <run> <event JSON>   Log one step of a pass or Master pass run
@@ -85,6 +85,10 @@ Options:
   --screen, --state, --width, --theme, --role <value>
                          A screenshot's parts (shots path; --state and --role
                          also shots screens add; state default, role guest)
+  --since <commit>       The commit a run counts from (inspect changes only)
+  --run <id>             The run to inspect (inspect run only; default master-pass)
+  --seen <pass>=<commit> The commit a pass saw through, which it counts from
+                         (passes done only; repeatable, once per pass; not with --at)
   --at <commit>          The commit a pass counts from (passes done only; default: the commit carrying its record)
   --commit               Commit the record files alone (passes done only)
   --request <text>       Record the passes a run request ran (passes done only; exit 3 when it is not a pass run)
@@ -146,8 +150,15 @@ diff, then run genesis verify for the Stack's concrete checks.
 
 const COMMANDS = new Set(['adopt', 'break', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'passes', 'prompt', 'shots', 'skills', 'stack', 'templates', 'verify']);
 
+// The words after the first `--` belong to the command Genesis runs, or to a request, never to Genesis itself.
+function ownArguments(argv) {
+  const separator = argv.indexOf('--');
+  return separator < 0 ? argv : argv.slice(0, separator);
+}
+
 function parseCommand(argv) {
-  if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
+  const own = ownArguments(argv);
+  if (argv.length === 0 || own.includes('--help') || own.includes('-h') || argv[0] === 'help') {
     return { command: 'help', operands: [], options: {} };
   }
   const [command, ...rest] = argv;
@@ -237,6 +248,9 @@ function parseCommand(argv) {
   if (options.seen.some((entry) => !/^[a-z-]+=[0-9a-f]{7,64}$/u.test(entry))) {
     fail('CLI_ARGUMENT_INVALID', 'Use --seen <pass>=<commit>, such as --seen review=abc1234.');
   }
+  const seenPasses = options.seen.map((entry) => entry.split('=')[0]);
+  const seenTwice = seenPasses.find((pass, index) => seenPasses.indexOf(pass) !== index);
+  if (seenTwice) fail('CLI_ARGUMENT_INVALID', `--seen names ${seenTwice} twice; give each pass one seen-through commit.`);
   if (options.run !== undefined && !(command === 'inspect' && operands[0] === 'run')) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --run applies only to inspect run.');
   }
@@ -270,7 +284,7 @@ function parseCommand(argv) {
   if (options.task !== undefined && command !== 'prompt') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --task is not applicable to ${command}.`);
   }
-  if ((options.at !== undefined || options.commit || options.request !== undefined) && command !== 'passes') {
+  if ((options.at !== undefined || options.commit || options.request !== undefined) && !(command === 'passes' && operands[0] === 'done')) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Options --at, --commit and --request apply only to passes done.');
   }
   if (command === 'parsers') {
@@ -753,7 +767,8 @@ function withProjectFormatWarning(result, projectFormat, diagnostic) {
 }
 
 export async function runCli(argv = process.argv.slice(2)) {
-  let options = {};
+  // A refusal of the arguments themselves is written as JSON too when --json asks for one result.
+  let options = { json: ownArguments(argv).includes('--json') };
   const controller = new AbortController();
   const abort = () => controller.abort();
   try {
@@ -780,7 +795,9 @@ export async function runCli(argv = process.argv.slice(2)) {
         }
       }
     }
-    const projectFormat = hookResult || parsed.command === 'parsers'
+    // The turn hook runs on every turn and composes only the host's context: it reads nothing of the project.
+    const turnHook = parsed.command === 'hook' && parsed.operands[0] === 'turn';
+    const projectFormat = hookResult || turnHook || parsed.command === 'parsers'
       ? null : await optionalProjectFormat(projectRoot, options.rootMode);
     const formatDiagnostic = projectFormatDiagnostic(projectFormat);
     if (formatDiagnostic && !options.json) {

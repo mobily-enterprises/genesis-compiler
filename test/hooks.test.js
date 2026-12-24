@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { chmod, mkdtemp, mkdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdtemp, mkdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { initialize, inspectAgentIntegrations, syncAgentIntegrations } from '../src/index.js';
+import { initialize, inspectAgentIntegrations, setProcessStarter, syncAgentIntegrations } from '../src/index.js';
 import {
   codexAdoptionRecommendation,
 } from '../src/index/codex-hooks.js';
 import { projectSessionContext } from '../src/index/session-context.js';
 import { inspectClaudeHooks, installClaudeHooks } from '../src/index/claude-hooks.js';
 import { GenesisProjectGuidance } from '../plugins/opencode/project-guidance.js';
-import { initGitRepository, runCliInProcess, testProject } from './helpers.js';
+import { hostStarter, initGitRepository, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -682,6 +682,50 @@ test('hosts refresh the generated OpenCode adapter without migrating authored pr
   assert.deepEqual(await inspectOpenCodePlugin({ projectRoot: root }), { status: 'current' });
   assert.equal(await readFile(custom, 'utf8'), '// Authored plugin\n');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), blueprint);
+});
+
+// 24 Dec 2026: the turn hook, which runs on every turn, asked Git for the project and read its format, and warned on
+// every turn about an outdated project, though with no host resolver its output is always empty.
+test('the turn hook with no host resolver starts no process and reads no project', async (t) => {
+  const root = await testProject(t, { stack: [], projectFormatVersion: 2 });
+  const calls = [];
+  const previous = setProcessStarter(hostStarter(calls));
+  let result;
+  try {
+    result = await runCli(root, ['hook', 'turn'], { environment: { GENESIS_HOST_CONTEXT_RESOLVER: undefined } });
+  } finally {
+    setProcessStarter(previous);
+  }
+  assert.deepEqual(result, { code: 0, stdout: '', stderr: '' });
+  assert.deepEqual(calls.map(({ command, args }) => [command, ...args].join(' ')), []);
+});
+
+// 24 Dec 2026: with Genesis a dependency of the project and no genesis command on PATH, Claude and Codex ran the
+// project's own Genesis and OpenCode reported its guidance unavailable on every chat.
+test('OpenCode runs the project\'s own Genesis when no genesis command is on PATH', async (t) => {
+  if (process.platform === 'win32') return;
+  const root = await testProject(t, { stack: [] });
+  await mkdir(path.join(root, 'node_modules'), { recursive: true });
+  await symlink(packageRoot, path.join(root, 'node_modules/genesis-compiler'), 'dir');
+  // Only node and git on PATH.
+  const bin = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-command-'));
+  const previous = process.env.PATH;
+  t.after(async () => { process.env.PATH = previous; await rm(bin, { recursive: true, force: true }); });
+  let git;
+  for (const directory of previous.split(path.delimiter).filter(Boolean)) {
+    git ??= await access(path.join(directory, 'git')).then(() => path.join(directory, 'git'), () => undefined);
+  }
+  assert.ok(git, 'git is on PATH');
+  await symlink(git, path.join(bin, 'git'));
+  await symlink(process.execPath, path.join(bin, 'node'));
+  process.env.PATH = bin;
+  const plugin = await GenesisProjectGuidance({ directory: root });
+  const output = { system: [] };
+  await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' }, output);
+  assert.equal(output.system.length, 1);
+  assert.match(output.system[0], /This is a Genesis-enriched project/u);
+  // A call with nowhere to put the guide adds nothing and fails nothing.
+  await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' });
 });
 
 test('OpenCode forwards verified native parent ids for host command trust while retaining the child identity', async (t) => {
