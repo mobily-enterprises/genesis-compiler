@@ -19,9 +19,10 @@ Program are in `genesis/`; this file adds only how to work in this repository.
 
 ## Tests
 
-- `npm test` runs every test file of the root suite, in parallel; one file is
-  `node --test test/<name>.test.js` (`npm test -- <file>` would run every file
-  as well). `genesis-stack` runs its own: `cd packages/genesis-stack && node --test`.
+- `npm test` runs every test file, in parallel: the root suite (`test/`) and
+  `genesis-stack`'s (`packages/genesis-stack/test/`), so Verify and the Stack's
+  Verification cover both. Named files run with `node --test <file>...` from the
+  root, either suite's (`npm test -- <file>` would run every file as well).
 - Run them where the person's setup says, on their test hosts when they have
   them. The whole suite runs once, at the end, with the person's OK; during the
   work, run the files that cover the change.

@@ -68,7 +68,7 @@ project files, skill synchronization, and hook installation succeed.
 - `syncProjectSkills()` — synchronizes only Genesis-owned skill copies and their native Claude discovery links.
 - `installCodexHooks()` — removes obsolete Genesis lifecycle hooks, preserves unrelated configuration, and installs the session-guidance hook for startup, resume, clear, and compaction without native output truncation.
 - `installClaudeHooks()` — installs the same Genesis commands for startup, resume, clear, compaction and user prompts in Claude's project settings, preserving unrelated settings and hooks.
-- `installOpenCodePlugin()` — installs the Genesis-owned local plugin that caches one rendered guide per OpenCode session and refreshes it after compaction.
+- `installOpenCodePlugin()` — installs the Genesis-owned local plugin that caches one rendered guide per OpenCode session and refreshes it after compaction; initialization skips it while a newer Genesis is the recorded writer of the managed copies.
 - `parseBlueprintSource()` — defines the small Blueprint structure used later.
 - `parseCollaborationSource()` — defines the portable collaboration declaration.
 - `parseEngineeringSource()` — defines the portable engineering selection structure.

@@ -34,8 +34,11 @@ export GENESIS_PARSER_AUTO_INSTALL=0
 
 The cache can be relocated on the same OS/CPU. Verify it again at its destination
 before activation. Missing or broken parsers fail verification; indexing reports
-an actionable diagnostic. A damaged installed version is preserved for inspection:
-remove only that reported version directory deliberately, then rerun install.
+an actionable diagnostic. A damaged installed version is never replaced by
+verification or first-use indexing; an explicit `genesis parsers install
+<language>` stages and verifies a fresh copy, then moves the damaged one aside
+to `<platform>.damaged-<time>-<pid>` in the same version folder, kept for
+inspection, and reports where.
 Successful installations are reusable offline and require no runtime writes.
 
 The library exports `listParsers`, `installParsers`, `verifyParsers`, and

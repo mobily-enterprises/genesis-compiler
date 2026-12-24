@@ -45,7 +45,8 @@ test('each language fixture lists its commands, library exports and tests', asyn
     const root = await usageWebProject(t, language);
     const architecture = (await indexCodebase({ projectRoot: root, callWeb: true })).machine.architecture;
     assert.deepEqual(view(architecture.entryPoints), expected, language);
-    assert.equal(architecture.capabilities.entryPoints, 'complete');
+    // Heuristic discovery alone never claims every entry point: no inspector declared complete coverage.
+    assert.equal(architecture.capabilities.entryPoints, 'partial');
     validateArchitectureFacts(architecture);
   }
 });
@@ -183,7 +184,21 @@ test('entry points beyond the caps are truncated and reported as partial', async
   const capped = capEntryPoints(entries, { total: 3, tests: 1 });
   assert.deepEqual(capped.entries.map(entry => entry.id), ['entry:page:4', 'entry:library-export:3', 'entry:cli-command:2']);
   assert.equal(capped.capability, 'partial');
-  assert.deepEqual(capEntryPoints(entries).capability, 'complete');
+  assert.deepEqual(capEntryPoints(entries, { declaredComplete: true }).capability, 'complete');
+  assert.equal(capEntryPoints(entries, { total: 3, tests: 1, declaredComplete: true }).capability, 'partial');
+});
+
+// 24 Dec 2026: entry points reported `complete` whenever the cap was not reached, though discovery is heuristic (minimal
+// TOML, literal gemspec lists, name-based tests, pages and routes only with an inspector).
+test('entry points are partial unless an inspector declared complete entry-point coverage', async () => {
+  const files = [{ path: 'test/a.test.js', hash: 'sha256:a', language: 'javascript', mode: 0o100644 }];
+  const ui = entryPoints => ({ pages: [], registrations: [], components: [], entryOperations: [], entryPoints: [], capabilities: { pages: 'complete', components: 'complete', entryOperations: 'complete', operationUses: 'complete', ...(entryPoints ? { entryPoints } : {}) } });
+  const capability = async value => (await discoverEntryPoints({ projectRoot: NO_PROJECT, architecture: { files, packages: [], ui: value } })).capability;
+  assert.equal(await capability(null), 'partial');
+  assert.equal(await capability(ui(undefined)), 'partial');
+  assert.equal(await capability(ui('partial')), 'partial');
+  assert.equal(await capability(ui('complete')), 'complete');
+  assert.equal(capEntryPoints([]).capability, 'partial');
 });
 
 test('Machine City keeps entry points without a call web', async t => {

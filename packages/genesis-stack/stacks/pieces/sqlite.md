@@ -58,3 +58,13 @@ SQLite file-backed persistence, migrations, and backup conventions.
   an existing application to an empty database.
 - Distinguish fresh creation from migrations of retained data. Record app-owned
   migration and optional seed commands without resetting the database.
+
+## Deslop
+
+- Keep the database filename, connection settings (foreign keys, journal mode,
+  busy timeout), transaction ownership, and database error translation at one
+  persistence boundary.
+- Use the selected integration's driver and migration lifecycle instead of
+  adding parallel connection openers or schema-management code.
+- Preserve migration history and data semantics. Deslop is not permission for
+  destructive schema changes.

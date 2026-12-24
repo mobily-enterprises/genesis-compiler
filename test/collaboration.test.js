@@ -128,6 +128,19 @@ test('collaboration grammar rejects unknown choices and structure-breaking requi
   );
 });
 
+// 24 Dec 2026 (review, owner's answer to question 12): a `#` comment inside a fenced code block is code, not a heading.
+test('collaboration requirements keep `#` lines inside fenced code and refuse headings outside it', async (t) => {
+  const fenced = '- Show commands as:\n\n```sh\n# a shell comment\n## another\ngenesis check\n```';
+  const root = await testProject(t);
+  const updated = await setCollaboration({ projectRoot: root, requirements: fenced });
+  assert.equal(updated.requirements, fenced);
+  assert.equal((await inspectCollaboration({ projectRoot: root })).requirements, fenced);
+  await assert.rejects(
+    setCollaboration({ projectRoot: root, requirements: `${fenced}\n\n### After the block` }),
+    (error) => error.code === 'COLLABORATION_INVALID' && /cannot contain Markdown headings/u.test(error.message),
+  );
+});
+
 const LONG_CHECKS_QUESTION = 'The project has not chosen how agents handle long checks such as test suites and builds. Ask the person once, early, before running the first long check, which option they want:\n'
   + '- `conservative`: Saves the most tokens; results arrive only when each check ends.\n'
   + '- `normal`: Reacts sooner, uses more tokens.\n'

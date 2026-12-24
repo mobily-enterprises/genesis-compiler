@@ -131,3 +131,7 @@ preserves user-owned Claude skill overrides and reports them. It does not duplic
 skill contents or generate a `CLAUDE.md` that would hide a project's `AGENTS.md` fallback.
 `inspectAgentIntegrations()` and `syncAgentIntegrations()` inspect or synchronize
 these three specific integrations while preserving unrelated user settings.
+When the managed copies' manifest records a newer `genesis-compiler` than the
+running one, the OpenCode plugin is that Genesis's: synchronization (and so
+`genesis init`) leaves it as it is and inspection reports it current without
+comparing it with this Genesis's own.

@@ -50,8 +50,11 @@ Authored requirements are preserved after newline and outer-whitespace
 normalization beneath one fixed framing sentence; Genesis does not paraphrase
 or infer more instructions from them. `- Nothing.` omits that block. Unknown
 choices (with the valid choices listed), missing required sections, duplicate
-sections, headings inside authored requirements, and excessive requirements are
-rejected before source changes.
+sections, Markdown headings in authored requirements outside fenced code
+blocks, and excessive requirements are rejected before source changes; a `#`
+line inside a fenced code block is requirement text. The engineering approach
+reads its requirements through the same normalizer, so both files accept and
+refuse the same requirements.
 Mutation is atomic and preserves fields not supplied by the caller.
 
 ## Implementation map

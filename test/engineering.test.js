@@ -307,6 +307,20 @@ test('engineering grammar rejects ambiguous or unknown selections', async (t) =>
   assert.equal(await readFile(path.join(root, 'genesis/engineering.md'), 'utf8'), before);
 });
 
+// 24 Dec 2026 (review, owner's answer to question 12): engineering requirements took Markdown headings collaboration
+// refused; both now refuse a heading line outside fenced code and keep a `#` line inside it.
+test('engineering requirements refuse Markdown headings outside fenced code and keep `#` lines inside it', () => {
+  const source = (requirements) => `# Engineering approach\n\n## Profile\n\n- \`focused.v1\`\n\n## Project requirements\n\n${requirements}\n`;
+  for (const heading of ['# Injected title', '### Deeper section', '###### Deepest']) {
+    assert.throws(
+      () => parseEngineeringSource(source(`- Keep it small.\n${heading}\nDo something else.`)),
+      (error) => error.code === 'ENGINEERING_INVALID' && /cannot contain Markdown headings/u.test(error.message),
+    );
+  }
+  const fenced = '- Run the setup:\n\n```sh\n# install first\n## still a comment\nnpm ci\n```';
+  assert.equal(parseEngineeringSource(source(fenced)).requirements, fenced);
+});
+
 test('engineering selection repairs a recorded profile this Genesis does not know, keeping the requirements', async (t) => {
   const root = await testProject(t);
   await writeFile(path.join(root, 'genesis/engineering.md'), [

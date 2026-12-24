@@ -3,10 +3,53 @@ import { constants as fsConstants } from 'node:fs';
 import { lstat, mkdir, open, readlink, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { fail } from './errors.js';
+import { fail, GenesisError } from './errors.js';
 
 export function normalizeSource(source) {
   return String(source).replace(/\r\n?/gu, '\n');
+}
+
+// A CommonMark code fence's opening or closing line: three or more backticks or tildes, indented at most three spaces.
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
+
+// Whether each line is Markdown structure rather than fenced code: a `#` comment quoted in a code block is not a heading.
+export function outsideFences(lines) {
+  let fence = null;
+  return lines.map((line) => {
+    const match = FENCE_LINE.exec(line);
+    if (fence === null) {
+      if (match && !(match[1][0] === '`' && match[2].includes('`'))) fence = match[1];
+      return fence === null;
+    }
+    if (match && match[1][0] === fence[0] && match[1].length >= fence.length && !match[2].trim()) fence = null;
+    return false;
+  });
+}
+
+/**
+ * A project file's authored `## Project requirements` text, normalized: '' for `- Nothing.`, refused (with `code`)
+ * when empty, over 64 KiB, or holding a Markdown heading outside fenced code, which would break the file's sections.
+ * The engineering and collaboration approaches share it, so both accept and refuse the same requirements.
+ */
+export function normalizeRequirements(source, { code, path: sourcePath, subject }) {
+  const requirements = normalizeSource(source).trim();
+  if (!requirements) {
+    throw new GenesisError(code, 'Project requirements must contain requirements or `- Nothing.`.', { path: sourcePath });
+  }
+  if (requirements === '- Nothing.') return '';
+  if (Buffer.byteLength(requirements, 'utf8') > 64 * 1024) {
+    throw new GenesisError(code, `Project ${subject} requirements exceed 64 KiB.`, { path: sourcePath });
+  }
+  const lines = requirements.split('\n');
+  const structural = outsideFences(lines);
+  if (lines.some((line, index) => structural[index] && /^#{1,6}(?:\s|$)/u.test(line))) {
+    throw new GenesisError(
+      code,
+      `Project ${subject} requirements cannot contain Markdown headings outside fenced code blocks.`,
+      { path: sourcePath },
+    );
+  }
+  return requirements;
 }
 
 export function sha256(source) {

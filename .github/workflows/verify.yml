@@ -1,7 +1,8 @@
 name: Verify
 
-# Genesis's whole suite on every push to main and every pull request. The publish workflow (publish.yml) publishes
-# only a commit whose runs on push all passed, this one included.
+# Genesis's whole suite, the genesis-stack catalog's tests included, on every push to main and every pull request. The
+# publish workflow (publish.yml) runs no tests itself: it publishes only a commit whose runs on push all passed, this one
+# included.
 on:
   push:
     branches: [main]

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- Engineering requirements now refuse Markdown heading lines outside fenced
+  code blocks, as collaboration requirements do, and both accept a `#` line
+  inside a code block: a `genesis/engineering.md` whose requirements hold such
+  a heading must change (make it a bullet or bold text) before it validates.
+- `genesis init` and the agent integrations sync no longer replace an OpenCode
+  plugin a newer Genesis recorded writing, as session start and `skills sync`
+  already did, so machines on different releases stop undoing each other.
+- The root `npm test` (Verify and the Stack's Verification) also runs the
+  genesis-stack catalog's tests; Publish no longer runs the suite a second time.
+- An explicit `genesis parsers install <language>` replaces a damaged parser
+  installation with a fresh verified copy and keeps the damaged one beside it;
+  verification and first-use indexing still only report it.
+- `capabilities.entryPoints` is `partial` unless the inspectors declared
+  `entryPoints: 'complete'`: heuristic discovery alone no longer claims every
+  entry point.
+- genesis-stack: the `sqlite` piece gives the Deslop pass the same rules as
+  `mysql` and `postgresql` (one persistence boundary, the integration's own
+  migration lifecycle, kept migration history).
+
 ## 1.10.69
 
 Fixes from a Review pass that read all of Genesis, each with a test that failed

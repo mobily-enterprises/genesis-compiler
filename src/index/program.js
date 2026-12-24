@@ -4,12 +4,10 @@ import path from 'node:path';
 import { inspectSubsystemsAtRoot, subsystemOwning } from './subsystems.js';
 import { GenesisError } from './errors.js';
 import { isProjectContentPath, PROGRAM_ROOT } from './paths.js';
-import { normalizeRelative, textCache } from './utils.js';
+import { normalizeRelative, outsideFences, textCache } from './utils.js';
 
 const SOURCE_LINE = /^- (Main: )?`([^`]+)`$/u;
 const TITLE_LINE = /^#\s+\S/u;
-// A CommonMark code fence's opening or closing line: three or more backticks or tildes, indented at most three spaces.
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
 // The latest texts seen at each Program path, with what they parse to: an unchanged module is not parsed again on the
 // next inspection, an edited one is, and one that fails to parse is never kept.
 const parsedModules = textCache({ keys: 1024 });
@@ -179,20 +177,6 @@ function moduleSources(lines, sections, programPath) {
     firstLine.set(sourcePath, line);
   }
   return { entries, main: mains[0] };
-}
-
-// Whether each line is Markdown structure rather than fenced code: a `#` comment quoted in a code block is not a heading.
-function outsideFences(lines) {
-  let fence = null;
-  return lines.map((line) => {
-    const match = FENCE_LINE.exec(line);
-    if (fence === null) {
-      if (match && !(match[1][0] === '`' && match[2].includes('`'))) fence = match[1];
-      return fence === null;
-    }
-    if (match && match[1][0] === fence[0] && match[1].length >= fence.length && !match[2].trim()) fence = null;
-    return false;
-  });
 }
 
 function moduleContents(lines, structural, titleIndex, programPath) {

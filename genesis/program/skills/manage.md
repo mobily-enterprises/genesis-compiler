@@ -165,7 +165,8 @@ is current while it is as recorded, outdated once changed, missing once gone
 (only that release or a newer one restores it), and the OpenCode plugin is not
 compared with this Genesis's own; it adds an `AGENT_SKILL_NEWER_GENESIS` diagnostic naming both releases. So a machine still
 running an older Genesis, after a platform release pinned a newer one, never
-undoes the newer copies. A recorded release no newer than its own, or none, is
+undoes the newer copies; `genesis init` and the hosts' adapter refresh
+(`syncAgentIntegrations()`) leave that plugin too. A recorded release no newer than its own, or none, is
 synchronized as always, and the synchronization records its own release.
 
 The running compiler's package supplies the core skills to every project, in

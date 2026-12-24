@@ -501,3 +501,16 @@ test("each database piece names its engine's own way to copy a test database, ru
   assert.match(sqlite, words("Use SQLite's online backup API or `VACUUM INTO` for a consistent backup of a running database, including committed WAL data. Do not copy only the main file while writers are active."));
   assert.match(sqlite, words("with one database file per test worker, prepared once per run rather than migrated per file."));
 });
+
+// 24 Dec 2026: sqlite was the only database piece with no `## Deslop` field, so a Deslop pass over a SQLite app had no
+// persistence guidance; each SQL database piece now gives the same three rules in its engine's words.
+test("each SQL database piece gives the Deslop pass one persistence boundary, its integration's migrations and kept history", async () => {
+  const read = (id) => readFile(path.join(root, "stacks/pieces", `${id}.md`), "utf8");
+  const deslop = (piece) => piece.match(/^## Deslop\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)?.[1] || "";
+  for (const id of ["mysql", "postgresql", "sqlite"]) {
+    const section = deslop(await read(id));
+    assert.match(section, words("transaction ownership, and database error translation at one persistence boundary."), id);
+    assert.match(section, /migration lifecycle instead of\s+adding parallel/u, id);
+    assert.match(section, words("Preserve migration history and data semantics. Deslop is not permission for destructive schema changes."), id);
+  }
+});

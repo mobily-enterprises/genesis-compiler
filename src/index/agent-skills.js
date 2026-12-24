@@ -453,6 +453,20 @@ function newerGenesisWriter(manifest, running) {
   return written && running && compareVersions(written, running) > 0 ? written : null;
 }
 
+/**
+ * The release a newer Genesis recorded as the writer of the project's copies, or null (also for a manifest that does
+ * not read, which skills inspection reports). The OpenCode plugin is one of those copies, so the hosts' adapter refresh
+ * and `init` leave it to that Genesis too.
+ */
+export async function newerGenesisCopiesWriter(projectRoot) {
+  let manifest;
+  try { manifest = await readManifest(projectRoot); } catch (error) {
+    if (error?.code === 'AGENT_SKILLS_MANIFEST_INVALID') return null;
+    throw error;
+  }
+  return newerGenesisWriter(manifest, await servingGenesisVersion(projectRoot));
+}
+
 function newerGenesisDiagnostic(written, running) {
   return {
     code: 'AGENT_SKILL_NEWER_GENESIS',

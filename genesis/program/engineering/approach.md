@@ -24,7 +24,10 @@ installed versioned catalog. `genesis/engineering.md` records exactly one
 profile and optional project requirements in portable source. Selection changes
 only the profile and preserves those requirements, so it also repairs a file
 whose recorded profile this Genesis does not install. Unknown or ambiguous
-profiles are rejected.
+profiles are rejected. Project requirements go through the requirements
+normalizer the collaboration approach shares: a Markdown heading line outside a
+fenced code block, which would break the file's sections, is rejected, and a
+`#` line inside one is requirement text.
 
 Every profile inherits a universal complexity gate: implementation remains easy
 to reason about, minimal, targeted, and free of speculative advanced machinery.

@@ -5,9 +5,7 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { COLLABORATION_PATH } from './paths.js';
-import { normalizeSource, writeFileAtomic } from './utils.js';
-
-const MAX_REQUIREMENTS_BYTES = 64 * 1024;
+import { normalizeRequirements, normalizeSource, outsideFences, writeFileAtomic } from './utils.js';
 
 const DIMENSIONS = {
   tone: {
@@ -134,7 +132,10 @@ export const COLLABORATION_SKELETON_SOURCE = `# Collaboration approach
 function sections(source) {
   const normalized = normalizeSource(source);
   const title = '# Collaboration approach';
-  if (normalized.split('\n').filter((line) => line.trim() === title).length !== 1) {
+  const lines = normalized.split('\n');
+  // A line inside fenced code is requirement text, never the title or a section heading.
+  const structural = outsideFences(lines);
+  if (lines.filter((line, index) => structural[index] && line.trim() === title).length !== 1) {
     throw new GenesisError(
       'COLLABORATION_INVALID',
       `${COLLABORATION_PATH} needs exactly one \`${title}\` title.`,
@@ -143,8 +144,8 @@ function sections(source) {
   }
   const result = new Map();
   let current = null;
-  for (const line of normalized.split('\n')) {
-    const heading = line.match(/^##\s+(.+?)\s*$/u);
+  for (const [index, line] of lines.entries()) {
+    const heading = structural[index] && line.match(/^##\s+(.+?)\s*$/u);
     if (heading) {
       if (result.has(heading[1])) {
         throw new GenesisError(
@@ -184,26 +185,6 @@ function dimensionValue(all, sectionName, field) {
     );
   }
   return value;
-}
-
-function normalizedRequirements(value) {
-  const requirements = normalizeSource(value).trim();
-  if (!requirements || requirements === '- Nothing.') return '';
-  if (Buffer.byteLength(requirements, 'utf8') > MAX_REQUIREMENTS_BYTES) {
-    throw new GenesisError(
-      'COLLABORATION_INVALID',
-      'Project collaboration requirements exceed 64 KiB.',
-      { path: COLLABORATION_PATH },
-    );
-  }
-  if (/^#{1,6}(?:\s|$)/mu.test(requirements)) {
-    throw new GenesisError(
-      'COLLABORATION_INVALID',
-      'Project collaboration requirements cannot contain Markdown headings.',
-      { path: COLLABORATION_PATH },
-    );
-  }
-  return requirements;
 }
 
 function collaborationCatalog() {
@@ -273,18 +254,14 @@ export function parseCollaborationSource(source) {
     field,
     parsed.sections.has(sectionName) ? dimensionValue(parsed.sections, sectionName, field) : null,
   ]));
-  const requirementsSource = sectionText(parsed.sections, 'Project requirements');
-  if (!requirementsSource) {
-    throw new GenesisError(
-      'COLLABORATION_INVALID',
-      'Project requirements must contain requirements or `- Nothing.`.',
-      { path: COLLABORATION_PATH },
-    );
-  }
   return {
     path: COLLABORATION_PATH,
     ...values,
-    requirements: normalizedRequirements(requirementsSource),
+    requirements: normalizeRequirements(sectionText(parsed.sections, 'Project requirements'), {
+      code: 'COLLABORATION_INVALID',
+      path: COLLABORATION_PATH,
+      subject: 'collaboration',
+    }),
     source: parsed.normalized,
   };
 }

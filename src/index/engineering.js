@@ -5,7 +5,7 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { ENGINEERING_PATH } from './paths.js';
-import { normalizeSource, writeFileAtomic } from './utils.js';
+import { normalizeRequirements, normalizeSource, outsideFences, writeFileAtomic } from './utils.js';
 
 const PROFILE_ID_PATTERN = /^[a-z][a-z0-9-]*\.v[1-9][0-9]*$/u;
 const PROFILE_IDS = Object.freeze(['focused.v1', 'durable.v1', 'high-assurance.v1']);
@@ -41,13 +41,15 @@ function normalizeProfileId(value) {
 
 function sections(source, { title, sourcePath }) {
   const lines = normalizeSource(source).split('\n');
-  if (lines.filter((line) => line.trim() === title).length !== 1) {
+  // A line inside fenced code is requirement text, never the title or a section heading.
+  const structural = outsideFences(lines);
+  if (lines.filter((line, index) => structural[index] && line.trim() === title).length !== 1) {
     throw new GenesisError('ENGINEERING_INVALID', `${sourcePath} needs exactly one \`${title}\` title.`);
   }
   const result = new Map();
   let current = null;
-  for (const line of lines) {
-    const heading = line.match(/^##\s+(.+?)\s*$/u);
+  for (const [index, line] of lines.entries()) {
+    const heading = structural[index] && line.match(/^##\s+(.+?)\s*$/u);
     if (heading) {
       if (result.has(heading[1])) {
         throw new GenesisError('ENGINEERING_INVALID', `Duplicate engineering section: ${heading[1]}.`, {
@@ -138,23 +140,15 @@ export function parseEngineeringSource(source) {
       { path: ENGINEERING_PATH },
     );
   }
-  const requirementsSource = sectionText(all, 'Project requirements');
-  if (!requirementsSource) {
-    throw new GenesisError(
-      'ENGINEERING_INVALID',
-      'Project requirements must contain requirements or `- Nothing.`.',
-      { path: ENGINEERING_PATH },
-    );
-  }
-  if (Buffer.byteLength(requirementsSource, 'utf8') > 64 * 1024) {
-    throw new GenesisError('ENGINEERING_INVALID', 'Project engineering requirements exceed 64 KiB.', {
-      path: ENGINEERING_PATH,
-    });
-  }
+  const requirements = normalizeRequirements(sectionText(all, 'Project requirements'), {
+    code: 'ENGINEERING_INVALID',
+    path: ENGINEERING_PATH,
+    subject: 'engineering',
+  });
   return {
     path: ENGINEERING_PATH,
     profileId: normalizeProfileId(match[1]),
-    requirements: requirementsSource === '- Nothing.' ? '' : requirementsSource,
+    requirements,
     source: normalized,
   };
 }

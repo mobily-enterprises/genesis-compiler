@@ -304,7 +304,7 @@ test('without a call web, Machine City only gains entry points and a null call-w
   assert.equal(plain.callWeb, null);
   assert.ok(plain.entryPoints.length > 0);
   assert.ok(plain.entryPoints.every(entry => entry.functionIds.length === 0));
-  assert.equal(plain.capabilities.entryPoints, 'complete');
+  assert.equal(plain.capabilities.entryPoints, 'partial');
   assert.equal(Object.hasOwn(plain.capabilities, 'functions'), false);
   assert.equal(Object.hasOwn(plain.capabilities, 'calls'), false);
   await assert.rejects(access(path.join(root, CALL_WEB)), { code: 'ENOENT' });

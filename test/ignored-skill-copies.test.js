@@ -7,7 +7,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { initialize, inspectSkills, projectSessionContext, syncSkills } from '../src/index.js';
+import {
+  initialize, inspectAgentIntegrations, inspectSkills, projectSessionContext, syncAgentIntegrations, syncSkills,
+} from '../src/index.js';
 import { MANAGED_COPIES_GITIGNORE_LINES } from '../src/index/agent-skills.js';
 import { checkProject } from '../src/index/check.js';
 import { testProject } from './helpers.js';
@@ -240,6 +242,32 @@ test('an older Genesis leaves the OpenCode plugin a newer Genesis wrote, at sess
   const synced = await syncSkills({ projectRoot: root });
   assert.deepEqual(synced.changedFiles, []);
   assert.equal(await readFile(plugin, 'utf8'), newer);
+});
+
+// 24 Dec 2026 (review, owner's answer to question 13): init and the hosts' adapter refresh are explicit, but they
+// still never replace a plugin a newer Genesis recorded writing; inspection does not compare it with this one's.
+test('init and the agent integrations sync leave the OpenCode plugin a newer Genesis wrote', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n');
+  await syncSkills({ projectRoot: root });
+  const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, genesisVersion: '99.0.0' }));
+  const plugin = path.join(root, '.opencode/plugins/genesis-project-guidance.js');
+  const newer = `${await own('plugins/opencode/project-guidance.js')}\n// Only the newer Genesis has this.\n`;
+  await writeFile(plugin, newer);
+
+  assert.equal((await inspectAgentIntegrations({ projectRoot: root })).integrations.opencode.status, 'current');
+  assert.equal((await syncAgentIntegrations({ projectRoot: root })).changedFiles.includes('.opencode/plugins/genesis-project-guidance.js'), false);
+  assert.equal(await readFile(plugin, 'utf8'), newer);
+  assert.equal((await initialize({ projectRoot: root })).changedFiles.includes('.opencode/plugins/genesis-project-guidance.js'), false);
+  assert.equal(await readFile(plugin, 'utf8'), newer);
+
+  // A recorded release no newer than this one's is replaced as always.
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, genesisVersion: '1.0.0' }));
+  assert.equal((await inspectAgentIntegrations({ projectRoot: root })).integrations.opencode.status, 'outdated');
+  assert.deepEqual((await syncAgentIntegrations({ projectRoot: root })).changedFiles, ['.opencode/plugins/genesis-project-guidance.js']);
+  assert.equal(await readFile(plugin, 'utf8'), await own('plugins/opencode/project-guidance.js'));
 });
 
 // A manifest Git still tracks is source: session start regenerates no ignored copy while it would rewrite that file.
