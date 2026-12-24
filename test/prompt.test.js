@@ -1216,6 +1216,16 @@ test('a pass run shares its ledger among several agents where the host can, and 
   }
 });
 
+// 24 Dec 2026 (review): the Speed pass asked about a whole run of the suite once per wait, and inside a Master pass
+// too, where only the Master pass asks, once, at its end.
+test('the Speed pass asks about one whole run once, after every wait, never once per wait', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-speed-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  const perWait = skill.slice(skill.indexOf('For each wait:'), skill.indexOf('## Boundaries'));
+  assert.doesNotMatch(perWait.slice(0, perWait.indexOf('Once every wait is done')), /whole run of the suite/u);
+  assert.ok(perWait.includes('5. Run the checks the Stack guidance names.'));
+  assert.ok(perWait.includes('Once every wait is done, ask once about one timed whole run of the suite, as `PASS REPORT` says; inside a Master pass, the Master pass asks, at its end.'));
+});
+
 test('a finished pass records when it ran in genesis/passes.json, which the listing reads', async (t) => {
   const root = await testProject(t, { stack: [] });
   const recordPath = path.join(root, 'genesis/passes.json');
