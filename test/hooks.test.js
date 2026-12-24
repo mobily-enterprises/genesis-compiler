@@ -31,6 +31,29 @@ function runCli(root, args, options) {
   return runCliInProcess([...args, '--project-root', root], options);
 }
 
+// A Claude session part's slice of the guide, without its heading.
+const partText = (part) => part.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, '');
+
+// A project whose node_modules holds this Genesis, and a folder holding only node and the named commands from PATH:
+// run with that folder as PATH, no genesis command is found.
+async function projectWithOwnGenesis(t, commands) {
+  const root = await testProject(t, { stack: [] });
+  await mkdir(path.join(root, 'node_modules'), { recursive: true });
+  await symlink(packageRoot, path.join(root, 'node_modules/genesis-compiler'), 'dir');
+  const bin = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-command-'));
+  t.after(() => rm(bin, { recursive: true, force: true }));
+  for (const name of commands) {
+    let found;
+    for (const directory of process.env.PATH.split(path.delimiter).filter(Boolean)) {
+      found ??= await access(path.join(directory, name)).then(() => path.join(directory, name), () => undefined);
+    }
+    assert.ok(found, `${name} is on PATH`);
+    await symlink(found, path.join(bin, name));
+  }
+  await symlink(process.execPath, path.join(bin, 'node'));
+  return { root, bin };
+}
+
 // A real process, for the one test that proves the hook reads its native input from stdin.
 async function runCliWithInput(root, args, { environment, input }) {
   return new Promise((resolve) => {
@@ -442,7 +465,7 @@ test('Claude hook parts preserve all guidance, and --claude-part is refused outs
     const native = await runCli(root, ['hook', 'session', '--claude-part', String(part)], { environment, input });
     assert.equal(native.code, 0, native.stderr);
     assert.ok(native.stdout.length < 10000);
-    parts.push(native.stdout.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, ''));
+    parts.push(partText(native.stdout));
   }
   assert.equal(parts.join(''), plain.stdout.trimEnd());
   // Parts fill in order: once one is empty, every later one is too (how many fill depends on how long the baseline is).
@@ -490,7 +513,7 @@ process.stdout.write(JSON.stringify({ kind: readFileSync(${JSON.stringify(kindFi
   const plain = await runCli(root, ['hook', 'session'], { environment, input: '{"session_id":"at-bound"}' });
   assert.equal(plain.code, 0, plain.stderr);
   const atBound = await deliver('at-bound');
-  assert.equal(atBound.map((part) => part.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, '')).join(''),
+  assert.equal(atBound.map(partText).join(''),
     plain.stdout.trimEnd());
 
   await writeFile(kindFile, 'delivery');
@@ -523,7 +546,6 @@ process.stdout.write(JSON.stringify({ kind: 'contribution', text: 'Host rules. '
   const environment = { GENESIS_HOST_CONTEXT_RESOLVER: resolver };
   const input = JSON.stringify({ session_id: 'render-once' });
   const resolverCalls = async () => (await readFile(calls, 'utf8')).split('\n').filter(Boolean).length;
-  const strip = (part) => part.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, '');
   const plain = await runCli(root, ['hook', 'session'], { environment, input });
   assert.equal(plain.code, 0, plain.stderr);
   await rm(calls);
@@ -536,12 +558,12 @@ process.stdout.write(JSON.stringify({ kind: 'contribution', text: 'Host rules. '
   const collaborationFile = path.join(root, 'genesis/collaboration.md');
   const collaboration = await readFile(collaborationFile, 'utf8');
   await writeFile(collaborationFile, `${collaboration.trimEnd()}\n\n- Changed after part 1.\n`);
-  const parts = [strip(first.stdout)];
+  const parts = [partText(first.stdout)];
   for (let part = 2; part <= CLAUDE_SESSION_PARTS; part++) {
     const result = await runCli(root, ['hook', 'session', '--claude-part', String(part)], { environment, input });
     assert.equal(result.code, 0, result.stderr);
     assert.equal(result.stderr, '');
-    parts.push(strip(result.stdout));
+    parts.push(partText(result.stdout));
   }
   assert.ok(parts[1], 'the guide reaches part 2');
   assert.equal(parts.join(''), plain.stdout.trimEnd());
@@ -562,7 +584,6 @@ process.stdout.write(JSON.stringify({ kind: 'contribution', text: 'Host rules. '
 test('Claude session start renders the guide once without a host resolver too', async (t) => {
   const root = await testProject(t, { stack: [] });
   const input = JSON.stringify({ session_id: 'no-host' });
-  const strip = (part) => part.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, '');
   const plain = await runCli(root, ['hook', 'session']);
   assert.equal(plain.code, 0, plain.stderr);
   const first = await runCli(root, ['hook', 'session', '--claude-part', '1'], { input });
@@ -571,12 +592,12 @@ test('Claude session start renders the guide once without a host resolver too', 
   assert.equal(record.text, plain.stdout.trimEnd());
   const collaborationFile = path.join(root, 'genesis/collaboration.md');
   await writeFile(collaborationFile, `${(await readFile(collaborationFile, 'utf8')).trimEnd()}\n\n- Changed after part 1.\n`);
-  const parts = [strip(first.stdout)];
+  const parts = [partText(first.stdout)];
   for (let part = 2; part <= CLAUDE_SESSION_PARTS; part++) {
     const result = await runCli(root, ['hook', 'session', '--claude-part', String(part)], { input });
     assert.equal(result.code, 0, result.stderr);
     assert.equal(result.stderr, '');
-    parts.push(strip(result.stdout));
+    parts.push(partText(result.stdout));
   }
   assert.equal(parts.join(''), plain.stdout.trimEnd());
 });
@@ -828,20 +849,10 @@ test('the turn hook with no host resolver starts no process and reads no project
 // project's own Genesis and OpenCode reported its guidance unavailable on every chat.
 test('OpenCode runs the project\'s own Genesis when no genesis command is on PATH', async (t) => {
   if (process.platform === 'win32') return;
-  const root = await testProject(t, { stack: [] });
-  await mkdir(path.join(root, 'node_modules'), { recursive: true });
-  await symlink(packageRoot, path.join(root, 'node_modules/genesis-compiler'), 'dir');
   // Only node and git on PATH.
-  const bin = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-command-'));
+  const { root, bin } = await projectWithOwnGenesis(t, ['git']);
   const previous = process.env.PATH;
-  t.after(async () => { process.env.PATH = previous; await rm(bin, { recursive: true, force: true }); });
-  let git;
-  for (const directory of previous.split(path.delimiter).filter(Boolean)) {
-    git ??= await access(path.join(directory, 'git')).then(() => path.join(directory, 'git'), () => undefined);
-  }
-  assert.ok(git, 'git is on PATH');
-  await symlink(git, path.join(bin, 'git'));
-  await symlink(process.execPath, path.join(bin, 'node'));
+  t.after(() => { process.env.PATH = previous; });
   process.env.PATH = bin;
   const plugin = await GenesisProjectGuidance({ directory: root });
   const output = { system: [] };
@@ -1035,21 +1046,8 @@ process.stdout.write(JSON.stringify({ kind: 'contribution', text: readFileSync($
 
 test('a hook command runs the project\'s own Genesis through node when no genesis command is on PATH', async (t) => {
   if (process.platform === 'win32') return;
-  const root = await testProject(t, { stack: [] });
-  await mkdir(path.join(root, 'node_modules'), { recursive: true });
-  await symlink(packageRoot, path.join(root, 'node_modules/genesis-compiler'), 'dir');
   // Only sh, node and git on PATH: `command -v genesis` fails and the hook takes its node branch.
-  const bin = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-command-'));
-  t.after(() => rm(bin, { recursive: true, force: true }));
-  for (const name of ['sh', 'git']) {
-    let found;
-    for (const directory of process.env.PATH.split(path.delimiter).filter(Boolean)) {
-      found ??= await access(path.join(directory, name)).then(() => path.join(directory, name), () => undefined);
-    }
-    assert.ok(found, `${name} is on PATH`);
-    await symlink(found, path.join(bin, name));
-  }
-  await symlink(process.execPath, path.join(bin, 'node'));
+  const { root, bin } = await projectWithOwnGenesis(t, ['sh', 'git']);
   const result = await new Promise((resolve) => {
     const child = spawn('sh', ['-c', genesisHookCommand('session', { claudePart: '1' })], {
       cwd: root,
