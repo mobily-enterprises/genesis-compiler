@@ -2453,6 +2453,14 @@ test('Program prompt repairs invalid explanation and includes Stack guidance', a
   assert.match(result.prompt, /warm query cache/u);
 });
 
+// 24 Dec 2026 (review): the Program skill said a review never changes the subsystem map, while the review prompt, read
+// in the same turn, says to fix its missing, stale or conflicting associations.
+test('the Program skill lets a review fix the subsystem map, as the review prompt says', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-program/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.doesNotMatch(skill, /review do not change the map/u);
+  assert.ok(skill.includes('Blueprint-only work does not change the map. A review fixes the missing, stale or conflicting associations it finds, as its prompt says.'));
+});
+
 test('describe prompt can create the complete Blueprint and Program from an undescribed codebase', async (t) => {
   const root = await testProject(t, {
     blueprint: '',
