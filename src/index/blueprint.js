@@ -9,7 +9,9 @@ export const BLUEPRINT_SKELETON_SOURCE = '# Blueprint\n\n';
 
 export function parseBlueprintSource(value, { requireDescription = false } = {}) {
   const source = normalizeSource(value);
-  if (!/^# Blueprint[ \t]*$/mu.test(source)) {
+  // Exactly one title, with nothing but blank lines before it.
+  if (source.match(/^# Blueprint[ \t]*$/gmu)?.length !== 1
+      || source.slice(0, source.search(/^# Blueprint[ \t]*$/mu)).trim()) {
     throw new GenesisError('BLUEPRINT_INVALID', 'Blueprint needs one `# Blueprint` title.', {
       path: BLUEPRINT_PATH,
     });
