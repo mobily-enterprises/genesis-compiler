@@ -8,6 +8,7 @@ a small process of its own, so Genesis never stalls it while a command starts.
 - Main: `src/index/process.js`
 - `src/index.js`
 - `src/index/host-context-resolver.js`
+- `src/cli.js`
 
 ## Public contract
 
@@ -39,5 +40,7 @@ timeout, cancellation, termination grace and the diagnostics a failure reports
 status, signal, cause and bounded output). Genesis ends a command by
 signalling its process group when the handle's `pid` leads one, so what the
 command started ends with it, and through `kill(signal)` otherwise; `SIGKILL`
-follows `SIGTERM` after the grace. Only `src/index/process.js` imports
-`node:child_process`.
+follows `SIGTERM` after the grace. The `genesis` command line passes its own
+`SIGINT` or `SIGTERM` on to what it started; after `SIGTERM` it exits with
+status 143 even when that work then completes. Only `src/index/process.js`
+imports `node:child_process`.

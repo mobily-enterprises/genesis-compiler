@@ -23,6 +23,46 @@
             "type": "command",
             "command": "if command -v genesis >/dev/null 2>&1; then genesis hook session --claude-part 4; else node --input-type=module --eval \"const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','session','--claude-part','4'])\"; fi",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "if command -v genesis >/dev/null 2>&1; then genesis hook session --claude-part 5; else node --input-type=module --eval \"const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','session','--claude-part','5'])\"; fi",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "if command -v genesis >/dev/null 2>&1; then genesis hook session --claude-part 6; else node --input-type=module --eval \"const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','session','--claude-part','6'])\"; fi",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "if command -v genesis >/dev/null 2>&1; then genesis hook session --claude-part 7; else node --input-type=module --eval \"const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','session','--claude-part','7'])\"; fi",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "if command -v genesis >/dev/null 2>&1; then genesis hook session --claude-part 8; else node --input-type=module --eval \"const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','session','--claude-part','8'])\"; fi",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "if command -v genesis >/dev/null 2>&1; then genesis hook session --claude-part 9; else node --input-type=module --eval \"const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','session','--claude-part','9'])\"; fi",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "if command -v genesis >/dev/null 2>&1; then genesis hook session --claude-part 10; else node --input-type=module --eval \"const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','session','--claude-part','10'])\"; fi",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "if command -v genesis >/dev/null 2>&1; then genesis hook session --claude-part 11; else node --input-type=module --eval \"const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','session','--claude-part','11'])\"; fi",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "if command -v genesis >/dev/null 2>&1; then genesis hook session --claude-part 12; else node --input-type=module --eval \"const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','session','--claude-part','12'])\"; fi",
+            "timeout": 30
           }
         ]
       }

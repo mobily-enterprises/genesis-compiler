@@ -2,6 +2,16 @@ import process from 'node:process';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
+import {
+  CLAUDE_SESSION_FRESH_MS,
+  CLAUDE_SESSION_PARTS,
+  CLAUDE_SESSION_WAIT_MS,
+  claudeSessionPart,
+  claudeSessionRenderFile,
+  hostPartCharacters,
+  readClaudeSessionRender,
+  writeClaudeSessionRender,
+} from './index/claude-session.js';
 import { asDiagnostic, cliDiagnosticText, fail } from './index/errors.js';
 import { projectTurnContext } from './index/host-context.js';
 import {
@@ -71,11 +81,14 @@ const USAGE = `Usage:
   genesis check
 
 Options:
-  --project-root <path>  Set the project root (default: current directory)
+  --project-root <path>  Set the project root (default: current directory;
+                         parsers and codex install take it and ignore it)
   --root-mode <mode>     repository (default): the Git worktree around the project
                          root; directory: the project root itself, such as a
-                         project nested inside another's repository
-  --stack-package <name> Add an installed external Stack package (repeatable)
+                         project nested inside another's repository (not
+                         parsers or codex install)
+  --stack-package <name> Add an installed external Stack package (repeatable;
+                         not parsers or codex install)
   --template-source <namespace=repository[#branch]> Add a template catalogue (repeatable)
   --task <task>          Select the prompt task (default: work)
   --connected-root <path> The absolute root of a repository the app is built
@@ -98,7 +111,7 @@ Options:
   --request <text>       Record the passes a run request ran (passes done only; exit 3 when it is not a pass run)
   --call-web             Also build .genesis/call-web.json (index only)
   --json                 Emit one machine-readable result
-  --claude-part <1-4>    Emit one bounded Claude session-hook part
+  --claude-part <1-${CLAUDE_SESSION_PARTS}>   Emit one bounded Claude session-hook part
   -h, --help             Show this help
 `;
 
@@ -236,8 +249,9 @@ function parseCommand(argv) {
     role: parsed.values.role,
   };
   const operands = parsed.positionals;
-  if (options.claudePart !== undefined && (command !== 'hook' || operands[0] !== 'session' || !/^[1-4]$/u.test(options.claudePart) || options.json)) {
-    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --claude-part requires hook session, a part from 1 to 4, and no --json.');
+  if (options.claudePart !== undefined && (command !== 'hook' || operands[0] !== 'session' || options.json
+      || !/^[1-9][0-9]*$/u.test(options.claudePart) || Number(options.claudePart) > CLAUDE_SESSION_PARTS)) {
+    fail('CLI_OPTION_NOT_APPLICABLE', `Option --claude-part requires hook session, a part from 1 to ${CLAUDE_SESSION_PARTS}, and no --json.`);
   }
   const changesInspection = command === 'inspect' && operands[0] === 'changes';
   const shotsAction = command === 'shots' ? operands[0] : undefined;
@@ -261,13 +275,18 @@ function parseCommand(argv) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --run applies only to inspect run.');
   }
   if (changesInspection && !options.since) fail('CLI_ARGUMENT_INVALID', 'Command inspect changes requires --since <commit>.');
+  // parsers and codex install work on no project: a Stack package or root mode could mean nothing there. A host may pass
+  // --project-root to every command, so it is taken there and ignored.
+  if (['parsers', 'codex'].includes(command)) {
+    const ignored = options.stackPackages.length ? '--stack-package' : options.rootMode !== undefined ? '--root-mode' : null;
+    if (ignored) fail('CLI_OPTION_NOT_APPLICABLE', `Option ${ignored} is not applicable to ${command}; --project-root is taken there and ignored.`);
+  }
   // A given project root is relative to the current directory; the code it reaches needs it absolute.
   if (options.projectRoot !== undefined) options.projectRoot = path.resolve(options.projectRoot);
   if (options.rootMode !== undefined) {
     if (!['repository', 'directory'].includes(options.rootMode)) {
       fail('CLI_ARGUMENT_INVALID', 'Use --root-mode repository or --root-mode directory.');
     }
-    if (command === 'parsers') fail('CLI_OPTION_NOT_APPLICABLE', 'Option --root-mode is not applicable to parsers.');
     // A directory project root is taken as given, so it is made absolute from the current directory.
     options.projectRoot = path.resolve(options.projectRoot || process.cwd());
   }
@@ -779,11 +798,35 @@ function withProjectFormatWarning(result, projectFormat, diagnostic) {
   };
 }
 
+// 128 + SIGTERM: a run told to stop never reads as a full answer, even when the work it stopped then completes.
+const TERMINATED_STATUS = 143;
+
 export async function runCli(argv = process.argv.slice(2)) {
+  const controller = new AbortController();
+  let terminated = false;
+  const interrupt = () => controller.abort();
+  const terminate = () => {
+    terminated = true;
+    controller.abort();
+  };
+  const listen = () => {
+    process.once('SIGINT', interrupt);
+    process.once('SIGTERM', terminate);
+  };
+  try {
+    const status = await runCommandLine(argv, controller.signal, listen);
+    return terminated ? TERMINATED_STATUS : status;
+  } finally {
+    process.removeListener('SIGINT', interrupt);
+    process.removeListener('SIGTERM', terminate);
+  }
+}
+
+// One command line's exit status; `listen` starts passing an interrupt or termination on to `signal`.
+async function runCommandLine(argv, signal, listen) {
+  const startedAt = Date.now();
   // A refusal of the arguments themselves is written as JSON too when --json asks for one result.
   let options = { json: ownArguments(argv).includes('--json') };
-  const controller = new AbortController();
-  const abort = () => controller.abort();
   try {
     const parsed = parseCommand(argv);
     if (parsed.command === 'help') {
@@ -794,6 +837,9 @@ export async function runCli(argv = process.argv.slice(2)) {
     const projectRoot = options.projectRoot || process.cwd();
     let hookResult = null;
     let hostContext = null;
+    // A Claude part's session render file, and the host's characters in a render another part read from it.
+    let claudeRender = null;
+    let sharedHostCharacters = null;
     if (parsed.command === 'hook' && parsed.operands[0] !== 'discover') {
       const scope = parsed.operands[0];
       if ((scope === 'turn' && process.env.GENESIS_TURN_CONTEXT_ENABLED === '0') ||
@@ -801,10 +847,30 @@ export async function runCli(argv = process.argv.slice(2)) {
         hookResult = { kind: scope, status: 'ready', output: '' };
       } else {
         const nativeSession = await hookSessionInput();
-        hostContext = await resolveConfiguredHostContext({ projectRoot, ...nativeSession, scope });
-        // A validated owner supplies the complete delivery; project composition is unused.
-        if (hostContext?.kind === 'delivery') {
-          hookResult = { kind: 'session', status: 'ready', output: hostContext.text };
+        if (options.claudePart !== undefined) {
+          claudeRender = await claudeSessionRenderFile(projectRoot, nativeSession.providerSessionId);
+          if (claudeRender && options.claudePart !== '1') {
+            const shared = await readClaudeSessionRender(claudeRender, { since: startedAt - CLAUDE_SESSION_FRESH_MS })
+              .catch((error) => ({ status: 'failed', error }));
+            if (shared.status === 'read') {
+              hookResult = { kind: 'session', status: 'ready', output: shared.text };
+              sharedHostCharacters = shared.hostCharacters;
+            } else {
+              const reason = {
+                timeout: `did not arrive within ${CLAUDE_SESSION_WAIT_MS / 1000} seconds`,
+                mismatch: 'does not match its hash',
+                failed: `could not be read: ${shared.error?.message}`,
+              }[shared.status];
+              line(process.stderr, `WARNING: CLAUDE_SESSION_RENDER_UNAVAILABLE: Part 1's render for this session ${reason}. Part ${options.claudePart} rendered the guide itself.`);
+            }
+          }
+        }
+        if (!hookResult) {
+          hostContext = await resolveConfiguredHostContext({ projectRoot, ...nativeSession, scope });
+          // A validated owner supplies the complete delivery; project composition is unused.
+          if (hostContext?.kind === 'delivery') {
+            hookResult = { kind: 'session', status: 'ready', output: hostContext.text };
+          }
         }
       }
     }
@@ -819,28 +885,24 @@ export async function runCli(argv = process.argv.slice(2)) {
     if (formatDiagnostic && requiresCurrentProjectFormat(parsed.command, parsed.operands)) {
       fail(formatDiagnostic.code, formatDiagnostic.message, formatDiagnostic.details);
     }
-    process.once('SIGINT', abort);
-    process.once('SIGTERM', abort);
+    listen();
     const result = withProjectFormatWarning(
-      hookResult ?? await executeCommand(parsed, { signal: controller.signal, hostContext }),
+      hookResult ?? await executeCommand(parsed, { signal, hostContext }),
       projectFormat,
       formatDiagnostic,
     );
     if (options.claudePart !== undefined) {
-      // Claude spills each hook output over 10,000 characters to a file.
-      // Four native hooks deliver the exact text in bounded parts instead.
-      if (result.output.length > 36000) {
-        if (options.claudePart === '1') line(process.stdout,
-          'GENESIS GUIDANCE UNAVAILABLE: The session guide exceeds the Claude hook capacity of 36,000 characters. The guide was not delivered. Tell the user before doing project work. Shorten the project guidance and restart the conversation to load it completely.');
-        return 0;
+      // Claude spills each hook output over 10,000 characters to a file; its session hooks deliver the exact text in
+      // bounded parts instead.
+      const hostCharacters = sharedHostCharacters ?? hostPartCharacters(result.output, hostContext);
+      // Part 1 renders once for the session; the others slice its render (see above).
+      if (options.claudePart === '1' && claudeRender) {
+        await writeClaudeSessionRender(claudeRender, { text: result.output, hostCharacters }).catch((error) => {
+          line(process.stderr, `WARNING: CLAUDE_SESSION_RENDER_UNSAVED: The other parts render the guide themselves: ${error.message}`);
+        });
       }
-      let start = (Number(options.claudePart) - 1) * 9000;
-      let end = start + 9000;
-      // Keep UTF-16 surrogate pairs together at the shared part boundaries.
-      if (/[\uDC00-\uDFFF]/u.test(result.output[start] || '')) start--;
-      if (/[\uDC00-\uDFFF]/u.test(result.output[end] || '')) end--;
-      const part = result.output.slice(start, end);
-      if (part) process.stdout.write(`Genesis session guidance, part ${options.claudePart} of ${Math.ceil(result.output.length / 9000)} (read in numeric order):\n${part}`);
+      const part = claudeSessionPart(result.output, Number(options.claudePart), hostCharacters);
+      if (part) process.stdout.write(part);
     } else if (options.json) line(process.stdout, JSON.stringify(result));
     else writeResult(parsed.command, result);
     if (!options.json) {
@@ -861,8 +923,5 @@ export async function runCli(argv = process.argv.slice(2)) {
       diagnosticOutput(process.stderr, diagnostic);
     }
     return 1;
-  } finally {
-    process.removeListener('SIGINT', abort);
-    process.removeListener('SIGTERM', abort);
   }
 }

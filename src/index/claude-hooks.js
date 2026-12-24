@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, readlink, rename, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
 
+import { CLAUDE_SESSION_PARTS } from './claude-session.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { genesisHookCommand } from './hook-command.js';
 import { isAtomicTemporary, writeFileAtomic } from './utils.js';
 
 const SETTINGS_PATH = '.claude/settings.json';
-const SESSION_COMMANDS = [1, 2, 3, 4].map((claudePart) => genesisHookCommand('session', { claudePart }));
+// One hook per part, sized from the guide's cap and the host's bound; an earlier release's fewer parts are among them.
+const SESSION_COMMANDS = Array.from({ length: CLAUDE_SESSION_PARTS }, (_, index) => genesisHookCommand('session', { claudePart: index + 1 }));
 const TURN_COMMAND = genesisHookCommand('turn');
 // Refresh exact generated commands, including the previous plain-text output.
 const OWNED_COMMANDS = new Set([...SESSION_COMMANDS, TURN_COMMAND,

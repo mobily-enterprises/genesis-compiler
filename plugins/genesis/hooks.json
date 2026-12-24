@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "if command -v genesis >/dev/null 2>&1; then genesis hook discover; fi",
-            "commandWindows": "genesis hook discover",
+            "commandWindows": "if (Get-Command genesis -ErrorAction SilentlyContinue) { genesis hook discover }",
             "timeout": 3,
             "additionalContextLimit": 1200
           }

@@ -27,6 +27,20 @@
 - Selection writes a Verification label two selected components use for different commands as `<component> <label>` (express and django: `express application`, `django application`); a label the project's own `## Verification` declares twice is refused with `STACK_VERIFICATION_INVALID`.
 - `STACK_RESOURCE_BINDING_CHANGED` no longer asks a project that declares no resource of a component's id (such as `- Nothing.` Resources) to add one.
 - `stack add` onto an existing `## Verification` keeps it the project's own and its preparation prompt lists each Verify line of the selected components the project has not adopted (such as a JSKIT database piece's `migration history`).
+- A Claude session start renders the guide once: part 1 writes it with its hash
+  to `.git/genesis/claude-session/<session id>.json` and the other parts slice
+  it, rendering it themselves only when it does not arrive or match.
+- Claude's session hooks deliver the guide in 12 parts, sized from the project
+  guidance's 36,000-character cap and the host's 64 KiB bound, instead of 4;
+  an overflow names the part over its bound. Projects' `.claude/settings.json`
+  reads as outdated until the next skills sync or session start.
+- `genesis` exits with status 143 after `SIGTERM`, even when the work it
+  stopped then completes, instead of 0 or the stopped command's status.
+- `parsers` and `codex install` refuse `--stack-package` and `--root-mode`,
+  which they ignored; they still take `--project-root` and ignore it.
+- The Codex discovery hook on Windows runs `genesis` only when PowerShell finds
+  it, so a machine without Genesis starts sessions with no command-not-found
+  error.
 
 ## 1.10.69
 

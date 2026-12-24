@@ -13,6 +13,7 @@ import {
 } from '../src/index/codex-hooks.js';
 import { projectSessionContext } from '../src/index/session-context.js';
 import { inspectClaudeHooks, installClaudeHooks } from '../src/index/claude-hooks.js';
+import { CLAUDE_SESSION_PARTS } from '../src/index/claude-session.js';
 import { genesisHookCommand } from '../src/index/hook-command.js';
 import { GenesisProjectGuidance } from '../plugins/opencode/project-guidance.js';
 import { HOST_CONTEXT_VARIABLES, OWN_GIT_ENVIRONMENT, hostStarter, initGitRepository, runCliInProcess, testProject } from './helpers.js';
@@ -183,7 +184,7 @@ test('init installs Claude lifecycle hooks with native context output', async (t
     assert.match(stdout, /This is a Genesis-enriched project/u);
     assert.ok(stdout.length < 10000);
   }
-  assert.equal(claude.hooks.SessionStart[0].hooks.length, 4);
+  assert.equal(claude.hooks.SessionStart[0].hooks.length, CLAUDE_SESSION_PARTS);
   assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'current');
   assert.deepEqual((await installClaudeHooks({ projectRoot: root })).changedFiles, []);
   const context = await projectSessionContext({ projectRoot: root });
@@ -209,8 +210,15 @@ test('Claude hook synchronization preserves user settings and hooks and refuses 
   assert.deepEqual(saved.hooks.SessionStart[0], { matcher: 'startup', hooks: [userHook] });
   assert.equal(saved.hooks.SessionStart.length, 2);
   assert.equal(saved.hooks.UserPromptSubmit.length, 1);
-  assert.equal(saved.hooks.SessionStart[1].hooks.length, 4);
+  assert.equal(saved.hooks.SessionStart[1].hooks.length, CLAUDE_SESSION_PARTS);
   assert.equal(saved.hooks.UserPromptSubmit[0].hooks[0].command, legacyHookCommand('turn'));
+  await installClaudeHooks({ projectRoot: root });
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved);
+  // An earlier release's four parts are Genesis's own: they give way to the current parts, never kept beside them.
+  const earlier = structuredClone(saved);
+  earlier.hooks.SessionStart[1].hooks = [1, 2, 3, 4].map((claudePart) => ({ type: 'command', command: genesisHookCommand('session', { claudePart }), timeout: 30 }));
+  await writeFile(file, JSON.stringify(earlier));
+  assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'outdated');
   await installClaudeHooks({ projectRoot: root });
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved);
   for (const source of ['{', '[]', '{"hooks":{"SessionStart":{}}}']) {
@@ -408,7 +416,7 @@ test('hook CLI exposes only discovery, session, and turn context', async (t) => 
   }
 });
 
-test('Claude hook parts preserve all guidance and report overflow without partial delivery', async (t) => {
+test('Claude hook parts preserve all guidance, and --claude-part is refused outside its parts', async (t) => {
   const root = await testProject(t, { stack: [] });
   const resolver = await writeHostContextResolver(root);
   const environment = {
@@ -430,29 +438,123 @@ test('Claude hook parts preserve all guidance and report overflow without partia
   plain = await runCli(root, ['hook', 'session'], { environment, input });
   assert.equal(plain.stdout.slice(boundary - 1, boundary + 1), '🐕');
   const parts = [];
-  for (let part = 1; part <= 4; part++) {
+  for (let part = 1; part <= CLAUDE_SESSION_PARTS; part++) {
     const native = await runCli(root, ['hook', 'session', '--claude-part', String(part)], { environment, input });
     assert.equal(native.code, 0, native.stderr);
     assert.ok(native.stdout.length < 10000);
-    parts.push(native.stdout.replace(/^Genesis session guidance, part \d of \d \(read in numeric order\):\n/u, ''));
+    parts.push(native.stdout.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, ''));
   }
   assert.equal(parts.join(''), plain.stdout.trimEnd());
   // Parts fill in order: once one is empty, every later one is too (how many fill depends on how long the baseline is).
   assert.ok(parts.every((part, index) => part === '' || parts.slice(0, index).every(Boolean)), 'a part follows an empty one');
-  const overflow = (await readFile(path.join(root, 'genesis/collaboration.md'), 'utf8')) + 'More guidance. '.repeat(3000);
-  await writeFile(path.join(root, 'genesis/collaboration.md'), overflow);
-  for (const part of ['1', '4']) {
-    const native = await runCli(root, ['hook', 'session', '--claude-part', part], { environment, input });
-    assert.equal(native.code, 0);
-    if (part === '1') assert.match(native.stdout, /GENESIS GUIDANCE UNAVAILABLE:.*36,000 characters/u);
-    else assert.equal(native.stdout, '');
-    assert.doesNotMatch(native.stdout, /More guidance/u);
-  }
-  for (const args of [['hook', 'session', '--claude-part', '1', '--json'], ['hook', 'turn', '--claude-part', '1'], ['check', '--claude-part', '1'], ['hook', 'session', '--claude-part', '5']]) {
+  // An overflow is the test below's, which names the part over its bound.
+  for (const args of [['hook', 'session', '--claude-part', '1', '--json'], ['hook', 'turn', '--claude-part', '1'], ['check', '--claude-part', '1'],
+    ['hook', 'session', '--claude-part', '0'], ['hook', 'session', '--claude-part', String(CLAUDE_SESSION_PARTS + 1)]]) {
     const result = await runCli(root, args);
     assert.equal(result.code, 1);
     assert.match(result.stderr, /CLI_OPTION_NOT_APPLICABLE/u);
   }
+});
+
+// 24 Dec 2026 (review question 1): the four Claude parts carried at most 36,000 characters while a host may send
+// 64 KiB, so a host part of about 30 KB left every Claude session with no guide, and the refusal blamed the project.
+// The parts now carry the guide's cap and the host's bound together, and a refusal names the part over its own bound.
+test('Claude hook parts carry a host part at its bound beside the guide, and an overflow names the part over its bound', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await installClaudeHooks({ projectRoot: root });
+  const settings = JSON.parse(await readFile(path.join(root, '.claude/settings.json'), 'utf8'));
+  const parts = settings.hooks.SessionStart[0].hooks.map(({ command }) => command.match(/--claude-part (\d+);/u)[1]);
+  assert.deepEqual(parts, parts.map((_, index) => String(index + 1)));
+  const kindFile = path.join(root, 'host-kind');
+  const textFile = path.join(root, 'host-text');
+  const resolver = path.join(root, 'sized-owner.mjs');
+  await writeFile(resolver, `#!${process.execPath}
+import { readFileSync } from 'node:fs';
+for await (const chunk of process.stdin) void chunk;
+process.stdout.write(JSON.stringify({ kind: readFileSync(${JSON.stringify(kindFile)}, 'utf8'), text: readFileSync(${JSON.stringify(textFile)}, 'utf8') }));
+`, { mode: 0o700 });
+  const environment = { GENESIS_HOST_CONTEXT_RESOLVER: resolver };
+  const deliver = async (sessionId) => {
+    const delivered = [];
+    for (const part of parts) {
+      const result = await runCli(root, ['hook', 'session', '--claude-part', part], { environment, input: JSON.stringify({ session_id: sessionId }) });
+      assert.equal(result.code, 0, result.stderr);
+      assert.ok(result.stdout.length < 10000);
+      delivered.push(result.stdout);
+    }
+    return delivered;
+  };
+
+  await writeFile(kindFile, 'contribution');
+  await writeFile(textFile, 'x'.repeat(64 * 1024));
+  const plain = await runCli(root, ['hook', 'session'], { environment, input: '{"session_id":"at-bound"}' });
+  assert.equal(plain.code, 0, plain.stderr);
+  const atBound = await deliver('at-bound');
+  assert.equal(atBound.map((part) => part.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, '')).join(''),
+    plain.stdout.trimEnd());
+
+  await writeFile(kindFile, 'delivery');
+  await writeFile(textFile, 'D'.repeat(120000));
+  const [hostOver, ...hostRest] = await deliver('host-over');
+  assert.match(hostOver, /^GENESIS GUIDANCE UNAVAILABLE: The session guide is 120,000 characters, over the [\d,]+ the \d+ Claude session hooks deliver: the host's part is 120,000 characters, over its 65,536, beside the project guidance of 0\. The guide was not delivered\..* Shorten the host's guidance and restart/u);
+  assert.deepEqual(hostRest, hostRest.map(() => ''));
+
+  await writeFile(kindFile, 'contribution');
+  await writeFile(textFile, 'y'.repeat(60000));
+  await writeFile(path.join(root, 'genesis/collaboration.md'), `# Collaboration approach\n\n## Tone\n\n- \`encouraging\`\n\n## Response length\n\n- \`concise\`\n\n## Assumed experience\n\n- \`comfortable\`\n\n## Explanation style\n\n- \`concise\`\n\n## Long checks\n\n- \`conservative\`\n\n## Project requirements\n\n${'Guidance line.\n'.repeat(4000)}`);
+  const [projectOver, ...projectRest] = await deliver('project-over');
+  assert.match(projectOver, /^GENESIS GUIDANCE UNAVAILABLE: The session guide is [\d,]+ characters, over the [\d,]+ the \d+ Claude session hooks deliver: the project guidance is [\d,]+ characters, over its 36,000, beside the host's part of 60,000\. The guide was not delivered\..* Shorten the project guidance and restart/u);
+  assert.doesNotMatch(projectOver, /Guidance line|yyy/u);
+  assert.deepEqual(projectRest, projectRest.map(() => ''));
+});
+
+// 24 Dec 2026 (review question 2): each Claude part ran the resolver, Git, a skills sync and the whole render, and kept
+// only its own slice, with nothing to show the slices came from one text. Part 1 now renders once for the session.
+test('Claude session start renders the guide once, in part 1, and the other parts slice that render', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const calls = path.join(root, 'resolver-calls');
+  const resolver = path.join(root, 'counted-owner.mjs');
+  await writeFile(resolver, `#!${process.execPath}
+import { appendFileSync } from 'node:fs';
+for await (const chunk of process.stdin) void chunk;
+appendFileSync(${JSON.stringify(calls)}, 'called\\n');
+process.stdout.write(JSON.stringify({ kind: 'contribution', text: 'Host rules. '.repeat(1500) }));
+`, { mode: 0o700 });
+  const environment = { GENESIS_HOST_CONTEXT_RESOLVER: resolver };
+  const input = JSON.stringify({ session_id: 'render-once' });
+  const resolverCalls = async () => (await readFile(calls, 'utf8')).split('\n').filter(Boolean).length;
+  const strip = (part) => part.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, '');
+  const plain = await runCli(root, ['hook', 'session'], { environment, input });
+  assert.equal(plain.code, 0, plain.stderr);
+  await rm(calls);
+
+  const first = await runCli(root, ['hook', 'session', '--claude-part', '1'], { environment, input });
+  assert.equal(first.code, 0, first.stderr);
+  const record = JSON.parse(await readFile(path.join(root, '.git/genesis/claude-session/render-once.json'), 'utf8'));
+  assert.equal(record.text, plain.stdout.trimEnd());
+  // A change after part 1 rendered is not in the other parts: they slice part 1's render, and run no resolver.
+  const collaborationFile = path.join(root, 'genesis/collaboration.md');
+  const collaboration = await readFile(collaborationFile, 'utf8');
+  await writeFile(collaborationFile, `${collaboration.trimEnd()}\n\n- Changed after part 1.\n`);
+  const parts = [strip(first.stdout)];
+  for (let part = 2; part <= CLAUDE_SESSION_PARTS; part++) {
+    const result = await runCli(root, ['hook', 'session', '--claude-part', String(part)], { environment, input });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    parts.push(strip(result.stdout));
+  }
+  assert.ok(parts[1], 'the guide reaches part 2');
+  assert.equal(parts.join(''), plain.stdout.trimEnd());
+  assert.equal(await resolverCalls(), 1);
+
+  // A render that does not match its hash is never sliced: the part renders the guide itself and says so.
+  const recordFile = path.join(root, '.git/genesis/claude-session/render-once.json');
+  await writeFile(recordFile, JSON.stringify({ ...record, renderedAt: Date.now(), text: `${record.text} tampered` }));
+  const fallback = await runCli(root, ['hook', 'session', '--claude-part', '2'], { environment, input });
+  assert.equal(fallback.code, 0, fallback.stderr);
+  assert.match(fallback.stderr, /^WARNING: CLAUDE_SESSION_RENDER_UNAVAILABLE: Part 1's render for this session does not match its hash\. Part 2 rendered the guide itself\.\n/u);
+  assert.doesNotMatch(fallback.stdout, /tampered/u);
+  assert.equal(await resolverCalls(), 2);
 });
 
 test('Codex session hook resolves host context from its native session id', async (t) => {
@@ -938,5 +1040,5 @@ test('a hook command runs the project\'s own Genesis through node when no genesi
     child.stdin.end(JSON.stringify({ session_id: 'no-command' }));
   });
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /^Genesis session guidance, part 1 of \d \(read in numeric order\):\nThis is a Genesis-enriched project/u);
+  assert.match(result.stdout, /^Genesis session guidance, part 1 of \d+ \(read in numeric order\):\nThis is a Genesis-enriched project/u);
 });

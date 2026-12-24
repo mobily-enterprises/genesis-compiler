@@ -19,8 +19,10 @@ allowing a host to supply the one small piece of context it owns.
 - `src/index/opencode-plugin.js`
 - `src/index/agent-integrations.js`
 - `src/index/claude-hooks.js`
+- `src/index/claude-session.js`
 - `src/index/codex-hooks.js`
 - `test/hooks.test.js`
+- `test/claude-session.test.js`
 
 ## Public contract
 
@@ -73,7 +75,8 @@ remain intact, and a dirty worktree is allowed.
 
 A validated complete host delivery is resolved before CLI project-format, Git
 root, or Stack inspection. Unclaimed conversations and host contributions retain
-the normal project diagnostics and composition. The resolver runs once per hook.
+the normal project diagnostics and composition. The resolver runs once per hook,
+and once per Claude session start: there part 1 alone renders (below).
 
 The installed session adapters also support one explicit process-boundary
 resolver for a host whose driver cannot run inside the Genesis process. When
@@ -85,9 +88,23 @@ configured in `GENESIS_HOST_CONTEXT_RESOLVER_DATA`. The executable returns stric
 the complete host-owned text or an empty value when the host uses a native system
 field. A declared-owner failure must not be reported as unclaimed. Codex and Claude Code supply their session IDs in hook
 input; the OpenCode adapter forwards it from its system or message transform.
-Claude's four generated session hooks select `--claude-part <1-4>` to deliver
-the unchanged guide below Claude's per-hook output cap. A guide above 36,000
-characters delivers a guidance-unavailable warning instead of partial context;
+Claude's generated session hooks select `--claude-part <1-12>` to deliver the
+unchanged guide in 9,000-character parts below Claude's per-hook output cap.
+`src/index/claude-session.js` sizes the parts from the bounds: enough for the
+project guidance at its 36,000-character cap beside the host's part at its
+64 KiB bound, so a host using all of its bound never costs Claude the guide. A
+guide above the parts' 108,000 characters delivers a guidance-unavailable
+warning instead of partial context, naming the host's part or the project
+guidance as the one over its own bound and giving both sizes. Claude starts
+the parts together, so part 1 alone resolves and renders the guide, and writes
+it whole with its hash to `.git/genesis/claude-session/<session id>.json` in
+the Git common directory. The other parts wait up to 10 seconds for a render
+written at most 5 seconds before they started (a resume keeps the session id),
+check its hash and slice it; one that finds no such render, or one that does
+not match its hash, renders the guide itself and says so on stderr
+(`CLAUDE_SESSION_RENDER_UNAVAILABLE`). With no or an unusual session id, or
+outside Git, each part renders. Writing a render removes the session renders
+older than a day;
 Claude does not enforce a startup hook stop. This transport does not depend on
 Claude opening a saved output file; ordinary CLI output is unchanged.
 For session hooks, the adapter also reads native parent ancestry and supplies

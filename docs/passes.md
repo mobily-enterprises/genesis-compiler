@@ -842,7 +842,7 @@ break safely:
 - `genesis break run <pass> '{"id":"…","file":"…","find":"…","replace":"…"}' -- <test command>`
   copies the working tree to a temporary copy of its own, applies the break
   there, runs the command there and deletes the copy whatever happens, and exits
-  with the command's status. Several breaks at once are one JSON array.
+  with the command's status (143 when `genesis` itself was sent `SIGTERM`). Several breaks at once are one JSON array.
 - `genesis break apply <pass> '<JSON>'` and `genesis break revert <id>` change
   the working tree itself, in two steps.
 - `genesis break status` lists every break still applied in the working tree,

@@ -115,3 +115,12 @@ test('packaged Genesis plugin contains the pre-prompt discovery hook', async () 
   assert.equal(hooks.hooks.SessionStart[0].hooks[0].command.includes('genesis hook discover'), true);
   assert.equal(hooks.hooks.SessionStart[0].hooks[0].additionalContextLimit <= 1200, true);
 });
+
+// 24 Dec 2026 (review question 3): on Windows Codex runs the hook in PowerShell, where a missing `genesis` made every
+// session in any repository start with a command-not-found error; the guard keeps discovery silent there, as on POSIX.
+test('the discovery hook runs genesis only where it is installed, on POSIX and in PowerShell', async () => {
+  const hooks = JSON.parse(await readFile(new URL('../plugins/genesis/hooks.json', import.meta.url), 'utf8'));
+  const [hook] = hooks.hooks.SessionStart[0].hooks;
+  assert.equal(hook.command, 'if command -v genesis >/dev/null 2>&1; then genesis hook discover; fi');
+  assert.equal(hook.commandWindows, 'if (Get-Command genesis -ErrorAction SilentlyContinue) { genesis hook discover }');
+});

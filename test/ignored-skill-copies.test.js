@@ -12,6 +12,7 @@ import {
 } from '../src/index.js';
 import { MANAGED_COPIES_GITIGNORE_LINES } from '../src/index/agent-skills.js';
 import { checkProject } from '../src/index/check.js';
+import { CLAUDE_SESSION_PARTS } from '../src/index/claude-session.js';
 import { testProject } from './helpers.js';
 
 // The copies Genesis writes into a project come from the Genesis that runs it, like node_modules: projects ignore
@@ -205,17 +206,17 @@ test('session start regenerates ignored copies that are missing or outdated, wit
   assert.equal(await readFile(edited, 'utf8'), await own('skills/genesis-review/SKILL.md'));
   await assertCopiesPresent(root);
 
-  // Claude starts its four session hooks at once; on a fresh clone each writes whole files, and they deliver one guide.
+  // Claude starts its session hooks at once; on a fresh clone each writes whole files, and they deliver one guide.
   await removeCopies(root);
   const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GENESIS_')));
-  const parts = await Promise.all([1, 2, 3, 4].map((part) => exec(
+  const parts = await Promise.all(Array.from({ length: CLAUDE_SESSION_PARTS }, (_, index) => index + 1).map((part) => exec(
     process.execPath,
     [cli, 'hook', 'session', '--claude-part', String(part), '--project-root', root],
     { env: environment },
   )));
   const whole = await exec(process.execPath, [cli, 'hook', 'session', '--project-root', root], { env: environment });
   assert.equal(
-    parts.map(({ stdout }) => stdout.replace(/^Genesis session guidance, part \d of \d \(read in numeric order\):\n/u, '')).join(''),
+    parts.map(({ stdout }) => stdout.replace(/^Genesis session guidance, part \d+ of \d+ \(read in numeric order\):\n/u, '')).join(''),
     whole.stdout.trimEnd(),
   );
   assert.doesNotMatch(whole.stdout, /Agent Skill maintenance/u);
