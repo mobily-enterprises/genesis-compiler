@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -123,3 +123,12 @@ for (const [id, kind, port, username, other, driver] of [
     assertHostNeutralProse(source);
   });
 }
+
+// spring-boot owns the framework traps: a language piece that names its own strategy contradicts it, and `framework`
+// honours forwarded headers from any client.
+test("only the spring-boot piece names a forward-headers strategy", async () => {
+  for (const name of (await readdir(piecesRoot)).filter((file) => file.endsWith(".md") && file !== "spring-boot.md")) {
+    assert.doesNotMatch(await readFile(path.join(piecesRoot, name), "utf8"), /forward-headers-strategy/u, name);
+  }
+  assert.match((await piece("kotlin")).replace(/\s+/gu, " "), /For Spring Boot select `spring-boot`; its piece owns the framework traps\./u);
+});
