@@ -222,3 +222,22 @@ test('validating architecture facts grows with the files of one owner, not with 
   orphan.subsystems[0].fileIds.pop();
   assert.throws(() => validateArchitectureFacts(orphan), { code: 'ARCHITECTURE_INVALID', message: /no matching directory owner/u });
 });
+
+test('inspector imports join their source relations in time that grows with the imports, not with imports times relations', () => {
+  const at = { start: { line: 1, column: 1 }, end: { line: 1, column: 20 } };
+  const count = 60_000;
+  const machine = scaleMachine(count, () => [{ specifier: '@/next', ...at }]);
+  const files = machine.buildings;
+  const target = index => files[(index + 1) % files.length];
+  const position = new Map(files.map((file, index) => [file.id, index]));
+  const observations = { schema: 'genesis.architecture-observations.v1', adapter: 'fixture-imports', inputs: files.map(({ path: filePath, hash }) => ({ path: filePath, hash })),
+    capabilities: { pages: 'unconfigured', components: 'unconfigured', entryOperations: 'unconfigured', operationUses: 'unconfigured', imports: 'complete' },
+    diagnostics: [], pages: [], registrations: [], components: [], componentUses: [], entryOperations: [], operationUses: [],
+    imports: files.map((file, index) => ({ id: `import:${index}`, fromFile: file.path, targetFile: target(index).path, specifier: '@/next', names: ['run'], typeOnly: false,
+      resolution: 'resolved', evidence: [{ path: file.path, hash: file.hash, ...at }] })) };
+  const { value: facts, ms } = elapsed(() => buildArchitectureFacts({ machine, subsystemMap: null, stackHash: 'stack', observations }));
+  assert.ok(ms < 3000, `building took ${Math.round(ms)} ms`);
+  // Each import joined its own relation rather than adding one.
+  assert.equal(facts.relations.length, count);
+  assert.ok(facts.relations.every(relation => relation.targetFileId === target(position.get(relation.fromFileId)).id && relation.resolution === 'resolved'));
+});

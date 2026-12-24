@@ -108,6 +108,13 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
     if (!symbolsByFile.has(symbol.fileId)) symbolsByFile.set(symbol.fileId, []);
     symbolsByFile.get(symbol.fileId).push(symbol);
   }
+  // Relations by source position, so each inspector import finds its own at once.
+  const relationKey = (fileId, specifier, start) => `${fileId}\0${specifier}\0${start?.line}:${start?.column}`;
+  const relationsAt = new Map();
+  for (const relation of relations) {
+    const key = relationKey(relation.fromFileId, relation.specifier, relation.start);
+    if (!relationsAt.has(key)) relationsAt.set(key, relation);
+  }
   for (const use of ui?.imports || []) {
     if (use.resolution !== 'resolved') continue;
     const from = filesByPath.get(use.fromFile);
@@ -115,12 +122,15 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
     if (!from || !target) continue;
     const importedSymbolIds = (symbolsByFile.get(target.id) || []).filter(symbol => use.names.includes(symbol.exportName || symbol.name)).map(symbol => symbol.id);
     const evidence = use.evidence.find(entry => entry.path === from.path);
-    const matching = relations.find(relation => relation.fromFileId === from.id && relation.specifier === use.specifier
-      && relation.start.line === evidence.start.line && relation.start.column === evidence.start.column);
+    const matching = relationsAt.get(relationKey(from.id, use.specifier, evidence.start));
     const resolved = { targetFileId: target.id, resolution: 'resolved', reason: 'Resolved by the configured source inspector.', importedNames: use.names, importedSymbolIds, typeOnly: use.typeOnly };
     if (matching) Object.assign(matching, resolved);
-    else relations.push({ id: `dependency:${use.id}`, fromFileId: from.id, kind: 'import', specifier: use.specifier,
-      start: evidence.start, end: evidence.end, evidence, ...resolved });
+    else {
+      const added = { id: `dependency:${use.id}`, fromFileId: from.id, kind: 'import', specifier: use.specifier,
+        start: evidence.start, end: evidence.end, evidence, ...resolved };
+      relations.push(added);
+      relationsAt.set(relationKey(from.id, use.specifier, evidence.start), added);
+    }
   }
   const packageIdentity = sha256(stableJson(packages));
   const programFacts = program ? { status: program.status, hash: program.programHash, diagnostics: program.diagnostics,
