@@ -159,6 +159,14 @@ test('packaged Genesis plugin contains the pre-prompt discovery hook', async () 
   assert.equal(hooks.hooks.SessionStart[0].matcher, '^(startup|resume)$');
   assert.equal(hooks.hooks.SessionStart[0].hooks[0].command.includes('genesis hook discover'), true);
   assert.equal(hooks.hooks.SessionStart[0].hooks[0].additionalContextLimit <= 1200, true);
+  // 24 Dec 2026 (test pass): the installer adds the package root as the `genesis` marketplace and installs
+  // `genesis@genesis` from it, and the fake codex above never reads the marketplace file, so nothing held the file to
+  // those names or to the plugin folder it points at.
+  const marketplace = JSON.parse(await readFile(new URL('../.agents/plugins/marketplace.json', import.meta.url), 'utf8'));
+  assert.equal(marketplace.name, 'genesis');
+  assert.deepEqual(marketplace.plugins.map(({ name, source }) => [name, source]), [['genesis', { source: 'local', path: './plugins/genesis' }]]);
+  const listed = JSON.parse(await readFile(path.join(packageRoot, marketplace.plugins[0].source.path, '.codex-plugin/plugin.json'), 'utf8'));
+  assert.equal(listed.name, marketplace.plugins[0].name);
 });
 
 // 24 Dec 2026 (review question 3): on Windows Codex runs the hook in PowerShell, where a missing `genesis` made every
