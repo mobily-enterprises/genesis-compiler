@@ -128,15 +128,16 @@ async function link(target, at) {
   await symlink(target, at, (await stat(target).catch(() => null))?.isDirectory() ? 'junction' : 'file');
 }
 
-// A dependency folder of the copy's own, each package (and each `@scope/` package) a link to the working tree's, except
-// a link to one of the project's own packages, such as a workspace, which links to the copy's, so its broken code runs.
-async function linkedModules(from, to, top, copy) {
+// An ignored folder of the copy's own, such as a dependency folder, each entry (and each entry of an `@scope/` folder) a
+// link to the working tree's, except a link to one of the project's own packages, such as a workspace, which links to
+// the copy's, so its broken code runs.
+async function linkedFolder(from, to, top, copy) {
   await mkdir(to, { recursive: true });
   for (const entry of await readdir(from, { withFileTypes: true })) {
     const source = path.join(from, entry.name);
     const at = path.join(to, entry.name);
     if (entry.isDirectory() && entry.name.startsWith('@')) {
-      await linkedModules(source, at, top, copy);
+      await linkedFolder(source, at, top, copy);
       continue;
     }
     const target = entry.isSymbolicLink() ? await realpath(source).catch(() => null) : null;
@@ -175,10 +176,12 @@ async function privateCopy(root) {
       }));
     }
     await runGit(copy, ['reset', '--quiet']);
+    // An ignored folder is a folder of the copy's own holding links, never one link, which Git sees as a file that a
+    // folder's ignore pattern (`dist/`) does not match, so a command in the copy would see it as new work.
     for (const entry of await listed(top, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])) {
       const file = entry.replace(/\/$/u, '');
       const source = path.join(top, file);
-      if (path.basename(file) === 'node_modules' && (await lstat(source)).isDirectory()) await linkedModules(source, path.join(copy, file), top, copy);
+      if ((await lstat(source)).isDirectory()) await linkedFolder(source, path.join(copy, file), top, copy);
       else await link(source, path.join(copy, file));
     }
   } catch (error) {
