@@ -1744,6 +1744,8 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.deepEqual(Object.keys(master), ['id', 'title', 'description', 'request', 'skill', 'lastRun', 'lastPasses', 'unavailable', 'passes', 'onlyWhenNamed', 'runs']);
   assert.equal(master.id, 'master-pass');
   assert.equal(master.title, 'Master pass');
+  // 24 Dec 2026 (review): it said it runs every pass, though without names it leaves out those that run only when named.
+  assert.equal(master.description, 'Runs every pass but those that run only when named, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.');
   assert.equal(master.request, 'Master pass the whole app.');
   assert.equal(master.skill, 'genesis-master-pass');
   assert.equal(master.lastRun, null);
