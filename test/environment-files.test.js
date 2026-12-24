@@ -126,7 +126,20 @@ test('check and environment inspection take only the Env their caller passes, ca
     return JSON.parse(result.stdout);
   };
   assert.equal((await cli(['check'], unset)).resources, 'missing');
-  assert.equal((await cli(['inspect', 'environment'], unset)).status, 'missing-inputs');
+  const missingInputs = await cli(['inspect', 'environment'], unset);
+  assert.equal(missingInputs.status, 'missing-inputs');
+  // As text: the status, the components, the public defaults, the environment files, the resources and what is missing.
+  assert.deepEqual([missingInputs.environmentDefaults.length, missingInputs.files.length, missingInputs.resources.length, missingInputs.diagnostics.length > 0],
+    [1, 1, 1, true]);
+  const text = await runCliInProcess(['inspect', 'environment', '--project-root', root], { environment: unset });
+  assert.equal(text.stdout, [
+    'Environment: missing-inputs',
+    'Components:', ...missingInputs.components.map((component) => `  - ${component}`),
+    'Public defaults:', '  - DB_CLIENT=mysql2',
+    'Environment files:', '  - dotenv: .env',
+    'Resources:', `  - database (mysql, ${missingInputs.resources[0].component})`,
+    ...missingInputs.diagnostics.map(({ code, message }) => `${code}: ${message}`), '',
+  ].join('\n'));
   assert.equal((await cli(['check'], supplied)).resources, 'inputs-present');
   assert.equal((await cli(['inspect', 'environment'], supplied)).status, 'ready');
 });

@@ -8,8 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 import { GENESIS_CONTRACTS, check, inspectEnvironment, inspectVerification, verify } from '../src/index.js';
-import { GenesisError } from '../src/index/errors.js';
-import { testProject, writeSubsystemMap } from './helpers.js';
+import { GenesisError, cliDiagnosticText } from '../src/index/errors.js';
+import { runCliInProcess, testProject, writeSubsystemMap } from './helpers.js';
 
 test('verification records only exact successful code, Stack, and commands', async (t) => {
   const root = await testProject(t, {
@@ -385,6 +385,11 @@ Finds one note.
     'genesis/program/notes/list-notes.md',
   ]);
   assert.deepEqual(result.subsystems, ['notes']);
+  // As text, check lists the Program files and subsystems after the areas, then its guidance and its status.
+  const text = await runCliInProcess(['check', '--project-root', root]);
+  const tail = ['Program files:', '  - genesis/program/notes/get-note.md', '  - genesis/program/notes/list-notes.md', 'Subsystems:', '  - notes',
+    ...result.diagnostics.map((item) => `${item.code}: ${cliDiagnosticText(item)}`), result.guidance, `Check: ${result.status}`, ''].join('\n');
+  assert.ok(text.stdout.endsWith(`\nVerification: ${result.verification}\n${tail}`), text.stdout);
 });
 
 test('Program uses authored ownership rather than explanation folders and requires real source files', async (t) => {

@@ -61,6 +61,9 @@
   from the machine's test budget instead of one per CPU; `java` says JUnit runs
   in parallel only with a concurrent execution mode as well; `laravel`'s
   Guidance quotes the migrate command as its setup and deployment run it.
+- A template source's `git fetch` into Genesis's scratch repository no longer
+  starts Git's detached background maintenance, which could still be writing
+  there while Genesis removed the folder.
 
 ## 1.10.69
 

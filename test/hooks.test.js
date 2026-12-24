@@ -622,6 +622,14 @@ test('Claude session start renders the guide once without a host resolver too', 
     parts.push(partText(result.stdout));
   }
   assert.equal(parts.join(''), plain.stdout.trimEnd());
+
+  // A render part 1 cannot save still gives part 1, and says the other parts render the guide themselves.
+  const unsavable = path.join(root, '.git/genesis/claude-session/unsaved.json');
+  await mkdir(unsavable);
+  const unsaved = await runCli(root, ['hook', 'session', '--claude-part', '1'], { input: JSON.stringify({ session_id: 'unsaved' }) });
+  assert.equal(unsaved.code, 0, unsaved.stderr);
+  assert.match(unsaved.stderr, /^WARNING: CLAUDE_SESSION_RENDER_UNSAVED: The other parts render the guide themselves: .+\n$/u);
+  assert.match(unsaved.stdout, /^Genesis session guidance, part 1 of \d+ \(read in numeric order\):\n./u);
 });
 
 test('Codex session hook resolves host context from its native session id', async (t) => {
