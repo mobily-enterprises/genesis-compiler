@@ -330,3 +330,61 @@ test('passes done --commit commits only the record, as one commit naming the pas
     /^ux-pass: recorded \S+Z at [0-9a-f]{40} in genesis\/passes\.json, committed as [0-9a-f]{40}$/mu,
   );
 });
+
+// 24 Dec 2026 (review): with a Master run logged, --at was ignored: each pass took the log's seen-through commit, a pass
+// the log never settled went unrecorded with the Master pass, and the result still named the --at commit. A log whose
+// run named other passes, an earlier run's, was read the same way. --at is the one commit every pass counts from, and a
+// logged run that is not of the passes recorded is not this Master pass's.
+test('passes done master-pass --at records every pass at that commit, and a log of other passes is not read', async (t) => {
+  const { root, first, head } = await committedProject(t);
+  const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+  await log({ kind: 'start', request: 'Master pass (review, security) the whole app.', startCommit: first, passes: ['review', 'security-pass'] });
+  await log({ kind: 'settled', pass: 'review', seenThrough: head });
+
+  const at = await done(root, ['master-pass', 'review', 'security-pass', '--at', first]);
+  assert.deepEqual([at.recorded, at.notRecorded, at.commit], [['master-pass', 'review', 'security-pass'], undefined, first]);
+  assert.deepEqual(await readJson(root, 'genesis/passes-added.json'), {
+    'master-pass': { lastRun: at.lastRun, commit: first, passes: ['review', 'security-pass'] },
+    review: { lastRun: at.lastRun, commit: first },
+  });
+  assert.deepEqual((await readJson(root, 'genesis/passes.json'))['security-pass'], { lastRun: at.lastRun, commit: first });
+
+  // The logged run did not run Deslop: every pass counts from the commit that carries the record, as with no log.
+  const other = await done(root, ['master-pass', 'review', 'deslop']);
+  assert.deepEqual([other.recorded, other.notRecorded], [['master-pass', 'review', 'deslop'], undefined]);
+  assert.deepEqual((await readJson(root, 'genesis/passes-added.json')).review, { lastRun: other.lastRun });
+  assert.deepEqual((await readJson(root, 'genesis/passes.json')).deslop, { lastRun: other.lastRun });
+});
+
+// 24 Dec 2026 (review): a pass a Master pass skipped, as not applying to the software, never settles, so the Master
+// pass could never be recorded, by --request as hosts record it or otherwise. A skipped pass did not run: the Master
+// pass is recorded with the passes that ran, and the skipped one keeps its entry.
+test('a Master pass that skipped a pass is recorded with the passes it ran', async (t) => {
+  const { root, first, head } = await committedProject(t);
+  const request = 'Master pass (review, UI) the whole app.';
+  const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+  await log({ kind: 'start', request, startCommit: first, passes: ['review', 'ui-pass'] });
+  await log({ kind: 'settled', pass: 'review', seenThrough: head });
+  await log({ kind: 'skipped', pass: 'ui-pass', reason: 'The software has no screens.' });
+
+  const result = await done(root, ['--request', request]);
+  assert.deepEqual([result.recorded, result.skipped, result.notRecorded], [['master-pass', 'review'], ['ui-pass'], undefined]);
+  assert.deepEqual((await readJson(root, 'genesis/passes-added.json'))['master-pass'], { lastRun: result.lastRun, commit: head, passes: ['review'] });
+  await assert.rejects(readFile(path.join(root, 'genesis/passes.json')), { code: 'ENOENT' });
+  assert.match((await succeeds(['passes', 'done', '--request', request, '--project-root', root])).stdout,
+    /^ui-pass: skipped by the run, not recorded; it keeps its entry$/mu);
+});
+
+// 24 Dec 2026 (review): a host that filled a run's `{base}` with the full hash of the pass's recorded commit was told
+// "Not a pass run", since only the short id Genesis lists matched. Any length of that commit's hash is the pass's run.
+test('a run since the pass\'s recorded commit is the pass\'s run whatever length of its hash the request gives', async (t) => {
+  const { root, first } = await committedProject(t);
+  await done(root, ['deslop', '--at', first]);
+  const { sinceBase } = (await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'deslop');
+  for (const commit of [first, first.slice(0, 12)]) {
+    const request = sinceBase.deep.replace('{base}', commit);
+    const { prompt } = await generatePrompt({ projectRoot: root, task: 'deslop', request });
+    assert.ok(flat(prompt).includes(`run over the changes since commit ${await short(root, first)}, the commit of its last completed run`), commit);
+    assert.deepEqual((await done(root, ['--request', request, '--at', first])).recorded, ['deslop'], commit);
+  }
+});

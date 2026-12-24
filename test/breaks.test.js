@@ -103,7 +103,7 @@ process.exit(problems.length ? 1 : 7);
 async function breakProject(t) {
   const manifest = (name) => JSON.stringify({ name, type: 'module', exports: './index.js' });
   const root = await testProject(t, { files: {
-    '.gitignore': 'node_modules/\n.env\n',
+    '.gitignore': 'node_modules/\n.env\ndist/\n',
     'src/access.js': SOURCE,
     'src/gone.js': 'export const gone = true;\n',
     'packages/lib/package.json': manifest('@local/lib'),
@@ -111,6 +111,7 @@ async function breakProject(t) {
     'node_modules/dep/package.json': manifest('dep'),
     'node_modules/dep/index.js': 'export const dep = \'installed\';\n',
     '.env': 'KEY_SHAPE=1\n',
+    'dist/out.js': 'export const built = 1;\n',
   } });
   await mkdir(path.join(root, 'node_modules/@local'));
   await symlink('../../packages/lib', path.join(root, 'node_modules/@local/lib'));
@@ -169,4 +170,27 @@ test('break run breaks a copy of the tree of its own, never the working tree, an
   assert.equal(existsSync(run.stdout.split('\n')[0]), false, run.stdout);
   assert.equal(await worktrees(), 1);
   assert.equal(await readFile(file, 'utf8'), SOURCE);
+});
+
+// 24 Dec 2026 (review): the copy links the working tree's ignored files and each dependency, so a break in `.env`, in
+// build output or in a dependency was written through the link into the working tree's own file, and deleting the
+// copy never put it back. The copy takes a file of its own before such a break.
+test('break run breaks an ignored or dependency file in its copy, never through a link into the working tree', async (t) => {
+  if (process.platform === 'win32') return;
+  const { root, worktrees } = await breakProject(t);
+  const files = ['.env', 'dist/out.js', 'node_modules/dep/index.js', 'node_modules/dep/package.json'];
+  const before = await Promise.all(files.map((file) => readFile(path.join(root, file), 'utf8')));
+  const breaks = [
+    { id: 'env', file: '.env', find: 'KEY_SHAPE=1', replace: 'KEY_SHAPE=2' },
+    { id: 'built', file: 'dist/out.js', find: 'built = 1', replace: 'built = 2' },
+    { id: 'dep', file: 'node_modules/dep/index.js', find: "'installed'", replace: "'broken'" },
+  ];
+  // The command sees every break in the copy, and the dependency still whole.
+  const sees = `const { readFileSync: read } = require('node:fs');
+const ok = read('.env', 'utf8') === 'KEY_SHAPE=2\\n' && read('dist/out.js', 'utf8').includes('built = 2')
+  && read('node_modules/dep/index.js', 'utf8').includes("'broken'") && read('node_modules/dep/package.json', 'utf8').includes('"dep"');
+process.exit(ok ? 7 : 1);`;
+  assert.equal(await runWithBreak({ projectRoot: root, pass: 'test-pass', breaks, command: [process.execPath, '-e', sees] }), 7);
+  assert.deepEqual(await Promise.all(files.map((file) => readFile(path.join(root, file), 'utf8'))), before);
+  assert.equal(await worktrees(), 1);
 });

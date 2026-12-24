@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { fail } from './errors.js';
 import { inspectionRoot } from './git.js';
-import { inspectProjectPassRun } from './pass-run-log.js';
+import { loggedPassRun } from './pass-run-log.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { runGitText, runProcess } from './process.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
@@ -147,14 +147,15 @@ export function unknownRecordMessage(unknown) {
  * stay as they are.
  *
  * Each pass may instead count from the commit it saw through (`seen`, by pass id), as a Master pass leaves each pass
- * at the commit it finished at. A Master pass given no `seen` takes each settled pass's seen-through commit from
- * its run's status (`genesis passes log`), where it logged one. With either, only the passes that have a seen-through
- * commit are recorded; the Master pass itself only when every pass it ran has one, at the last pass's commit; the
- * others keep the entries they had (`notRecorded`). Without a status or `seen`, every pass counts from one mark, as
- * before.
+ * at the commit it finished at. A Master pass given neither `seen` nor `at` takes each settled pass's seen-through
+ * commit from its run's status (`genesis passes log`), where it logged a run of every pass being recorded; a pass that
+ * run skipped did not run, and keeps its entry (`skipped`). With either, only the passes that have a seen-through
+ * commit are recorded; the Master pass itself, with the passes that ran, only when every one of them has one, at the
+ * last pass's commit; the others keep the entries they had (`notRecorded`). Without such a status or `seen`, every
+ * pass counts from one mark, `at` or the commit that carries the record.
  * @returns the passes recorded (the Master pass first), their time, `commit`, the commit each counts from where it is
- * known (`at`, or the commit Genesis made), `committed`, the commit Genesis made or null, `notRecorded`, and the files
- * changed
+ * known (`at`, or the commit Genesis made), `committed`, the commit Genesis made or null, `notRecorded`, `skipped`,
+ * and the files changed
  */
 export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, seen = null, commitRecord = false, now = new Date(), rootMode = 'repository' } = {}) {
   const unknown = passes.find((id) => !RECORDED_IDS.includes(id));
@@ -175,8 +176,13 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   const commit = at === null ? null : await atCommit(root, at);
   const lastRun = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const mark = commit ? { commit } : {};
-  const ran = master ? MASTER_PASS.order.filter((id) => passes.includes(id)) : passes;
-  const seenThrough = seen ?? (master ? await loggedSeenThrough(root) : null);
+  const selected = master ? MASTER_PASS.order.filter((id) => passes.includes(id)) : passes;
+  // `--at` and `--seen` name the commits themselves; otherwise a Master pass reads its logged run, when it ran these.
+  const logged = master && seen === null && at === null ? await loggedMasterRun(root, selected) : null;
+  // A pass the run skipped, as not applying to the software, did not run: it keeps its entry.
+  const skipped = selected.filter((id) => logged?.skipped.includes(id));
+  const ran = selected.filter((id) => !skipped.includes(id));
+  const seenThrough = seen ?? logged?.seenThrough ?? null;
   if (seen) {
     for (const id of Object.keys(seen)) {
       if (!ran.includes(id)) fail('PASS_RECORD_PASSES_INVALID', `--seen names ${id}, which is not one of the passes being recorded (${ran.join(', ')}).`);
@@ -188,7 +194,7 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   for (const id of counted) commits.set(id, seenThrough ? await atCommit(root, seenThrough[id]) : null);
   const entryOf = (id) => (seenThrough ? { lastRun, commit: commits.get(id) } : { lastRun, ...mark });
   const entries = [
-    ...(master && notRecorded.length === 0
+    ...(master && notRecorded.length === 0 && ran.length > 0
       ? [[MASTER_PASS.task, { lastRun, ...(seenThrough ? { commit: commits.get(ran.at(-1)) } : mark), passes: ran }]] : []),
     ...counted.map((id) => [id, entryOf(id)]),
   ];
@@ -200,15 +206,19 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   }
   const recorded = entries.map(([id]) => id);
   const committed = commitRecord && changedFiles.length ? await commitPassRecord(root, recorded, commit, changedFiles) : null;
-  return { status: 'recorded', recorded, lastRun, commit: commit ?? committed, committed, ...(notRecorded.length ? { notRecorded } : {}), changedFiles };
+  return { status: 'recorded', recorded, lastRun, commit: commit ?? committed, committed, ...(notRecorded.length ? { notRecorded } : {}), ...(skipped.length ? { skipped } : {}), changedFiles };
 }
 
-// Each settled pass's seen-through commit, from the Master pass's run status, or null where no run was logged.
-async function loggedSeenThrough(root) {
-  const status = await inspectProjectPassRun({ projectRoot: root, rootMode: 'directory', run: MASTER_PASS.task });
-  if (status.state === 'none') return null;
-  return Object.fromEntries(status.passes.filter(({ state, seenThrough }) => state === 'settled' && seenThrough)
-    .map(({ id, seenThrough }) => [id, seenThrough.id]));
+// The Master pass's logged run, read from its events alone, when it ran every pass being recorded (otherwise it is
+// another run's, and null): each settled pass's seen-through commit, and the passes it skipped.
+async function loggedMasterRun(root, passes) {
+  const status = await loggedPassRun({ projectRoot: root, rootMode: 'directory', run: MASTER_PASS.task });
+  if (!status || !passes.every((id) => status.passes.some((pass) => pass.id === id))) return null;
+  return {
+    seenThrough: Object.fromEntries(status.passes.filter(({ state, seenThrough }) => state === 'settled' && seenThrough)
+      .map(({ id, seenThrough }) => [id, seenThrough.id])),
+    skipped: status.passes.filter(({ state }) => state === 'skipped').map(({ id }) => id),
+  };
 }
 
 // Commits the record files alone, as the person would commit them, whatever else is staged: "Pass finished: <titles>

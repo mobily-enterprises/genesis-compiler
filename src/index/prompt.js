@@ -213,7 +213,7 @@ function renderPrompt({
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
     ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
     ...(passGuidance?.text ? ['', passGuidance.heading, '', passGuidance.text] : []),
-    ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run, passGuidance.connected)] : []),
+    ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run, passGuidance.connected, passGuidance.task)] : []),
     ...(passGuidance?.ledger ? ['', 'PASS LEDGER', '', passGuidance.ledger] : []),
     ...(passGuidance?.screenshots ? ['', 'SCREENSHOTS', '', passGuidance.screenshots.trim()] : []),
     ...(passGuidance?.master ? ['', 'MASTER PASS', '', passGuidance.master] : []),
@@ -300,6 +300,29 @@ function lastParagraph(request) {
   return request.trim().split(/\n[ \t]*\n/u).at(-1).trim();
 }
 
+// Git's output, or '' where Git fails, as for a commit it does not have.
+function gitOrEmpty(root, args) {
+  return runGitText(root, args).catch((error) => {
+    if (error?.code === 'GIT_EXEC_FAILED') return '';
+    throw error;
+  });
+}
+
+// A request's last paragraph with the commit of a pass's run since a commit named by Git's short id, as the runs
+// Genesis lists name it: a host filling a run's `{base}` may give the commit's full hash, or any length of it.
+async function shortCommitRequest(root, pass, request) {
+  const last = lastParagraph(request);
+  for (const template of [runRequest(pass, '{base}'), earlierRunRequest(pass, '{base}')]) {
+    const [before, after] = template.split('{base}');
+    if (!last.startsWith(before) || !last.endsWith(after) || last.length <= before.length + after.length) continue;
+    const commit = last.slice(before.length, last.length - after.length);
+    const short = /^[0-9a-f]{7,64}$/u.test(commit)
+      && await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', '--short', `${commit}^{commit}`]);
+    return short ? `${before}${short}${after}` : last;
+  }
+  return last;
+}
+
 // The run a request asks for: one of the pass's runs whose request it is, as Genesis writes it now or wrote it before
 // 1.10.63, alone or as the last paragraph after a host's own framing. Genesis wrote those requests, so nothing is read
 // into other wording: any other request, such as one commit or the agent's own changes, runs the task and is never
@@ -314,7 +337,8 @@ function requestedRun(runs, request, pass) {
 // the pass (`runs`), in the form Genesis writes now or wrote before 1.10.63 (with "deeply", or "since base commit"); or the
 // lighter run over a base a host chooses (`base`). The commit is a hash in place of `{base}`, the request alone or the
 // last paragraph after a host's own framing. A commit that is not one of this repository is refused, so the run never
-// starts from nothing. A pass that runs only when named has no run over a base a host chooses, so those requests are
+// starts from nothing, and so is one outside HEAD's history for the pass's run since it, whose changes `inspect changes`
+// lists only for such a commit. A pass that runs only when named has no run over a base a host chooses, so those requests are
 // refused for it.
 async function sinceCommitRun(root, pass, request, runs) {
   const last = lastParagraph(request);
@@ -333,15 +357,16 @@ async function sinceCommitRun(root, pass, request, runs) {
         + 'has no run over a base a host chooses; ask for it over the whole app, a section or named changes.', { pass: pass.task });
     }
     const commit = last.slice(before.length, last.length - after.length);
-    const found = /^[0-9a-f]{7,64}$/u.test(commit) && await runGitText(root, [
-      'rev-parse', '--verify', '--quiet', `${commit}^{commit}`,
-    ]).catch((error) => {
-      if (error?.code === 'GIT_EXEC_FAILED') return '';
-      throw error;
-    });
+    const found = /^[0-9a-f]{7,64}$/u.test(commit) && await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
     if (!found) {
       throw new GenesisError('PASS_REQUEST_INVALID', `The ${pass.title} cannot start from "${commit}": `
         + 'name a commit of this repository by its hash.', { pass: pass.task });
+    }
+    // A run that reads every changed range starts from `inspect changes --since`, which takes only a commit in HEAD's
+    // history; the lighter run reads `git diff`, which takes any.
+    if (id === 'since' && await gitOrEmpty(root, ['merge-base', found, 'HEAD']) !== found) {
+      throw new GenesisError('PASS_REQUEST_INVALID', `The ${pass.title} cannot start from "${commit}": `
+        + 'name a commit in HEAD\'s history by its hash.', { pass: pass.task });
     }
     return { id, request: last, commit };
   }
@@ -361,7 +386,7 @@ function builtFrom(connected = []) {
 
 // What a pass run covers, for every pass alike; `connected` names the repositories the app is built from. Every run
 // works through its scope item by item as PASS LEDGER says, but the lighter run over a base a host chooses (`base`).
-function passRunScope(title, run, connected = []) {
+function passRunScope(title, run, connected = [], task = null) {
   if (run.id === 'whole') {
     return `This request is a ${title} run over the whole app: the project's own source in every subsystem`
       + `${builtFrom(connected)}, whoever changed it and whenever, worked through item by item as PASS LEDGER says. `
@@ -376,7 +401,9 @@ function passRunScope(title, run, connected = []) {
   if (run.id !== 'base') {
     return `This request is a ${title} run over the changes since commit `
       + `${run.commit}, ${from}, judged against the whole app and worked through item by item as PASS LEDGER says. `
-      + `Start from those changes: the ranges the Genesis \`inspect changes --since ${run.commit}\` operation lists, `
+      + `Start from those changes: the ranges the Genesis \`inspect changes --since ${run.commit}`
+      // The review leaves out the declared test files, as its inventory does.
+      + `${task === 'review' ? ' --pass review' : ''}\` operation lists, `
       + `each read with its context, or the whole app where it reports the fallback. ${OWN_SOURCE}`;
   }
   return `This request is a ${title} run over the changes since commit ${run.commit}, ${from}, judged against the `
@@ -423,6 +450,7 @@ async function ledgerGuidance(root, task, request) {
 function passPromptGuidance({ pass, stack, run, report, ledger, screenshots, connected }) {
   if (!pass) return null;
   return {
+    task: pass.task,
     title: pass.title,
     heading: pass.heading,
     text: stack[pass.field],
@@ -451,8 +479,11 @@ export async function requestedPasses({ projectRoot, request, rootMode = 'reposi
     const selected = masterSelection(lastParagraph(request), masterRuns(masterStart), masterOffered(support));
     if (selected) return { master: true, passes: selected.passes.map(({ task }) => task) };
   }
-  const pass = offered.find((entry) => requestedRun(ownPassRuns(entry, starts.get(entry.task), masterStart), request, entry));
-  return pass ? { master: false, passes: [pass.task] } : null;
+  for (const pass of offered) {
+    const runs = ownPassRuns(pass, starts.get(pass.task), masterStart);
+    if (requestedRun(runs, await shortCommitRequest(root, pass, request), pass)) return { master: false, passes: [pass.task] };
+  }
+  return null;
 }
 
 // The passes a Master pass runs: every pass the Genesis that serves the project runs, in the Master order.
@@ -768,9 +799,9 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
  * sends for it as written: the whole app, and the changes since its last completed run, both reading every file of
  * their scope. `sinceBase` holds the requests of a run over the changes since a base commit the host
  * chooses, `{base}` standing for the commit: `request`, and `deep` when the Genesis that serves the project runs the
- * pass (or null); those runs are never recorded. It is null when the pass cannot run there, except for a self-contained pass,
- * whose prompt needs nothing from that Genesis, and for a pass that runs only when a person names it (recommended
- * `on-request`), which a host never runs over a base. The top-level `unavailable` says why that Genesis runs no pass at
+ * pass (or null); those runs are never recorded. It is null for a pass that runs only when a person names it (recommended
+ * `on-request`), which a host never runs over a base, and when the pass cannot run there, except for a self-contained
+ * pass, whose prompt needs nothing from that Genesis. The top-level `unavailable` says why that Genesis runs no pass at
  * all, or is null.
  * `master` is the Master pass: the passes it runs, in its order, when its request names none; the passes it runs only
  * when its request names them (`onlyWhenNamed`); when it last finished and with which passes, why it cannot run, and
@@ -908,7 +939,7 @@ export async function generateProjectPrompt({
     }
   }
   const run = pass
-    ? requestedRun(runs, userRequest, pass) ?? await sinceCommitRun(root, pass, userRequest, ownRuns)
+    ? requestedRun(runs, await shortCommitRequest(root, pass, userRequest), pass) ?? await sinceCommitRun(root, pass, userRequest, ownRuns)
     : null;
   const masterGuidance = master
     ? await masterPromptGuidance({ root, request: userRequest, support: passSupport })
