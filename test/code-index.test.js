@@ -225,6 +225,31 @@ test('indexing starts the same processes at 3 files as at 300, and reads each fi
   assert.ok(work[3].readsPerFile.every((counts) => counts.length === 1), JSON.stringify(work[3].readsPerFile));
 });
 
+// 24 Dec 2026 (test pass): function queries were tested only as "at least 8 matches, each naming the word"; nothing
+// proved that every word must match, case aside, over the name, path, kind and visibility, nor that the matches listed
+// stop at 200 while the total counts them all.
+test('a function query lists functions matching every word, at most 200 of them, and counts them all', async (t) => {
+  const source = [
+    ...Array.from({ length: 205 }, (_, index) => `export function item${index}() { return ${index}; }`),
+    'function itemHelper() { return 0; }',
+    'export function other() { return 0; }',
+    '',
+  ].join('\n');
+  const root = await testProject(t, { stack: ['nodejs'], files: { 'src/items.js': source } });
+  const query = async (...queries) => {
+    const { totalMatches, matches } = await indexCodebase({ projectRoot: root, queries, write: false });
+    return { totalMatches, names: matches.map(({ name }) => name) };
+  };
+  // `other` matches by its path, src/items.js.
+  const all = await query('ITEM');
+  assert.equal(all.totalMatches, 207);
+  assert.deepEqual(all.names, Array.from({ length: 200 }, (_, index) => `item${index}`));
+  assert.deepEqual(await query('item', 'internal'), { totalMatches: 1, names: ['itemHelper'] });
+  assert.deepEqual(await query('item20', 'public'), { totalMatches: 6, names: ['item20', 'item200', 'item201', 'item202', 'item203', 'item204'] });
+  assert.deepEqual(await query('src/items.js', 'function', 'other'), { totalMatches: 1, names: ['other'] });
+  assert.deepEqual(await query(), { totalMatches: 0, names: [] });
+});
+
 test('the saved Machine City keeps each function and declaration once, so its size follows the code', async (t) => {
   const root = await testProject(t, {
     stack: ['nodejs'],
