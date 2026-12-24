@@ -7,6 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
+import { asDiagnostic, cliDiagnosticText, diagnosticText } from '../src/index/errors.js';
 import { initGitRepository, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
@@ -436,6 +437,21 @@ test('the CLI names the line and text of a Stack section entry it refuses', asyn
   assert.ok(failed.stderr.includes(`STACK_VERIFICATION_INVALID: ${where}`), failed.stderr);
   const checked = await runCliInProcess(['check', '--project-root', root]);
   assert.ok(checked.stdout.includes(`STACK_VERIFICATION_INVALID: ${where}`), checked.stdout);
+});
+
+// What the CLI prints for a failure: an error without a Genesis code is GENESIS_FAILED with its own words, and only a
+// Stack section entry is located, as session context locates every file it names.
+test('a failure becomes a diagnostic that keeps its words, and only a Stack entry gets its line', () => {
+  assert.deepEqual(asDiagnostic(new TypeError('Cannot read properties of undefined')),
+    { code: 'GENESIS_FAILED', message: 'Cannot read properties of undefined' });
+  assert.deepEqual(asDiagnostic('plain text'), { code: 'GENESIS_FAILED', message: 'plain text' });
+  assert.deepEqual(asDiagnostic({ code: 'SOME_CODE', message: '', details: { path: 'a.md' } }),
+    { code: 'SOME_CODE', message: 'SOME_CODE', details: { path: 'a.md' } });
+  const elsewhere = { message: 'Bad entry.', details: { path: 'genesis/blueprint.md', line: 3, observed: 'x' } };
+  assert.equal(diagnosticText(elsewhere), 'genesis/blueprint.md (line 3): Bad entry. Found: "x".');
+  assert.equal(cliDiagnosticText(elsewhere), 'Bad entry.');
+  assert.equal(diagnosticText({ message: 'genesis/blueprint.md is unreadable.', details: { path: 'genesis/blueprint.md' } }),
+    'genesis/blueprint.md is unreadable.', 'a message that names its file is not prefixed with it again');
 });
 
 // 24 Dec 2026: the CLI took -h or --help anywhere for the help, even among the words after --.
