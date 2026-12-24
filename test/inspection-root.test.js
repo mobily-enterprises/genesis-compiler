@@ -146,6 +146,14 @@ test('inspect tests lists the files under the declared test locations, and nothi
   const json = JSON.parse((await runCliInProcess(['inspect', 'tests', '--project-root', root, '--json'])).stdout);
   assert.deepEqual([json.inspection, json.declared, json.files], ['tests', true, declared.files]);
 
+  // Entries that would silently match nothing are refused: a `./` or `//` path, and a folder without its `/`.
+  const declared2 = await readFile(stack, 'utf8');
+  for (const [entry, phrase] of [['./test/', 'is not an entry'], ['test//fixtures/', 'is not an entry'], ['test', 'add its trailing `/`']]) {
+    await writeFile(stack, declared2.replace('- `test/`', `- \`${entry}\``));
+    await assert.rejects(inspectTests({ projectRoot: root }), (error) => error.code === 'TEST_LOCATIONS_INVALID'
+      && error.message.includes(phrase), entry);
+  }
+  await writeFile(stack, declared2);
   await writeFile(stack, (await readFile(stack, 'utf8')).replace('- `e2e/flow.spec.js`', '- e2e'));
   await assert.rejects(inspectTests({ projectRoot: root }), { code: 'TEST_LOCATIONS_INVALID' });
   await writeFile(stack, (await readFile(stack, 'utf8')).replace(/## Test locations[\s\S]*$/u, '## Test locations\n\n- Nothing.\n'));
