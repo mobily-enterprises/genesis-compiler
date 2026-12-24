@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import fsPromises, { chmod, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -81,6 +82,9 @@ test('inspect changes lists each changed range with its context, and falls back 
     { path: 'src/fresh.js', ranges: [{ start: 1, end: 4 }], changedLines: 4 });
 
   await assert.rejects(inspectChanges({ projectRoot: root, since: 'deadbeef' }), { code: 'CHANGES_COMMIT_INVALID' });
+  // A real commit outside HEAD's history is refused too: the changes since it are not this branch's.
+  const aside = (await git(root, ['commit-tree', 'HEAD^{tree}', '-m', 'Aside'])).stdout.trim();
+  await assert.rejects(inspectChanges({ projectRoot: root, since: aside }), { code: 'CHANGES_COMMIT_INVALID' });
   const missing = await runCliInProcess(['inspect', 'changes', '--project-root', root]);
   assert.equal(missing.code, 1);
   assert.match(missing.stderr, /requires --since <commit>/u);
@@ -157,14 +161,18 @@ test('inspect changes lists a changed or removed file whatever its name holds', 
     'src/my file.js': lines(40, 'spaced'),
     'src/say "hi".js': lines(5, 'quoted'),
     'src/old file.js': 'old\n',
+    // Git writes a control character in a name as an octal escape.
+    'src/bell\x01.js': lines(5, 'bell'),
   } });
   const base = await commitAll(root);
   await writeFile(path.join(root, 'src/my file.js'), lines(40, 'spaced').replace('spaced 20\n', 'changed 20\n'));
   await writeFile(path.join(root, 'src/say "hi".js'), lines(5, 'quoted').replace('quoted 3\n', 'changed 3\n'));
+  await writeFile(path.join(root, 'src/bell\x01.js'), lines(5, 'bell').replace('bell 2\n', 'changed 2\n'));
   await git(root, ['rm', '-q', 'src/old file.js']);
   await commitAll(root);
   const changes = await inspectChanges({ projectRoot: root, since: base });
   assert.deepEqual(changes.files, [
+    { path: 'src/bell\x01.js', ranges: [{ start: 1, end: 5 }], changedLines: 1 },
     { path: 'src/my file.js', ranges: [{ start: 10, end: 30 }], changedLines: 1 },
     { path: 'src/say "hi".js', ranges: [{ start: 1, end: 5 }], changedLines: 1 },
   ]);
@@ -199,6 +207,98 @@ test('inspect changes lists only removed files of the project\'s own source', as
   await git(root, ['rm', '-q', 'src/gone.js', 'genesis/notes.md', 'package-lock.json']);
   await commitAll(root);
   assert.deepEqual((await inspectChanges({ projectRoot: root, since: base })).deleted, ['src/gone.js']);
+});
+
+// 24 Dec 2026 (test pass): the review leaves out the declared test files, but it judged a removed one by the files
+// still on disk, so a removed test file was listed for the review to read.
+test('the review lists no removed declared test file', async (t) => {
+  const root = await testProject(t, { files: { 'src/gone.js': 'gone\n', 'test/gone.test.js': 'check\n', 'test/kept.test.js': 'check\n' } });
+  const stack = path.join(root, 'genesis/stack.md');
+  await writeFile(stack, `${await readFile(stack, 'utf8')}\n## Test locations\n\n- \`test/\`\n`);
+  const base = await commitAll(root);
+  await git(root, ['rm', '-q', 'src/gone.js', 'test/gone.test.js']);
+  await commitAll(root);
+  assert.deepEqual((await inspectChanges({ projectRoot: root, since: base, pass: 'review' })).deleted, ['src/gone.js']);
+  assert.deepEqual((await inspectChanges({ projectRoot: root, since: base })).deleted, ['src/gone.js', 'test/gone.test.js']);
+});
+
+// Genesis's own files (its Agent Skill copies and Codex hooks, tracked or not) and a folder the Stack discovers
+// packages in are never the project's own source, changed or removed; a file removed but not yet committed is removed.
+test('inspect changes leaves out Genesis\'s own files and package folders, and lists a removal not yet committed', async (t) => {
+  const own = ['.agents/skills/genesis-project/SKILL.md', '.codex/hooks.json', 'node_modules/kit/index.js'];
+  const root = await testProject(t, {
+    sections: [{ name: 'Package discovery', lines: ['### Discovery `npm`: Direct dependencies', '- Adapter: `npm`', '- Manifest: `package.json`', '- Package root: `node_modules`'] }],
+    files: { 'package.json': '{"dependencies":{"kit":"*"}}\n', '.codex/hooks.json': '{}\n', 'node_modules/kit/index.js': lines(5, 'kit'), 'src/kept.js': lines(5, 'kept'), 'src/dropped.js': lines(5, 'dropped'), 'src/removed.js': 'removed\n' },
+  });
+  await git(root, ['add', '--force', ...own]);
+  const base = await commitAll(root);
+  for (const file of own) await writeFile(path.join(root, file), lines(3, 'changed'));
+  await writeFile(path.join(root, 'src/kept.js'), lines(5, 'kept').replace('kept 2\n', 'changed 2\n'));
+  await git(root, ['rm', '-q', 'src/removed.js']);
+  await commitAll(root);
+  await rm(path.join(root, 'src/dropped.js'));
+  const changes = await inspectChanges({ projectRoot: root, since: base });
+  assert.deepEqual(changes.files, [{ path: 'src/kept.js', ranges: [{ start: 1, end: 5 }], changedLines: 1 }]);
+  assert.deepEqual(changes.deleted, ['src/dropped.js', 'src/removed.js']);
+  await git(root, ['rm', '-q', '--force', ...own]);
+  assert.deepEqual((await inspectChanges({ projectRoot: root, since: base })).deleted, ['src/dropped.js', 'src/removed.js']);
+});
+
+// A change that holds no line to read, such as a mode change or a binary file, lists nothing, committed or new.
+test('inspect changes lists no mode change and no binary file', async (t) => {
+  const root = await testProject(t, { files: { 'src/run.sh': lines(5, 'echo'), 'src/logo.png': Buffer.from([0x89, 0x50, 0x00, 0x0a]) } });
+  const base = await commitAll(root);
+  await chmod(path.join(root, 'src/run.sh'), 0o755);
+  await writeFile(path.join(root, 'src/logo.png'), Buffer.from([0x89, 0x50, 0x00, 0x0b]));
+  await commitAll(root);
+  await writeFile(path.join(root, 'src/new.png'), Buffer.from([0x00, 0x01, 0x0a]));
+  const changes = await inspectChanges({ projectRoot: root, since: base });
+  assert.deepEqual(changes.files, []);
+  assert.equal(changes.changedLines, 0);
+});
+
+// The line counts kept in the repository's Genesis cache: a corrupt file is counted again, an unwritable one leaves
+// the listing as it is, and counts of content no longer in the source are dropped once they outnumber the current.
+test('inspect changes keeps its line counts whatever their file holds or allows', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': lines(10, 'a'), 'src/b.js': lines(20, 'b') } });
+  const base = await commitAll(root);
+  await writeFile(path.join(root, 'src/a.js'), lines(10, 'a').replace('a 5\n', 'changed 5\n'));
+  await commitAll(root);
+  const cache = path.join((await git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).stdout.trim(), 'genesis-cache/source-lines/lines.json');
+  const expected = { path: 'src/a.js', ranges: [{ start: 1, end: 10 }], changedLines: 1 };
+  const first = await inspectChanges({ projectRoot: root, since: base });
+  assert.deepEqual(first.files, [expected]);
+  await writeFile(cache, '{"truncated": ');
+  const corrupt = await inspectChanges({ projectRoot: root, since: base });
+  assert.deepEqual([corrupt.files, corrupt.sourceLines], [[expected], first.sourceLines]);
+  const current = JSON.parse(await readFile(cache, 'utf8'));
+  const stale = Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`stale-${index}`, 1]));
+  await writeFile(cache, JSON.stringify({ ...current, ...stale }));
+  // A new count is written, and the stale ones, more than the current, go.
+  await writeFile(path.join(root, 'src/c.js'), lines(3, 'c'));
+  await commitAll(root);
+  const grown = await inspectChanges({ projectRoot: root, since: base });
+  assert.equal(grown.sourceLines, first.sourceLines + 3);
+  const kept = JSON.parse(await readFile(cache, 'utf8'));
+  assert.deepEqual(Object.keys(kept).filter((oid) => oid.startsWith('stale-')), []);
+  assert.ok(Object.keys(current).every((oid) => Object.hasOwn(kept, oid)), 'the current source keeps its counts');
+  // A cache that cannot be written leaves the listing as it is.
+  await rm(cache);
+  await writeFile(path.join(root, 'src/d.js'), lines(2, 'd'));
+  await commitAll(root);
+  const { rename } = fsPromises;
+  fsPromises.rename = async function readOnlyRename(from, to, ...rest) {
+    if (String(to) === cache) throw Object.assign(new Error('read-only file system'), { code: 'EROFS' });
+    return rename.call(this, from, to, ...rest);
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.equal((await inspectChanges({ projectRoot: root, since: base })).sourceLines, first.sourceLines + 5);
+  } finally {
+    fsPromises.rename = rename;
+    syncBuiltinESMExports();
+  }
+  await assert.rejects(readFile(cache), { code: 'ENOENT' });
 });
 
 // 24 Dec 2026 (review): inspect changes' processes and reads at a few changed files and at a realistic number. It
