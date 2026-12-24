@@ -254,8 +254,8 @@ function passRuns(pass, since) {
 
 // A pass's own runs, whose requests make a prompt the pass: its runs, from where its run since its last completed one
 // starts (`since`), and, once a Master pass has completed, its run over the changes since the commit the Master pass
-// counts from (`masterStart`), with the request form of the pass's own run since a commit, which a Master pass since
-// then gives it.
+// counts from (`masterStart`), with the request form of the pass's own run since a commit, which a Master pass begun
+// by an earlier Genesis gave a pass with no record of its own (one now gives such a pass its whole run).
 function ownPassRuns(pass, since, masterStart) {
   return [
     ...passRuns(pass, since),

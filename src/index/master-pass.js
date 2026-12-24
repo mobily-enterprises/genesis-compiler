@@ -1,5 +1,6 @@
 import { GenesisError } from './errors.js';
 import { MASTER_PASS, runRequest } from './passes.js';
+import { spokenList } from './utils.js';
 
 // A name as a request may give it: in any case, a hyphen and a space alike, with or without a last "pass".
 const nameKey = (name) => name.toLowerCase().replace(/[-\s]+/gu, ' ').trim().replace(/ pass$/u, '');
@@ -55,15 +56,24 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger, 
   const scope = run.commit
     ? `over the changes since commit ${run.commit}, the commit of its last completed run, judged against the whole app`
     : 'over the whole app';
+  // Over the changes, each pass reads its own diff since the commit it was recorded at; a pass with no such commit (none
+  // recorded, or none in this history) has no completed run to count from, so it runs its whole run.
+  const sinceOf = (pass) => (run.commit ? since.get(pass.task) ?? null : null);
+  const whole = run.commit ? passes.filter((pass) => !sinceOf(pass)) : [];
+  const one = whole.length === 1;
   return [
     `This request is a ${MASTER_PASS.title} ${scope}. It runs these passes one after another, in this`,
     'order, each as that pass\'s own run: generate its prompt with the Genesis `prompt` operation and the exact',
     `request below, as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\` says, and follow it in full before the`,
     'next pass starts.',
     '',
-    // Over the changes, each pass reads its own diff: the changes since the commit it was recorded at, where it has one.
-    ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${runRequest(pass, run.commit && (since.get(pass.task) ?? run.commit))}"\``),
+    ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${runRequest(pass, sinceOf(pass))}"\``),
     '',
+    ...(whole.length ? [
+      `${spokenList(whole.map(({ title }) => title))} ${one ? 'has' : 'have'} no completed run of ${one ? 'its' : 'their'} own in this history to`,
+      `count from, so ${one ? 'it runs' : 'each runs'} over the whole app, its whole run as listed, never only the ${MASTER_PASS.title}'s changes.`,
+      '',
+    ] : []),
     ...(reordered ? [
       `The request named them in another order (${named.map(({ title }) => title).join(', ')}); they run in the order`,
       'above, which keeps each pass starting from work the earlier lenses already checked. Tell the person so, with',
@@ -76,8 +86,8 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger, 
     ] : []),
     'Once a pass is done (committed, its checks passing, marked done in the Master ledger), the next pass starts:',
     'there are no catch-ups, and no earlier pass runs again within this Master pass. Earlier passes see newer code when the person runs the Master pass again later: each',
-    'pass then reads only its diff since the commit it was recorded at, and whether to run it again is the person\'s',
-    'call.',
+    'pass then reads only its diff since the commit it was recorded at (a pass with none runs over the whole app), and',
+    'whether to run it again is the person\'s call.',
     '',
     ...(passes.some(({ screenshots }) => screenshots) ? [
       'No run of this Master pass deletes screenshots of the current commit; the Master pass deletes every screenshot at',

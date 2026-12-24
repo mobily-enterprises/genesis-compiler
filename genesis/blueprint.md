@@ -372,7 +372,7 @@ the project's source. Once a pass is done in the Master ledger, the Master pass 
 straight to the next one: earlier passes do not catch up on later passes'
 changes within it. They see newer code when the person runs the Master pass
 again later, each pass then reading only its changes since its own recorded
-commit, and whether to do so is the person's call. A run works its changed
+commit, a pass with none running over the whole app, and whether to do so is the person's call. A run works its changed
 ranges out again right before reading each part, never trusting the line
 numbers its checklist was written with. Each pass is recorded at the
 commit it saw through, a pass that never settled keeps its old record, and

@@ -369,10 +369,14 @@ end, only with the person's OK. It is explicit, like every pass.
 Once a Master pass is committed, it also offers **Since last completed**:
 `Master pass: the changes since commit <commit>, judged against the whole
 app.`, or `Master pass (<names>): …` for chosen passes. Each pass then runs
-over the changes since the commit it was recorded at (the Master pass's where it
-has none), with the request `<Title>: the changes since commit <commit>, judged
-against the whole app.`, the form of the pass's own run since its last completed
-one, which that pass's prompt recognises as its own run. Its ledger holds every
+over the changes since the commit it was recorded at, with the request
+`<Title>: the changes since commit <commit>, judged against the whole app.`,
+the form of the pass's own run since its last completed one, which that pass's
+prompt recognises as its own run. A pass with no recorded commit in this
+history (never recorded, as when it was not part of the last Master pass and
+never ran on its own) has no completed run to count from: it runs its whole
+run over the whole app, never only the Master pass's changes, and the `MASTER
+PASS` section says so. Its ledger holds every
 changed or added range; its checklist adds the code those changes call, are
 called by or replace; and, for
 each change, a cross-check against the whole app for what elsewhere already
@@ -641,8 +645,8 @@ pass is done in the Master ledger, the next pass starts from the commit it finis
 at, and no earlier pass runs again within that Master pass. Earlier passes see
 newer code when the person runs the Master pass again later: each pass then
 reads only its diff since the commit it was recorded at (the Master pass's
-`MASTER PASS` section gives each pass its own commit), and whether to run it
-again is the person's call. A run's own commits move the lines below them, so
+`MASTER PASS` section gives each pass its own commit; a pass with none runs
+over the whole app), and whether to run it again is the person's call. A run's own commits move the lines below them, so
 a run since a commit never trusts the line numbers its checklist was written
 with: right before reading each part it lists the ranges again (same `--since`
 commit), which works them out in the code as it is now, and reads them there.

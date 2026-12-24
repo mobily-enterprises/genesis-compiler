@@ -1889,25 +1889,36 @@ test('a recorded Master pass offers a run since it that runs each pass over thos
     files: 1,
     lines: 2,
   });
-  // Its passes run over the same changes, each its own run, which each pass recognises. Deslop and the Security pass
-  // count from where the Master pass does, so for them that request is also their own run since their last completed
-  // one, and reads as that.
+  // Its passes run, each its own run, which each pass recognises. Deslop and the Security pass count from where the
+  // Master pass does, so for them that request is their own run since their last completed one, and reads as that.
+  // 24 Dec 2026 (review, the owner's answer to question 6): every other pass has no completed run of its own to count
+  // from, so it runs over the whole app, its whole run, and the MASTER PASS section says so. Until then it ran over the
+  // Master pass's changes only and was then recorded as if it had covered the whole app; this test pinned that.
   const prompt = await masterPrompt(root, since.request);
   assert.match(prompt, new RegExp(`This request is a Master pass over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app\\.`, 'u'));
   const listed = masterList(prompt);
   assert.deepEqual(listed.map(({ task }) => task), MASTER_UNNAMED);
+  const whole = listed.filter(({ task }) => !['deslop', 'security-pass'].includes(task));
+  const titles = whole.map(({ title }) => title);
+  assert.ok(prompt.replace(/\s+/gu, ' ').includes(`${titles.slice(0, -1).join(', ')} and ${titles.at(-1)} have no completed run of their own in this history to count from, so each runs over the whole app, its whole run as listed, never only the ${MASTER_PASS.title}'s changes.`));
   for (const { title, task, request } of listed) {
-    assert.equal(request, `${title}: the changes since commit ${commit}, judged against the whole app.`);
+    const own = ['deslop', 'security-pass'].includes(task);
+    assert.equal(request, own ? `${title}: the changes since commit ${commit}, judged against the whole app.` : PASSES.find((pass) => pass.task === task).request, task);
     const pass = (await generatePrompt({ projectRoot: root, task, request })).prompt;
-    const from = ['deslop', 'security-pass'].includes(task) ? 'the commit of its last completed run' : 'the commit of the last completed Master pass';
-    assert.match(pass, new RegExp(`PASS RUN\n\nThis request is a ${title} run over the changes since commit ${commit}, ${from}, judged against the whole app`, 'u'), task);
-    // 24 Dec 2026 (review): the review's ranges leave out the declared test files, as its PASS LEDGER says, so its
-    // PASS RUN names the same listing, with `--pass review`.
-    const listing = `\`inspect changes --since ${commit}${task === 'review' ? ' --pass review' : ''}\` operation lists`;
-    assert.ok(pass.includes(`Start from those changes: the ranges the Genesis ${listing}`), task);
-    assert.match(pass, /\nPASS LEDGER\n/u, task);
     assert.doesNotMatch(pass, PASS_RECORD, task);
+    assert.match(pass, /\nPASS LEDGER\n/u, task);
+    if (!own) {
+      assert.match(pass, new RegExp(`PASS RUN\n\nThis request is a ${title} run over the whole app`, 'u'), task);
+      continue;
+    }
+    assert.match(pass, new RegExp(`PASS RUN\n\nThis request is a ${title} run over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app`, 'u'), task);
+    assert.ok(pass.includes(`Start from those changes: the ranges the Genesis \`inspect changes --since ${commit}\` operation lists`), task);
   }
+  // A pass's run since the Master pass's commit, asked for on its own, still reads as that run: the review's ranges
+  // leave out the declared test files, as its PASS LEDGER says, so its PASS RUN names that listing, with `--pass review`.
+  const review = (await generatePrompt({ projectRoot: root, task: 'review', request: `Review: the changes since commit ${commit}, judged against the whole app.` })).prompt;
+  assert.match(review, new RegExp(`This request is a Review run over the changes since commit ${commit}, the commit of the last completed Master pass,`, 'u'));
+  assert.ok(review.includes(`Start from those changes: the ranges the Genesis \`inspect changes --since ${commit} --pass review\` operation lists`));
   // Their own runs since their last completed ones are the very requests the Master pass gives them: one request form,
   // recognised either way.
   const passes = (await inspectPasses({ projectRoot: root })).passes;
@@ -1963,14 +1974,15 @@ test('the Master pass goes straight to the next pass, with no catch-ups, and log
     // 24 Dec 2026 (review): "done and recorded" used one word for the ledger and for the pass record, which only the
     // person's declaration writes.
     'Once a pass is done (committed, its checks passing, marked done in the Master ledger), the next pass starts: there are no catch-ups, and no earlier pass runs again within this Master pass.',
-    'Earlier passes see newer code when the person runs the Master pass again later: each pass then reads only its diff since the commit it was recorded at, and whether to run it again is the person\'s call.',
+    // 24 Dec 2026 (review, question 6): a pass with no recorded commit runs over the whole app.
+    'Earlier passes see newer code when the person runs the Master pass again later: each pass then reads only its diff since the commit it was recorded at (a pass with none runs over the whole app), and whether to run it again is the person\'s call.',
     'Log every step with the Genesis `passes log master-pass` operation',
   ]) assert.ok(prompt.includes(sentence), sentence);
   assert.match(prompt, /keeps the run's status beside it, at `[^`]+\/genesis\/passes\/master-pass\.json`\./u);
   assert.match(prompt, /The Master pass adds only the order, the\scheckpoint between/u);
   const skill = flatText(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
   assert.ok(skill.includes('5. Go straight to the next pass. There are no catch-ups: no earlier pass runs again within this Master pass.'), 'skill step');
-  assert.ok(skill.includes('Running the Master pass again later is how earlier passes see newer code: each pass then reads only its diff since the commit it was recorded at, and whether to run it again is the person\'s call.'), 'skill later run');
+  assert.ok(skill.includes('Running the Master pass again later is how earlier passes see newer code: each pass then reads only its diff since the commit it was recorded at (a pass with none runs over the whole app), and whether to run it again is the person\'s call.'), 'skill later run');
   assert.ok(skill.includes('When the Master pass is recorded, each pass counts from its own seen-through commit, and a pass that never settled keeps its old entry.'));
   for (const text of [prompt, skill]) assert.doesNotMatch(text, /catch up|catch-up (round|run)|catch-up-(start|end)|- \[[ ~x]\] Catch-ups|at most 3 rounds/iu);
   for (const kind of ['start', 'pass-start', 'pass-end', 'item-done', 'finding', 'fix', 'settled', 'bounce', 'question', 'answer', 'skipped', 'whole-suite', 'end']) {

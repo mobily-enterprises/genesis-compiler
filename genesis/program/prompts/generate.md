@@ -94,7 +94,8 @@ write the status folded from every event (`genesis.pass-run.v1`), which
 `inspectPassRun()` and `genesis inspect run` read, measuring each pass's `behindBy` against HEAD on each read (a
 logged step measures it only on `settled`, `pass-end` and `end`, and writes it null otherwise); a `pass-end` ends the pass's open run of the kind it names or
 is refused. The Master pass has no catch-ups: once a pass is done in the Master ledger the next starts, and its run over the
-changes gives each pass its own request since the commit that pass was recorded at;
+changes gives each pass its own request since the commit that pass was recorded at, and a pass with no recorded commit in
+this history its whole run, which the MASTER PASS section says;
 recording it without `--at` or `--seen` takes each settled pass's seen-through commit from that status, read by
 `loggedPassRun()` from the events alone, when that run named every pass recorded, and leaves out the passes it skipped;
 `shots handover` reads the run's state the same way, so neither pays Git processes per pass.

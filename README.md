@@ -856,7 +856,8 @@ declared finished, it and every pass it ran are recorded; a pass with questions
 for the person stops it there until they are answered; a ledger lets an
 interrupted Master pass continue, and one combined report covers every pass.
 Once a Master pass is declared finished, it also offers a run over the changes
-since then: each pass reads its own diff since the commit it was recorded at,
+since then: each pass reads its own diff since the commit it was recorded at
+(a pass with none runs over the whole app),
 the code those changes call or replace, and the whole app for what they
 duplicate or leave dead.
 
