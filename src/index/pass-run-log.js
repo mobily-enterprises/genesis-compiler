@@ -312,7 +312,8 @@ function checkedRun(run) {
 /**
  * Logs one step of a pass's or a Master pass's run: the event is checked, given its time and number, appended to the
  * run's events file, and the run's status is folded again from every event and written whole, both in Git's own
- * directory, each pass's `behindBy` measured only on `settled`, `pass-end` and `end`. A `start` event begins the run's files afresh. Returns the event as stored and the status.
+ * directory, each pass's `behindBy` measured only on `settled`, `pass-end` and `end`. A `start` event begins the run's
+ * files afresh. Returns the event as stored and the status.
  */
 export async function logPassRunEvent({ projectRoot, rootMode = 'repository', run, event, now = new Date() } = {}) {
   checkedRun(run);
