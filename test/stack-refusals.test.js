@@ -136,6 +136,14 @@ for (const executable of ['/usr/bin/npm', '../bin/check', 'bin/../../check', 'np
   });
 }
 
+// A NUL byte would cut an argument short where the command starts, so any value holding one is refused, not only the
+// executable.
+test('a Verification argument holding a NUL byte is refused', () => {
+  assert.throws(() => parseStackVerificationLines(['- Verify `check`: `npm` `te\0st`'], { path: 'genesis/stack.md' }), (error) => (
+    error.code === 'STACK_VERIFICATION_INVALID' && error.message.startsWith('A verification executable must be')
+      && error.details.command === 'npm' && error.details.line === 1));
+});
+
 test('a Verification executable from the PATH or inside the project is accepted', () => {
   assert.deepEqual(parseStackVerificationLines(['- Verify `unit`: `npm` `test`', '- Verify `own`: `bin/check` `--all`'])
     .map(({ argv }) => argv[0]), ['npm', 'bin/check']);
