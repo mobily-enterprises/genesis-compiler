@@ -321,6 +321,17 @@ test('engineering requirements refuse Markdown headings outside fenced code and 
   assert.equal(parseEngineeringSource(source(fenced)).requirements, fenced);
 });
 
+// 24 Dec 2026 (test pass): no test held requirements to their 64 KiB cap, which engineering and collaboration share.
+test('engineering requirements are refused past 64 KiB and kept at it', () => {
+  const source = (requirements) => `# Engineering approach\n\n## Profile\n\n- \`focused.v1\`\n\n## Project requirements\n\n${requirements}\n`;
+  const atCap = `- ${'a'.repeat(64 * 1024 - 2)}`;
+  assert.equal(parseEngineeringSource(source(atCap)).requirements, atCap);
+  assert.throws(
+    () => parseEngineeringSource(source(`${atCap}a`)),
+    { code: 'ENGINEERING_INVALID', message: 'Project engineering requirements exceed 64 KiB.' },
+  );
+});
+
 test('engineering selection repairs a recorded profile this Genesis does not know, keeping the requirements', async (t) => {
   const root = await testProject(t);
   await writeFile(path.join(root, 'genesis/engineering.md'), [
