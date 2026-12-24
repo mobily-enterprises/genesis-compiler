@@ -198,6 +198,9 @@ test('every Program refusal names the module, its line, what to change and where
     [module('- Main: `src/forms.js`\n- `./src/forms.js`'), 'PROGRAM_INVALID', 7, ['cites `src/forms.js` again (first on line 6)']],
     [module('- Main: `src/forms.js`\n- `../outside.js`'), 'PROGRAM_INVALID', 7, ['cites `../outside.js`, which is outside the project', '- `path/to/source`']],
     [module('- Main: `/etc/forms.js`'), 'PROGRAM_INVALID', 6, ['cites `/etc/forms.js`, which is outside the project']],
+    // 24 Dec 2026 (test pass): a path that is not canonical (a backslash, a NUL) had no test.
+    [module('- Main: `src\\forms.js`'), 'PROGRAM_INVALID', 6, ['cites `src\\forms.js`, which is outside the project']],
+    [module('- Main: `src/forms.js\0`'), 'PROGRAM_INVALID', 6, ['cites `src/forms.js\0`, which is outside the project']],
     [module('- `src/forms.js`'), 'PROGRAM_MAIN_REQUIRED', 5, ['has no Main source bullet', '- Main: `path/to/source`']],
     [module('- Main: `src/forms.js`\n- Main: `src/forms.js`'), 'PROGRAM_MAIN_REQUIRED', 7, ['second Main source bullet (the first is on line 6)', '- Main:']],
     [module('- Main: `src/forms.js`', ''), 'PROGRAM_INVALID', 8, ['`## Public contract` is empty']],
