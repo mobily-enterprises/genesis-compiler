@@ -41,6 +41,15 @@
 - The Codex discovery hook on Windows runs `genesis` only when PowerShell finds
   it, so a machine without Genesis starts sessions with no command-not-found
   error.
+- A Claude session's parts share part 1's render even without a host session
+  resolver, reading the session id from their own hook input (bounded at one
+  second); before, every part without a resolver rendered the whole guide.
+- A Blueprint's fenced code block may hold a `# Blueprint` line; it was refused
+  as a second title.
+- A `## Test locations` entry with a doubled trailing slash (`test//`), which
+  matched no file, is refused.
+- genesis-stack: Django's proposed parallel Verification drops `--keepdb`, which
+  kept stale per-worker database copies after a new migration.
 
 ## 1.10.69
 
