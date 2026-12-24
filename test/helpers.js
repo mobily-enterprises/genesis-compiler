@@ -9,10 +9,31 @@ import { promisify } from 'node:util';
 
 import { syncProjectSkills } from '../src/index/agent-skills.js';
 import { COLLABORATION_SKELETON_SOURCE } from '../src/index/collaboration.js';
+import {
+  HOST_CONTEXT_INPUT_ENV, HOST_CONTEXT_RESOLVER_DATA_ENV, HOST_CONTEXT_RESOLVER_ENV, SESSION_CONTEXT_INSTALLED_ENV,
+} from '../src/index/host-context-resolver.js';
 import { CURRENT_PROJECT_FORMAT_VERSION } from '../src/index/project-format.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 
 const exec = promisify(execFile);
+
+// What a host session sets for its hooks. A suite run inside one (a Genesis-hosted session) would otherwise send the
+// tests' hooks, in process, in the processes they start and in the OpenCode plugin, to that session's real resolver,
+// so every test file starts without them, and a test that needs one sets it.
+export const HOST_CONTEXT_VARIABLES = Object.freeze([
+  HOST_CONTEXT_RESOLVER_ENV, HOST_CONTEXT_RESOLVER_DATA_ENV, HOST_CONTEXT_INPUT_ENV, SESSION_CONTEXT_INSTALLED_ENV,
+  'GENESIS_TURN_CONTEXT_ENABLED',
+]);
+for (const name of HOST_CONTEXT_VARIABLES) delete process.env[name];
+
+// The Git configuration the tests' own Git commands read, as Genesis's own Git calls do (src/index/process.js runGit):
+// none of the machine's or account's, so a global commit.gpgsign, core.hooksPath, init.templateDir or excludes file
+// changes no test. Every Git command a test file starts inherits it.
+export const OWN_GIT_ENVIRONMENT = Object.freeze({
+  GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+});
+Object.assign(process.env, OWN_GIT_ENVIRONMENT);
 // Node's own spawn, kept when this module loads: a test that refuses Node's process starts still runs its host
 // starters' commands with it.
 const nodeSpawn = spawn;

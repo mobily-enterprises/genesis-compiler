@@ -7,6 +7,8 @@ import test, { after } from 'node:test';
 import { promisify } from 'node:util';
 import { addStack, applyTemplate, check, initialize, inspectProject, listTemplates } from '../src/index.js';
 import { resolveTemplate } from '../src/index/template-catalog.js';
+// Loaded for its Git isolation: this file's own Git commands read none of the machine's configuration.
+import './helpers.js';
 
 const exec = promisify(execFile);
 const stackPackages = ['genesis-stack'];

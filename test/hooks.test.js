@@ -14,7 +14,7 @@ import {
 import { projectSessionContext } from '../src/index/session-context.js';
 import { inspectClaudeHooks, installClaudeHooks } from '../src/index/claude-hooks.js';
 import { GenesisProjectGuidance } from '../plugins/opencode/project-guidance.js';
-import { hostStarter, initGitRepository, runCliInProcess, testProject } from './helpers.js';
+import { HOST_CONTEXT_VARIABLES, OWN_GIT_ENVIRONMENT, hostStarter, initGitRepository, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -242,9 +242,11 @@ test('init installs Claude lifecycle hooks with native context output', async (t
     assert.deepEqual(Object.keys(hook), ['type', 'command', 'timeout']);
   }
   const fallback = claude.hooks.SessionStart[0].hooks[0].command.match(/; else (.+); fi$/u)[1];
-  const { stdout } = await exec('/bin/sh', ['-c', fallback], { cwd: packageRoot });
-  assert.match(stdout, /This is a Genesis-enriched project/u);
-  assert.ok(stdout.length < 10000);
+  if (process.platform !== 'win32') {
+    const { stdout } = await exec('/bin/sh', ['-c', fallback], { cwd: packageRoot });
+    assert.match(stdout, /This is a Genesis-enriched project/u);
+    assert.ok(stdout.length < 10000);
+  }
   assert.equal(claude.hooks.SessionStart[0].hooks.length, 4);
   assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'current');
   assert.deepEqual((await installClaudeHooks({ projectRoot: root })).changedFiles, []);
@@ -423,6 +425,27 @@ test('OpenCode uses the request directory and rerenders only for new or compacte
   const hostInstalled = { system: [] };
   await plugin['experimental.chat.system.transform']({ sessionID: 'session-3' }, hostInstalled);
   assert.deepEqual(hostInstalled.system, []);
+});
+
+// 24 Dec 2026 (review): run inside a hosted session, the hook tests sent their hooks to that session's real resolver,
+// and the Codex turn hook test failed under its GENESIS_TURN_CONTEXT_ENABLED=0; the tests' own Git commands read the
+// account's Git configuration, such as a global commit.gpgsign or core.hooksPath.
+test('the test helpers leave no host context or Git configuration of the session running the suite', async (t) => {
+  const names = [...HOST_CONTEXT_VARIABLES, ...Object.keys(OWN_GIT_ENVIRONMENT)];
+  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  for (const name of HOST_CONTEXT_VARIABLES) process.env[name] = name === 'GENESIS_TURN_CONTEXT_ENABLED' ? '0' : '/host/resolver';
+  process.env.GIT_CONFIG_GLOBAL = '/home/someone/.gitconfig';
+  delete process.env.GIT_CONFIG_NOSYSTEM;
+  // A fresh load of the helpers, as each test file's own load is.
+  await import(`./helpers.js?host-session=${Date.now()}`);
+  assert.deepEqual(HOST_CONTEXT_VARIABLES.filter((name) => name in process.env), []);
+  assert.deepEqual(Object.fromEntries(Object.keys(OWN_GIT_ENVIRONMENT).map((name) => [name, process.env[name]])), OWN_GIT_ENVIRONMENT);
 });
 
 test('hook CLI exposes only discovery, session, and turn context', async (t) => {

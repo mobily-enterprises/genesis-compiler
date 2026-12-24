@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { promisify } from 'node:util';
 
 import { classifyProjectKind } from '../src/index/project-files.js';
-
-const exec = promisify(execFile);
+import { initGitRepository } from './helpers.js';
 
 test('project kind ignores Genesis setup and dependency files but detects implementation', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-project-kind-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await exec('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
 
   const setupFiles = {
     '.agents/skills/genesis-project/SKILL.md': '# Skill\n',

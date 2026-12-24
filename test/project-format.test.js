@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { promisify } from 'node:util';
 import { inspectProject, inspectProjectFormat } from '../src/index.js';
 import { CURRENT_PROJECT_FORMAT_VERSION } from '../src/index/project-format.js';
-
-const exec = promisify(execFile);
+import { initGitRepository } from './helpers.js';
 
 async function project(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-format-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await exec('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
   return root;
 }
 
