@@ -46,7 +46,8 @@ export const GENESIS_DERIVED_ARTIFACTS = Object.freeze([
   }),
 ]);
 
-// Both Cities are rebuilt from the working tree, so projects ignore them.
+// Every derived artifact (both Cities and the call web) is rebuilt from the
+// working tree, so projects ignore them.
 export const GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES = Object.freeze(
   GENESIS_DERIVED_ARTIFACTS.map(({ path: artifactPath }) => `/${artifactPath}`),
 );
