@@ -1932,12 +1932,16 @@ test('a recorded Master pass offers a run since it that runs each pass over thos
   await commitAll(root, 'Master pass the whole app');
   await mkdir(path.join(root, 'src'), { recursive: true });
   await writeFile(path.join(root, 'src/change.js'), 'one\ntwo\n');
+  // Neither a lockfile, a binary file, a link nor Genesis's own record is the project's own source.
+  await writeFile(path.join(root, 'package-lock.json'), '{\n}\n');
+  await writeFile(path.join(root, 'src/logo.png'), Buffer.from([0x89, 0x50, 0x00, 0x0a]));
+  await symlink('change.js', path.join(root, 'src/alias.js'));
   await commitAll(root, 'A change');
   master = await masterOf(root);
   const since = master.runs[1];
   const commit = since.commit;
   assert.ok(started.startsWith(commit));
-  // Sized by the files its changes touch.
+  // Sized by the files its changes touch that are the project's own source.
   assert.deepEqual(since, {
     id: 'since-last',
     label: `Since last completed (${commit}, 2 commits; 1 files, 2 lines)`,
