@@ -18,7 +18,10 @@ test('owned public barrels resolve named, aliased and wildcard exports to exact 
   const root = await testProject(t, { sections: [discovery], files: {
     'package.json': '{"dependencies":{"voice":"file:packages/voice","external":"*"}}',
     'packages/voice/package.json': '{"name":"voice","exports":{"./client":"./index.js"}}',
-    'packages/voice/index.js': 'export { useVoice } from "./voice.js"; export { createBinding as bind } from "./binding.js"; export { default as VoiceHost } from "./VoiceHost.vue"; export { default as load } from "./default.js"; export * from "./barrel.js"; export * as internals from "./voice.js";',
+    'packages/voice/index.js': 'export { useVoice } from "./voice.js"; export { createBinding as bind } from "./binding.js"; export { default as VoiceHost } from "./VoiceHost.vue"; export { default as load } from "./default.js"; export * from "./barrel.js"; export * as internals from "./voice.js"; export * from "./clash-a.js"; export * from "./clash-b.js";',
+    // Two files declare `clash`: the name is ambiguous, so neither declaration is the package's `clash`; `onlyA` stays.
+    'packages/voice/clash-a.js': 'export function clash() { return "a"; } export function onlyA() {}',
+    'packages/voice/clash-b.js': 'export function clash() { return "b"; }',
     'packages/voice/voice.js': 'export const INTERNAL_KEY = "voice"; export function useVoice(runtime) { return runtime; }',
     'packages/voice/binding.js': 'export function createBinding(runtime, view = {}) { return view; } export function helper() {}',
     'packages/voice/VoiceHost.vue': '<template><button>Voice</button></template>',
@@ -32,7 +35,8 @@ test('owned public barrels resolve named, aliased and wildcard exports to exact 
   const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
   validateArchitectureFacts(facts);
   const surface = facts.packages.find(entry => entry.name === 'voice').entryPoints[0].symbols;
-  assert.deepEqual(surface.map(symbol => symbol.name).sort(), ['VoiceHost', 'bind', 'load', 'ready', 'useVoice']);
+  assert.deepEqual(surface.map(symbol => symbol.name).sort(), ['VoiceHost', 'bind', 'load', 'onlyA', 'ready', 'useVoice']);
+  assert.equal(surface.some(symbol => symbol.name === 'clash'), false, 'a name two files export is left out');
   const bind = surface.find(symbol => symbol.name === 'bind');
   assert.deepEqual(bind.parameters, ['runtime', 'view = {}']);
   assert.equal(bind.sourceFile, 'packages/voice/binding.js');
