@@ -1994,7 +1994,7 @@ test('inside a Master pass no pass starts a whole run of the suite; the person d
   // 24 Dec 2026 (review): a Test pass on its own was told both to run only focused checks until the end and to start
   // with a whole run that needs no OK; its measurement is the exception, said where the rule is.
   assert.ok(testPass.includes('Outside a Master pass, the Test pass\'s own measurement before and after its work is part of the pass the person asked for.'), 'PASS REPORT exception');
-  assert.ok((await read('test-pass')).includes('Apart from its own measurement ("Measure the run"), the whole suite runs once, at the end, only with the person\'s OK, as `PASS REPORT` says;'), 'test pass closing');
+  assert.ok((await read('test-pass')).includes('until the end, run focused checks only. The pass\'s own measurement ("Measure the run") is the one exception: it is part of the pass the person asked for.'), 'test pass closing');
 });
 
 // 21 Dec 2026: BeePollen's Master pass kept its own steps.json so its page could say "Step 2 of 6 · 64% of this pass";

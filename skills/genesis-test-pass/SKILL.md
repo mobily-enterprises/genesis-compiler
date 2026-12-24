@@ -51,7 +51,7 @@ When the prompt has a `PASS RUN` section, the request is one of the pass's own
 runs (the whole app, or the changes since a commit, judged against the whole
 app: since its last completed run, since the last completed Master pass, or
 since a commit the request names) or a run over the changes since a base commit
-a host chose, and its scope is the one that section states, whatever the
+the request names, and its scope is the one that section states, whatever the
 defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
 section; follow it with "Pass ledger" below.
 
@@ -426,9 +426,10 @@ its longest single run.
 
 The pass never records itself: it ends with its report. It is finished only when
 the person, or the host on their behalf, declares it finished, which records it.
-Apart from its own measurement ("Measure the run"), the whole suite runs once,
-at the end, only with the person's OK, as `PASS REPORT` says; until the end,
-run focused checks only. Work as the engineering
+The whole suite runs once, at the end, only with the person's OK, as `PASS
+REPORT` says; until the end, run focused checks only. The pass's own
+measurement ("Measure the run") is the one exception: it is part of the pass
+the person asked for. Work as the engineering
 approach's "Your own test loop" says: fix in groups, run the narrow files that
 cover each group once, then lint and the tests covering the pass's changes in
 one run, and leave the full run to the pass's end.

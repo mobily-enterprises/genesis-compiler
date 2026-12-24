@@ -50,7 +50,7 @@ When the prompt has a `PASS RUN` section, the request is one of the pass's own
 runs (the whole app, or the changes since a commit, judged against the whole
 app: since its last completed run, since the last completed Master pass, or
 since a commit the request names) or a run over the changes since a base commit
-a host chose, and its scope is the one that section states, whatever the
+the request names, and its scope is the one that section states, whatever the
 defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
 section; follow it with "Pass ledger" below.
 
