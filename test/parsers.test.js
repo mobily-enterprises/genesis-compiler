@@ -141,6 +141,7 @@ test('CLI parser management works outside a project and verifies a relocated ins
   assert.equal(JSON.parse(checked.stdout).status, 'ready');
   await assert.rejects(exec(process.execPath, [cli, 'parsers', 'verify', '--all', '--directory', relocated], options), /PARSER_NOT_INSTALLED/u);
   await assert.rejects(exec(process.execPath, [cli, 'parsers', 'install', 'python', '--all'], options), /PARSER_SELECTION_INVALID/u);
+  await assert.rejects(installParsers({ directory: f.directory, environment: f.environment }), { code: 'PARSER_SELECTION_REQUIRED', message: 'Name a parser or use --all.' });
   await assert.rejects(exec(process.execPath, [cli, 'parsers', 'install', 'unknown'], options), /PARSER_UNKNOWN/u);
 });
 
@@ -193,6 +194,10 @@ test('an explicit install replaces a damaged installation and keeps it aside; au
   await rm(path.join(installed, 'node_modules/@ast-grep/lang-python/index.js'));
   const fix = 'Run genesis parsers install python to replace it; the damaged copy is kept beside it.';
   await assert.rejects(verifyParsers(options), error => error.code === 'PARSER_INSTALL_INVALID' && error.message.endsWith(fix));
+  // The listing names it invalid, with the same instruction, instead of failing the whole list.
+  const damagedEntry = (await listParsers(options)).parsers.find(parser => parser.language === 'python');
+  assert.equal(damagedEntry.status, 'invalid');
+  assert.ok(damagedEntry.message.endsWith(fix), damagedEntry.message);
   const { prepareCodeParsers } = await import('../src/index/code-indexers/parsers.js');
   const automatic = await prepareCodeParsers(['python'], { environment: f.environment });
   assert.equal(automatic.errors.python.code, 'PARSER_INSTALL_INVALID');

@@ -75,6 +75,77 @@ test('City validation rejects wrong schemas, corrupt fields and broken reference
   assert.throws(() => validateCityDocument(machineCity(), 'other'), { code: 'CITY_KIND_UNSUPPORTED' });
 });
 
+test('City validation rejects corrupt counts, flags and references in each part', async t => {
+  const corrupt = {
+    machine: {
+      'unknown parent district': [city => city.districts[0].parentId = 'directory:missing', /^Machine City districts\[0\]\.parentId does not identify a district\.$/u],
+      'file in an unknown district': [city => city.buildings[0].districtId = 'directory:missing', /^Machine City buildings\[0\]\.districtId does not identify a district\.$/u],
+      'negative byte count': [city => city.buildings[0].bytes = -1, /^Machine City buildings\[0\]\.bytes must be a non-negative integer\.$/u],
+      'missing file hash': [city => delete city.buildings[0].hash, /^Machine City buildings\[0\]\.hash must be a string\.$/u],
+      'flag not a boolean': [city => city.functions[0].async = 'no', /^Machine City functions\[0\]\.async must be a boolean\.$/u],
+      'diagnostic not an object': [city => city.diagnostics = ['note'], /^Machine City diagnostics\[0\] must be an object\.$/u],
+    },
+    program: {
+      'operation in an unknown district': [city => city.buildings[0].districtId = 'subsystem:missing', /^Program City buildings\[0\]\.districtId does not identify a district\.$/u],
+      'link from an unknown operation': [city => city.links[0].fromId = 'operation:missing', /^Program City links\[0\]\.fromId does not identify a Program building\.$/u],
+      'link not an object': [city => city.links = ['implemented-by'], /^Program City links\[0\] must be an object\.$/u],
+      'sources not strings': [city => city.buildings[0].sources = [1], /^Program City buildings\[0\]\.sources\[0\] must be a string\.$/u],
+    },
+  };
+  for (const [kind, cases] of Object.entries(corrupt)) {
+    for (const [label, [change, pattern]] of Object.entries(cases)) {
+      await t.test(`${kind}: ${label}`, () => {
+        const city = kind === 'machine' ? machineCity() : programCity();
+        change(city);
+        rejects(city, kind, pattern);
+      });
+    }
+  }
+});
+
+// A version 3 Machine City with the smallest architecture its own validation accepts.
+function machineCityV3() {
+  const { buildings: [file], functions: [entry], ...city } = machineCity();
+  return {
+    ...city, schemaVersion: 3,
+    architecture: {
+      schema: 'genesis.architecture.v2', snapshotId: 'snapshot', capabilities: { symbols: 'complete', dependencies: 'complete', pages: 'unconfigured', runtimeCalls: 'unconfigured' }, diagnostics: [],
+      subsystems: [{ id: 'directory:.', root: '.', fileIds: [file.id, 'file:native/Main.swift'], parentId: null }],
+      files: [{ ...file, subsystemId: 'directory:.' }, { id: 'file:native/Main.swift', path: 'native/Main.swift', hash: 'swift-hash', subsystemId: 'directory:.', analysis: 'unsupported', functionIds: [] }],
+      symbols: [{ id: entry.id, name: entry.name, visibility: entry.visibility, fileId: file.id, line: 1, column: 1 }],
+      relations: [],
+    },
+  };
+}
+
+test('a version 3 Machine City checks its indexed files and skips the ones no indexer analysed', async t => {
+  await t.test('valid, with a file no indexer analysed', () => {
+    const city = machineCityV3();
+    assert.equal(validateCityDocument(city, 'machine'), city);
+  });
+  await t.test('an older architecture schema', () => {
+    rejects({ ...machineCityV3(), architecture: { ...machineCityV3().architecture, schema: 'genesis.architecture.v1' } }, 'machine', /^Machine City architecture\.schema must be genesis\.architecture\.v2\.$/u);
+  });
+  await t.test('a file naming an unknown function', () => {
+    const unknown = machineCityV3();
+    unknown.architecture.files[0].functionIds = ['function:missing'];
+    rejects(unknown, 'machine', /^Machine City architecture\.files\[0\]\.functionIds contains an unknown function id\.$/u);
+  });
+  await t.test('a file with a fractional line count', () => {
+    const uncounted = machineCityV3();
+    uncounted.architecture.files[0].lines = 1.5;
+    rejects(uncounted, 'machine', /^Machine City architecture\.files\[0\]\.lines must be a non-negative integer\.$/u);
+  });
+  // A version 2 City lists its indexed files as buildings, each function among the architecture's symbols.
+  await t.test('version 2', () => {
+    const { architecture } = machineCityV3();
+    const version2 = { ...machineCity(), schemaVersion: 2, functions: undefined, architecture: { ...architecture, files: architecture.files.slice(0, 1), subsystems: [{ ...architecture.subsystems[0], fileIds: ['file:src/catalog.js'] }] } };
+    assert.equal(validateCityDocument(version2, 'machine'), version2);
+    version2.buildings[0].functionIds = ['function:missing'];
+    rejects(version2, 'machine', /^Machine City buildings\[0\]\.functionIds contains an unknown function id\.$/u);
+  });
+});
+
 test('Machine City validation includes its embedded architecture facts', () => {
   assert.throws(() => validateCityDocument({ ...machineCity(), architecture: { schema: 'genesis.architecture.v0' } }, 'machine'),
     { code: 'ARCHITECTURE_INVALID' });
