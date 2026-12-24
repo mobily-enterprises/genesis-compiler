@@ -468,6 +468,39 @@ function scriptUnits(source, filePath, definition) {
   return units;
 }
 
+// `async` and generator flags come from the function's own syntax: its
+// `async` token or modifier, its `*`, or a yield whose nearest function is
+// this one. Words in its body, in comments or in nested functions never set them.
+const YIELD_KINDS = { python: new Set(['yield']), php: new Set(['yield_expression']), csharp: new Set(['yield_statement']) };
+const NESTED_CALLABLE_KINDS = new Set([...CALLABLE_KINDS, 'lambda', 'lambda_expression', 'arrow_function', 'function_expression', 'generator_function',
+  'anonymous_function', 'anonymous_function_creation_expression', 'anonymous_method_expression', 'local_function_statement']);
+
+function isAsync(node) {
+  const pending = node.children();
+  while (pending.length) {
+    const child = pending.pop();
+    if (child.kind() === 'async') return true;
+    if (child.kind().includes('modifier')) {
+      if (child.text() === 'async') return true;
+      pending.push(...child.children());
+    }
+  }
+  return false;
+}
+
+function isGenerator(node, language, text) {
+  if (language === 'javascript') return node.kind().startsWith('generator_function') || node.children().some(child => child.kind() === '*');
+  const kinds = YIELD_KINDS[language];
+  if (!kinds || !/\byield\b/u.test(text)) return false;
+  const pending = node.children();
+  while (pending.length) {
+    const child = pending.pop();
+    if (kinds.has(child.kind())) return true;
+    if (!NESTED_CALLABLE_KINDS.has(child.kind())) pending.push(...child.children());
+  }
+  return false;
+}
+
 function functionsInTree(nodes, definition, { language, lineOffset, columnOffset, source, pythonExports = null }) {
   const exportedNames = language === 'javascript' ? javascriptExportedNames(source) : pythonExports?.names;
   return definition.kinds.flatMap(kind => nodes.get(kind)).map(node => ({ node, own: node.range() }))
@@ -496,8 +529,8 @@ function functionsInTree(nodes, definition, { language, lineOffset, columnOffset
         start: range.start,
         end: range.end,
         parameters,
-        async: /^\s*async\b/u.test(text),
-        generator: /\bfunction\s*\*|\byield\b/u.test(text),
+        async: isAsync(node),
+        generator: isGenerator(node, language, text),
         static: /\bstatic\b/u.test(directText(node)),
       };
     }).filter(Boolean);

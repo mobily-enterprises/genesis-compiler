@@ -513,3 +513,45 @@ process.stdout.write(JSON.stringify({ codeHash: machine.codeHash, files: machine
   assert.deepEqual(plain.files.filter((file) => file.endsWith('.js')), ['aa.js', 'b.js', 'z.js']);
   assert.deepEqual(danish, plain);
 });
+
+test('async and generator flags come from each function\'s own syntax, never from words in its body', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs', 'python'], files: {
+    'flags.ts': [
+      'export class A {',
+      '  static async load() { return 1; }',
+      '  private async save() { return 2; }',
+      '  *items() { yield 1; }',
+      '}',
+      'export function outer() { function* inner() { yield 1; } return inner; }',
+      'export function quiet() { return "async yield"; } // yield',
+      'export async function* stream() { yield 1; }',
+      '',
+    ].join('\n'),
+    'flags.py': [
+      'def decorate(f):',
+      '    return f',
+      '',
+      '@decorate',
+      'async def fetch():',
+      '    return 1',
+      '',
+      'def outer():',
+      '    def inner():',
+      '        yield 1',
+      '    return inner',
+      '',
+      'def produce():',
+      '    yield 1',
+      '',
+    ].join('\n'),
+  } });
+  const { functions } = await indexCodebase({ projectRoot: root, write: false });
+  const flags = (file) => Object.fromEntries(functions.filter((entry) => entry.path === file).map((entry) => [entry.qualifiedName, [entry.async, entry.generator]]));
+  assert.deepEqual(flags('flags.ts'), {
+    'A.load': [true, false], 'A.save': [true, false], 'A.items': [false, true],
+    outer: [false, false], 'outer.inner': [false, true], quiet: [false, false], stream: [true, true],
+  });
+  assert.deepEqual(flags('flags.py'), {
+    decorate: [false, false], fetch: [true, false], outer: [false, false], 'outer.inner': [false, true], produce: [false, true],
+  });
+});
