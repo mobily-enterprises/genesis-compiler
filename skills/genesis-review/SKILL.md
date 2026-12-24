@@ -36,7 +36,9 @@ another agent and do not generate it again.
 
 When the user asks for a review pass or for the whole app, pass the pass's
 request, `Review the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `PASS LEDGER` sections.
+pass's `PASS RUN` and `PASS LEDGER` sections. When the user asks for the
+changes since the last completed review, pass that run's request from
+`genesis inspect passes --json` exactly.
 
 ## Resolve the scope
 

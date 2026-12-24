@@ -2504,6 +2504,14 @@ test('describe prompt can create the complete Blueprint and Program from an unde
   assert.equal(result.verificationCommands.length, 0);
 });
 
+// 24 Dec 2026 (review): the review skill offered a run over the changes since its last run but never said how to ask
+// for it, so a direct ask became a narrowed request: never the pass's run, with no PASS RUN or PASS LEDGER.
+test('the review skill says how to ask for its run since the last completed review', async () => {
+  const skill = (await readFile(new URL('../skills/genesis-review/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  assert.match(skill, /the whole app, the changes since its last run, a section/u);
+  assert.ok(skill.includes('When the user asks for the changes since the last completed review, pass that run\'s request from `genesis inspect passes --json` exactly.'));
+});
+
 test('Blueprint prompt requires and preserves explicit user intent', async (t) => {
   const root = await testProject(t, { blueprint: 'People can list notes.' });
   await assert.rejects(
