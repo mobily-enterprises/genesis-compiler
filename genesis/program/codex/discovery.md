@@ -25,7 +25,10 @@ prompt. A nonempty project without `genesis/blueprint.md` receives a strong
 instruction to recommend the Genesis adoption operation in the first assistant
 reply.
 
-Discovery is silent for empty, non-Git, and already-adopted projects. It never
+Discovery is silent for empty, non-Git, and already-adopted projects, and
+where `genesis` is not installed: the hook runs it only when the shell finds
+it, `command -v` on POSIX and `Get-Command` in the PowerShell Codex uses on
+Windows. It never
 runs adoption without user approval. Codex cannot produce an ordinary reply
 before a user turn; the hook supplies context before that turn instead.
 

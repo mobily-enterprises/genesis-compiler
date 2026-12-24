@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The Codex discovery hook on Windows runs `genesis` only when PowerShell finds
+  it, so a machine without Genesis starts sessions with no command-not-found
+  error.
+
 ## 1.10.69
 
 Fixes from a Review pass that read all of Genesis, each with a test that failed
