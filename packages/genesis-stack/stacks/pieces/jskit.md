@@ -139,8 +139,8 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Verification declares each section of the whole suite as its own entry,
   cheapest first: `jskit check`, lint, the Node tests (`npm test`: unit and
   database files), the client tests, then the browser suite on the production
-  build (`npm run test:e2e`, which runs `npm run build` first, so a separate
-  build entry would build twice). `npm run verify` runs exactly these sections,
+  build (`npm run test:e2e`, whose `browserTestConfig()` builds the production
+  frontend, so a separate build entry would build twice). `npm run verify` runs exactly these sections,
   in the same order, browser included, and with a database piece `jskit
   migration-history` last: it is the whole suite a pass or a person runs at
   the end. Each section takes its concurrency from the machine's test budget

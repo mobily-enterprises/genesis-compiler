@@ -351,6 +351,9 @@ test("jskit's Verification declares each section of the whole suite once, the br
   const guidance = flat(section("Guidance"));
   assert.match(guidance, /`npm run verify` runs exactly these sections, in the same order, browser included/u);
   assert.match(guidance, /a separate build entry would build twice/u);
+  // One owner builds the frontend for the browser suite: its config, once per run, never a script's `npm run build` first.
+  assert.match(guidance, /\(`npm run test:e2e`, whose `browserTestConfig\(\)` builds the production frontend, so a separate build entry would build twice\)/u);
+  assert.doesNotMatch(guidance, /which runs `npm run build` first/u);
 });
 
 // JSKIT's guide owns its size limits (files under 1,200 lines from JSKIT 0.2.137, 750 before): a number restated here
