@@ -94,7 +94,9 @@ write the status folded from every event (`genesis.pass-run.v1`), which
 `inspectPassRun()` and `genesis inspect run` read; a `pass-end` ends the pass's open run of the kind it names or
 is refused. The Master pass has no catch-ups: once a pass is done and recorded the next starts, and its run over the
 changes gives each pass its own request since the commit that pass was recorded at;
-recording it takes each settled pass's seen-through commit from that status.
+recording it without `--at` or `--seen` takes each settled pass's seen-through commit from that status, read by
+`loggedPassRun()` from the events alone, when that run named every pass recorded, and leaves out the passes it skipped;
+`shots handover` reads the run's state the same way, so neither pays Git processes per pass.
 
 `generatePrompt()` returns a directly usable prompt for `start`, `work`,
 `program`, `blueprint`, `describe`, `review`, or a pass: `deslop`, `ui-pass`,

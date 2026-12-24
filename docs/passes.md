@@ -841,11 +841,15 @@ written before the ledger has), or `null`: the file holds a
 pass's latest run until the next one rewrites it, so a host compares it with the request of the run going on now before showing its
 ticks.
 
-Recording a Master pass (`genesis passes done master-pass <passes...>`) takes
-each settled pass's seen-through commit from this status, so each pass counts
-from what it saw; a pass that never settled keeps its old entry, and the
-Master entry is recorded only once every pass settled. `--seen <pass>=<commit>`
-names them by hand, instead of `--at`. Records written before this change read
+Recording a Master pass (`genesis passes done master-pass <passes...>`, or
+`--request`) takes each settled pass's seen-through commit from this status,
+when its run named every pass being recorded, so each pass counts from what it
+saw; a pass that never settled keeps its old entry, and the Master entry is
+recorded only once every pass settled. A pass the run logged as `skipped` did
+not run: it keeps its entry (`skipped` in the result), and the Master entry
+lists the passes that ran. `--seen <pass>=<commit>` names them by hand, and
+`--at <commit>` records every pass at that one commit, whatever the status
+says. Records written before this change read
 as they always did.
 
 ## The pass record
