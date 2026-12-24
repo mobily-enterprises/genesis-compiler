@@ -311,7 +311,10 @@ files alone does not refresh its existing context.
 | `genesis migrate` | Advances recognized older Genesis project files deterministically and refreshes managed skills, hooks, and indexes. |
 
 Project-scoped options follow the command, for example
-`genesis check --project-root /path/to/project`. Commands support `--json` when
+`genesis check --project-root /path/to/project`. `parsers` and `codex install`
+work on no project: they refuse `--stack-package` and `--root-mode`, and take
+`--project-root`, which a host may pass to every command, and ignore it.
+Commands support `--json` when
 a host or script needs the normalized result. A failed command prints its
 diagnostic code and message on standard error; when the failure came from a
 child process such as Git, its bounded output follows, so the actual reason is

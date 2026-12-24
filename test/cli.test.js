@@ -469,6 +469,28 @@ test('CLI refuses options a command would ignore, and its help names every optio
   assert.match(stdout, /genesis passes done <pass\.\.\.> \[--at <commit> \| --seen <pass>=<commit>\.\.\.\]/u);
 });
 
+// 24 Dec 2026 (review question 4): parsers and codex install work on no project, yet took --stack-package and
+// --root-mode and ignored them. Both are refused; --project-root, which a host may pass to every command, is still taken.
+test('parsers and codex install refuse --stack-package and --root-mode, and take --project-root', async (t) => {
+  const empty = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
+  t.after(() => rm(empty, { recursive: true, force: true }));
+  for (const command of [['parsers', 'list'], ['codex', 'install']]) {
+    for (const option of [['--stack-package', 'genesis-stack'], ['--root-mode', 'directory']]) {
+      const result = await runCliInProcess([...command, ...option, '--project-root', empty, '--json']);
+      assert.equal(result.code, 1, `${command.join(' ')} ${option[0]}`);
+      const { code, message } = JSON.parse(result.stderr);
+      assert.deepEqual({ code, message }, {
+        code: 'CLI_OPTION_NOT_APPLICABLE',
+        message: `Option ${option[0]} is not applicable to ${command[0]}; --project-root is taken there and ignored.`,
+      });
+    }
+  }
+  const listed = await runCliInProcess(['parsers', 'list', '--project-root', empty]);
+  assert.equal(listed.code, 0, listed.stderr);
+  const { stdout } = await succeeds(['--help']);
+  assert.match(stdout, /--project-root <path> {2}Set the project root \(default: current directory;\n {25}parsers and codex install take it and ignore it\)/u);
+});
+
 // 24 Dec 2026: a refusal of the command line itself was written as text even with --json.
 test('CLI writes a refusal of its own arguments as one JSON result with --json', async () => {
   for (const [args, code] of [

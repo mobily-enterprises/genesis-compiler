@@ -69,11 +69,14 @@ const USAGE = `Usage:
   genesis check
 
 Options:
-  --project-root <path>  Set the project root (default: current directory)
+  --project-root <path>  Set the project root (default: current directory;
+                         parsers and codex install take it and ignore it)
   --root-mode <mode>     repository (default): the Git worktree around the project
                          root; directory: the project root itself, such as a
-                         project nested inside another's repository
-  --stack-package <name> Add an installed external Stack package (repeatable)
+                         project nested inside another's repository (not
+                         parsers or codex install)
+  --stack-package <name> Add an installed external Stack package (repeatable;
+                         not parsers or codex install)
   --template-source <namespace=repository[#branch]> Add a template catalogue (repeatable)
   --task <task>          Select the prompt task (default: work)
   --directory <path>     Parser cache directory (parsers commands only)
@@ -255,13 +258,18 @@ function parseCommand(argv) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --run applies only to inspect run.');
   }
   if (changesInspection && !options.since) fail('CLI_ARGUMENT_INVALID', 'Command inspect changes requires --since <commit>.');
+  // parsers and codex install work on no project: a Stack package or root mode could mean nothing there. A host may pass
+  // --project-root to every command, so it is taken there and ignored.
+  if (['parsers', 'codex'].includes(command)) {
+    const ignored = options.stackPackages.length ? '--stack-package' : options.rootMode !== undefined ? '--root-mode' : null;
+    if (ignored) fail('CLI_OPTION_NOT_APPLICABLE', `Option ${ignored} is not applicable to ${command}; --project-root is taken there and ignored.`);
+  }
   // A given project root is relative to the current directory; the code it reaches needs it absolute.
   if (options.projectRoot !== undefined) options.projectRoot = path.resolve(options.projectRoot);
   if (options.rootMode !== undefined) {
     if (!['repository', 'directory'].includes(options.rootMode)) {
       fail('CLI_ARGUMENT_INVALID', 'Use --root-mode repository or --root-mode directory.');
     }
-    if (command === 'parsers') fail('CLI_OPTION_NOT_APPLICABLE', 'Option --root-mode is not applicable to parsers.');
     // A directory project root is taken as given, so it is made absolute from the current directory.
     options.projectRoot = path.resolve(options.projectRoot || process.cwd());
   }

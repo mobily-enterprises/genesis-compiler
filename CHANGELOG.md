@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `parsers` and `codex install` refuse `--stack-package` and `--root-mode`,
+  which they ignored; they still take `--project-root` and ignore it.
 - The Codex discovery hook on Windows runs `genesis` only when PowerShell finds
   it, so a machine without Genesis starts sessions with no command-not-found
   error.
