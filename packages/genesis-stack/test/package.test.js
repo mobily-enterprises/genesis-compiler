@@ -447,3 +447,57 @@ test("rails names the guide its SandboxEmailInterceptor comes from", async () =>
   const rails = (await readFile(path.join(root, "stacks/pieces/rails.md"), "utf8")).replace(/\s+/gu, " ");
   assert.match(rails, /\(the Rails Action Mailer guide's `SandboxEmailInterceptor`\)/u);
 });
+
+// npm publishes only `files`, and Genesis reads the templates and pieces its `genesis` field names from the published
+// package; the package page links its source by `repository`, and the catalogue runs under the Genesis that reads it.
+test("genesis-stack publishes the files its genesis field names, from its own folder of the Genesis repository", async () => {
+  const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+  const genesis = JSON.parse(await readFile(path.join(root, "../../package.json"), "utf8"));
+  const published = (file) => manifest.files.some((entry) => file === entry || file.startsWith(`${entry}/`));
+  assert.ok(published(manifest.genesis.templates.path), manifest.genesis.templates.path);
+  assert.ok(published(manifest.genesis.stackPieces), manifest.genesis.stackPieces);
+  assert.deepEqual(manifest.repository, { ...genesis.repository, directory: "packages/genesis-stack" });
+  assert.deepEqual(manifest.bugs, genesis.bugs);
+  assert.deepEqual(manifest.engines, genesis.engines);
+});
+
+test("every starter in the catalogue has a description to choose it by", async () => {
+  // `genesis templates list` shows each starter's name and description; a missing one lists as empty.
+  const templates = JSON.parse(await readFile(path.join(root, "genesis.templates.json"), "utf8")).templates;
+  for (const { id, description } of templates) {
+    assert.equal(typeof description, "string", id);
+    assert.ok(description.trim().length > 0, id);
+    assert.doesNotMatch(description, /\n/u, id);
+  }
+});
+
+test("the README's Connected package defaults table is each piece's own proposed default", async () => {
+  const readme = await readFile(path.join(root, "README.md"), "utf8");
+  const table = Object.fromEntries([...readme.matchAll(/^\| `([a-z-]+)` \| `([a-z]+)` \|$/gmu)].map((row) => [row[1], row[2]]));
+  const directory = path.join(root, "stacks/pieces");
+  const proposed = {};
+  for (const name of (await readdir(directory)).filter((file) => file.endsWith(".md"))) {
+    const type = (await readFile(path.join(directory, name), "utf8"))
+      .match(/^## Connected development\n\n- Default package type: `([a-z]+)`$/mu)?.[1];
+    if (type) proposed[name.slice(0, -3)] = type;
+  }
+  assert.deepEqual(table, proposed);
+});
+
+test("the cpp piece gives CMake FetchContent a custom treatment that leaves CMakeLists.txt alone and proves the source", async () => {
+  const cpp = await readFile(path.join(root, "stacks/pieces/cpp.md"), "utf8");
+  assert.match(cpp, words("an explicit `custom` type with a project-defined script"));
+  assert.match(cpp, words("A proven custom treatment for CMake FetchContent: the project script configures an untracked build tree with `-DFETCHCONTENT_SOURCE_DIR_<UPPERNAME>=<source root>`, so `CMakeLists.txt` stays unchanged, and verifies from `compile_commands.json` that the dependency's sources come from the connected checkout rather than a `_deps/*-src` download."));
+  assert.match(cpp, words("The project owns the repository-to-dependency name mapping."));
+});
+
+test("each database piece names its engine's own way to copy a test database, run a job once and back up", async () => {
+  const read = (id) => readFile(path.join(root, "stacks/pieces", `${id}.md`), "utf8");
+  const postgresql = await read("postgresql");
+  assert.match(postgresql, words("A database per test worker can be copied from one prepared database with `CREATE DATABASE <name> TEMPLATE <prepared>`, which needs no other session connected to the template."));
+  assert.match(postgresql, words("A job that must run once can hold a `pg_try_advisory_lock` while it runs."));
+  assert.match(await read("mysql"), words("A job that must run once can hold a named lock from `GET_LOCK()` while it runs."));
+  const sqlite = await read("sqlite");
+  assert.match(sqlite, words("Use SQLite's online backup API or `VACUUM INTO` for a consistent backup of a running database, including committed WAL data. Do not copy only the main file while writers are active."));
+  assert.match(sqlite, words("with one database file per test worker, prepared once per run rather than migrated per file."));
+});

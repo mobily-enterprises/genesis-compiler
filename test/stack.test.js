@@ -5,10 +5,11 @@ import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
 import { addStack, check, inspectPasses, inspectPromptTasks, inspectStackSection, listStackPieces, listTemplates } from '../src/index.js';
-import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
+import { listStackCatalogPieces, readStackCatalog } from '../src/index/stack-catalog.js';
 import { PASSES } from '../src/index/passes.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { parseStackResourceLines } from '../src/index/stack-piece.js';
+import { parsePackageDiscovery } from '../src/index/stack-package-discovery.js';
 import { testProject } from './helpers.js';
 
 const VUE_GUIDANCE = `- Read the authoritative Vue documentation index at \`https://vuejs.org/\` and
@@ -421,12 +422,19 @@ test('Laravel SQLite declares a filename resource independently of its driver se
 test('web framework pieces compose with their language and database variants', async (t) => {
   const frameworks = [
     { pieces: ['django-postgresql'], components: ['python', 'django', 'postgresql', 'django-postgresql'], target: 'Run Django app', type: 'pip', siblings: ['django-mysql', 'django-sqlite'] },
+    { pieces: ['django-mysql'], components: ['python', 'django', 'mysql', 'django-mysql'], target: 'Run Django app', type: 'pip', siblings: ['django-postgresql', 'django-sqlite'] },
+    { pieces: ['django-sqlite'], components: ['python', 'django', 'sqlite', 'django-sqlite'], target: 'Run Django app', type: 'pip', siblings: ['django-postgresql', 'django-mysql'] },
     { pieces: ['rails-mysql'], components: ['ruby', 'rails', 'mysql', 'rails-mysql'], target: 'Run Rails app', type: 'bundler', siblings: ['rails-postgresql', 'rails-sqlite'] },
+    { pieces: ['rails-sqlite'], components: ['ruby', 'rails', 'sqlite', 'rails-sqlite'], target: 'Run Rails app', type: 'bundler', siblings: ['rails-mysql', 'rails-postgresql'] },
     { pieces: ['spring-boot-postgresql'], components: ['java', 'spring-boot', 'postgresql', 'spring-boot-postgresql'], target: 'Run Spring Boot app', type: 'maven', siblings: ['spring-boot-mysql'] },
+    { pieces: ['spring-boot-mysql'], components: ['java', 'spring-boot', 'mysql', 'spring-boot-mysql'], target: 'Run Spring Boot app', type: 'maven', siblings: ['spring-boot-postgresql'] },
+    // Laravel reads its .env itself, so its Environment files reach the project with the rest.
+    { pieces: ['laravel-postgresql'], components: ['php', 'nodejs', 'laravel', 'postgresql', 'laravel-postgresql'], target: 'Run Laravel app', type: 'composer', siblings: ['laravel-mysql', 'laravel-sqlite'], dotenv: ['.env'] },
     { pieces: ['express'], components: ['nodejs', 'express'], target: 'Run Express app', type: 'npm', siblings: ['nextjs'] },
     { pieces: ['nextjs'], components: ['nodejs', 'nextjs'], target: 'Run Next.js app', type: 'npm', siblings: ['express'] },
   ];
-  for (const { pieces, components, target, type, siblings } of frameworks) {
+  // One subtest per piece, so each composition fails on its own.
+  for (const { pieces, components, target, type, siblings, dotenv = [] } of frameworks) await t.test(pieces[0], async (t) => {
     const root = await testProject(t, { stack: [], syncSkills: false });
     const added = await addStackPieces({ pieces, projectRoot: root });
     assert.deepEqual(added.components, components, pieces[0]);
@@ -438,7 +446,7 @@ test('web framework pieces compose with their language and database variants', a
     assert.match(source, new RegExp(`### Target \`app\`: ${target}\\n`, 'u'), pieces[0]);
     const connected = await inspectStackSection({ name: 'Connected development', projectRoot: root });
     assert.deepEqual(connected.lines, [`- Default package type: \`${type}\``], pieces[0]);
-    await readStack(root);
+    assert.deepEqual((await readStack(root)).environmentFiles.map(({ path: file }) => file), dotenv, pieces[0]);
     for (const sibling of siblings) {
       await assert.rejects(
         () => addStackPieces({ pieces: [sibling], projectRoot: root }),
@@ -446,6 +454,66 @@ test('web framework pieces compose with their language and database variants', a
         `${pieces[0]} ${sibling}`,
       );
     }
+  });
+});
+
+test("a JSKIT project reads its UI discovery as JSKIT's page folder, page registration and component roots", async (t) => {
+  const root = await testProject(t, { stack: ['jskit'] });
+  assert.deepEqual((await readStack(root)).uiDiscovery, {
+    status: 'configured',
+    discoveries: [{
+      id: 'vue-pages',
+      title: 'Application pages',
+      adapter: 'jskit',
+      surface: 'app',
+      mode: 'filesystem',
+      pageRoots: ['src/pages'],
+      registrations: ['vite.config.mjs'],
+      componentRoots: ['src/components', 'packages'],
+    }],
+  });
+});
+
+test("the nodejs piece's proposed Package discovery section is one Genesis accepts", async () => {
+  // The Adoption bullet quotes each line of the section in a double-backtick code span.
+  const source = await readFile(path.resolve('packages/genesis-stack/stacks/pieces/nodejs.md'), 'utf8');
+  const adoption = source.match(/^## Adoption\n([\s\S]*?)(?=^## )/mu)[1];
+  const bullet = adoption.split(/\n(?=- )/u).find((entry) => entry.includes('## Package discovery'));
+  const lines = [...bullet.matchAll(/`` ([^`]+(?:`[^`]+`[^`]*)*) ``/gu)].map((match) => match[1]);
+  assert.deepEqual(lines, [
+    '### Discovery `npm`: Direct dependencies', '- Adapter: `npm`', '- Manifest: `package.json`', '- Package root: `node_modules`',
+  ]);
+  assert.deepEqual(parsePackageDiscovery(lines), {
+    status: 'configured',
+    discoveries: [{ id: 'npm', title: 'Direct dependencies', adapter: 'npm', manifests: ['package.json'], packageRoot: 'node_modules' }],
+  });
+});
+
+test('the redis, bucket and sqlite pieces show a resource declaration a project Stack accepts', async () => {
+  for (const id of ['redis', 'bucket', 'sqlite']) {
+    // Their Guidance tells a project with no framework integration to declare the resource itself, as this example.
+    const source = await readFile(path.resolve(`packages/genesis-stack/stacks/pieces/${id}.md`), 'utf8');
+    const examples = [...source.matchAll(/`(\{"id": [^`]+\})`/gu)].map((match) => match[1]);
+    assert.equal(examples.length, 1, id);
+    const [resource] = parseStackResourceLines(['```json genesis-resource', examples[0], '```'], { path: `${id}.md` });
+    assert.equal(resource.kind, id, id);
+    assert.equal(resource.environmentAlternatives.filter(({ preferred }) => preferred).length, 1, id);
+  }
+});
+
+test('every language and database piece gives the Deslop pass its guidance, and every database piece its adoption', async (t) => {
+  const root = await testProject(t, { stack: [], syncSkills: false });
+  // The catalogue as Genesis composes it into each pass's and adoption's prompt.
+  const catalog = await readStackCatalog({ projectRoot: root, stackPackages: ['genesis-stack'] });
+  const piece = (id) => catalog.get(id);
+  for (const id of ['cpp', 'csharp', 'go', 'java', 'kotlin', 'nodejs', 'php', 'python', 'ruby', 'rust', 'shell']) {
+    assert.match(piece(id).deslop, /^- \S/u, id);
+  }
+  for (const id of ['mysql', 'postgresql', 'redis', 'bucket']) {
+    assert.match(piece(id).deslop, /^- \S/u, id);
+  }
+  for (const id of ['mysql', 'postgresql', 'sqlite', 'redis', 'bucket']) {
+    assert.match(piece(id).adoption, /^- \S/u, id);
   }
 });
 
