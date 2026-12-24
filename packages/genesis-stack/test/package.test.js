@@ -418,36 +418,6 @@ test("each framework piece's staging mail goes to the test address unless the ho
   }
 });
 
-// Genesis runs the project's Verification, so its proposed serial command stays serial until the project switches.
-test("the laravel piece says the project's Verification runs its tests in parallel once paratest is installed", async () => {
-  const laravel = await readFile(path.join(root, "stacks/pieces/laravel.md"), "utf8");
-  assert.match(laravel.replace(/\s+/gu, " "), /The proposed Verification runs plain `php artisan test` only because a new app lacks paratest: once it is installed, the project's Verification runs `php artisan test --parallel` too\./u);
-});
-
-// The laravel setup step already passes --force; a misquote invites an agent to "correct" it.
-test("each Laravel database piece quotes the laravel piece's migrate command as written", async () => {
-  for (const id of ["laravel-mysql", "laravel-postgresql", "laravel-sqlite"]) {
-    const piece = (await readFile(path.join(root, "stacks/pieces", `${id}.md`), "utf8")).replace(/\s+/gu, " ");
-    assert.ok(piece.includes("production deployment's migration step both run `php artisan migrate --force --no-interaction`"), id);
-    assert.doesNotMatch(piece, /proposed setup runs `php artisan migrate`;/u, id);
-  }
-});
-
-// `app.env` falls back to `production`, so a check of it alone boots an app with no APP_ENV as production.
-test("a Laravel app with a missing or unknown APP_ENV refuses to boot", async () => {
-  const laravel = (await readFile(path.join(root, "stacks/pieces/laravel.md"), "utf8")).replace(/\s+/gu, " ");
-  assert.match(laravel, /refuses to boot, naming the fix, on a missing or unknown name/u);
-  assert.match(laravel, /`config\('app\.declared_env'\)`, which `config\/app\.php` sets to `env\('APP_ENV'\)` without a fallback/u);
-  assert.doesNotMatch(laravel, /`APP_ENV` falls back to `production`, `APP_DEBUG`/u);
-});
-
-// The interceptor is the Rails Action Mailer guide's example; the sanity checks guide, which "the guide" names
-// everywhere else in the catalogue, has none.
-test("rails names the guide its SandboxEmailInterceptor comes from", async () => {
-  const rails = (await readFile(path.join(root, "stacks/pieces/rails.md"), "utf8")).replace(/\s+/gu, " ");
-  assert.match(rails, /\(the Rails Action Mailer guide's `SandboxEmailInterceptor`\)/u);
-});
-
 // npm publishes only `files`, and Genesis reads the templates and pieces its `genesis` field names from the published
 // package; the package page links its source by `repository`, and the catalogue runs under the Genesis that reads it.
 test("genesis-stack publishes the files its genesis field names, from its own folder of the Genesis repository", async () => {

@@ -49,3 +49,26 @@ test("laravel proposes exact run, readiness, verification and deployment lines, 
     "- Serve `Serve`: `sh` `-c` `exec php artisan serve --host=\"$HOST\" --port=\"$PORT\"`",
   ]);
 });
+
+// Genesis runs the project's Verification, so its proposed serial command stays serial until the project switches.
+test("the laravel piece says the project's Verification runs its tests in parallel once paratest is installed", async () => {
+  const laravel = await read("laravel");
+  assert.match(laravel.replace(/\s+/gu, " "), /The proposed Verification runs plain `php artisan test` only because a new app lacks paratest: once it is installed, the project's Verification runs `php artisan test --parallel` too\./u);
+});
+
+// The laravel setup step already passes --force; a misquote invites an agent to "correct" it.
+test("each Laravel database piece quotes the laravel piece's migrate command as written", async () => {
+  for (const id of ["laravel-mysql", "laravel-postgresql", "laravel-sqlite"]) {
+    const piece = (await read(id)).replace(/\s+/gu, " ");
+    assert.ok(piece.includes("production deployment's migration step both run `php artisan migrate --force --no-interaction`"), id);
+    assert.doesNotMatch(piece, /proposed setup runs `php artisan migrate`;/u, id);
+  }
+});
+
+// `app.env` falls back to `production`, so a check of it alone boots an app with no APP_ENV as production.
+test("a Laravel app with a missing or unknown APP_ENV refuses to boot", async () => {
+  const laravel = (await read("laravel")).replace(/\s+/gu, " ");
+  assert.match(laravel, /refuses to boot, naming the fix, on a missing or unknown name/u);
+  assert.match(laravel, /`config\('app\.declared_env'\)`, which `config\/app\.php` sets to `env\('APP_ENV'\)` without a fallback/u);
+  assert.doesNotMatch(laravel, /`APP_ENV` falls back to `production`, `APP_DEBUG`/u);
+});
