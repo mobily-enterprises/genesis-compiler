@@ -79,9 +79,9 @@ function requestText(value, task) {
   return request || DEFAULT_REQUEST[task];
 }
 
-async function observeProgram(projectRoot) {
+async function observeProgram(projectRoot, stackPackages) {
   try {
-    return await inspectProgram(projectRoot);
+    return await inspectProgram(projectRoot, { stackPackages });
   } catch (error) {
     return {
       status: 'invalid',
@@ -964,7 +964,7 @@ export async function generateProjectPrompt({
     };
   }
 
-  const program = await observeProgram(root);
+  const program = await observeProgram(root, stackPackages);
   if (task === 'start') {
     return generateStartPrompt({
       inspection: openingInspection,

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdir, rename, writeFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { inspectSubsystems, getContext, indexCodebase, generatePrompt, initialize, inspectProject } from '../src/index.js';
 import { inspectProgram } from '../src/index/program.js';
+import { checkProject } from '../src/index/check.js';
 import { testProject } from './helpers.js';
 
 const entry = (id, program = '- Nothing.', owned = '- Nothing.', used = '- Nothing.') => `## \`${id}\` ${id}\n\nOwns ${id}.\n\n### Source\n- Directory \`${id === 'forms' ? 'src' : id}\`\n\n### Program\n${program}\n\n### Data owned\n${owned}\n\n### Data used\n${used}\n`;
@@ -224,4 +225,18 @@ test('every Program refusal names the module, its line, what to change and where
   await assert.rejects(inspectProgram(root), (error) => error.code === 'PROGRAM_MAIN_OWNER'
     && error.message.startsWith(`${file}:7: its Main source \`src/nested/helper.py\` belongs to subsystem \`library\``)
     && error.message.includes('which owns directory `src`'));
+});
+
+// The map's Tables are checked against the Stack the caller reads, with the Stack packages it passes.
+test('the subsystem map reads the Stack with the Stack packages its caller passes', async (t) => {
+  const root = await fixture(t);
+  const stackPath = path.join(root, 'genesis/stack.md');
+  const source = await readFile(stackPath, 'utf8');
+  const unlisted = source.replace(/## Stack packages\n- `genesis-stack`\n\n/u, '');
+  assert.notEqual(unlisted, source);
+  await writeFile(stackPath, unlisted);
+  const checked = await checkProject({ projectRoot: root, stackPackages: ['genesis-stack'] });
+  assert.equal(checked.stack, 'valid');
+  assert.equal(checked.program, 'valid', JSON.stringify(checked.diagnostics));
+  assert.equal((await inspectSubsystems({ projectRoot: root, stackPackages: ['genesis-stack'] })).status, 'valid');
 });

@@ -251,10 +251,10 @@ function parseModule(source, programPath) {
   return { identity: moduleIdentity(programPath), contents: moduleContents(lines, structural, titleLines[0] - 1, programPath) };
 }
 
-export async function inspectProgram(projectRoot) {
+export async function inspectProgram(projectRoot, { stackPackages = [] } = {}) {
   const { files, found } = await markdownFiles(projectRoot);
   // Every caller passes the project root it resolved: the map is read there, never discovered again.
-  const subsystemMap = await inspectSubsystemsAtRoot(projectRoot);
+  const subsystemMap = await inspectSubsystemsAtRoot(projectRoot, { stackPackages });
   const assignments = new Map(subsystemMap.subsystems.flatMap((entry) => entry.program.map((file) => [file, entry.id])));
   for (const [file, subsystem] of assignments) {
     if (!files.includes(file)) {

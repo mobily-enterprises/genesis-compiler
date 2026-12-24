@@ -103,7 +103,7 @@ export async function checkProject({
 
   let program;
   try {
-    program = await inspectProgram(root);
+    program = await inspectProgram(root, { stackPackages });
   } catch (error) {
     program = {
       status: 'invalid',
