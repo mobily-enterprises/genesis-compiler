@@ -7,6 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { installParsers, listParsers, verifyParsers } from '../src/index.js';
+import { npmCliPath } from '../src/index/code-indexers/parsers.js';
 import { sha256 } from '../src/index/utils.js';
 
 const exec = promisify(execFile);
@@ -164,4 +165,12 @@ test('independent CLI installers can atomically prepare the same parser', async 
   assert.ok(results.every(result => JSON.parse(result.stdout).status === 'ready'));
   assert.deepEqual(await readdir(path.join(f.directory, 'python/0.0.6')), [`${process.platform}-${process.arch}`]);
   await verifyParsers({ languages: ['python'], directory: f.directory });
+});
+
+test('on Windows, parsers install with npm itself even when pnpm or Yarn started Genesis', () => {
+  const node = 'C:\\node\\node.exe';
+  const bundled = 'C:\\node\\node_modules\\npm\\bin\\npm-cli.js';
+  assert.equal(npmCliPath({ npm_execpath: 'C:\\npm\\bin\\npm-cli.js' }, 'win32', node), 'C:\\npm\\bin\\npm-cli.js');
+  for (const other of ['C:\\pnpm\\bin\\pnpm.cjs', 'C:\\yarn\\bin\\yarn.js', undefined]) assert.equal(npmCliPath({ npm_execpath: other }, 'win32', node), bundled, other);
+  assert.equal(npmCliPath({ npm_execpath: 'C:\\pnpm\\bin\\pnpm.cjs' }, 'linux', '/usr/bin/node'), null);
 });
