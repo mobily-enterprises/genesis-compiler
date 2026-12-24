@@ -11,6 +11,12 @@ import { claudeSkillLinkTarget } from './claude-hooks.js';
  */
 export const TEMPLATE_FOLDER = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/u;
 
+// Every Git command here runs in a scratch repository this module removes once read. A fetch would start Git's automatic
+// maintenance (and, before Git 2.29, its automatic gc), which detaches and would go on writing in a folder being removed.
+const NO_AUTO_MAINTENANCE = ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0'];
+const scratchGit = (root, args, options) => runGit(root, [...NO_AUTO_MAINTENANCE, ...args], options);
+const scratchGitText = (root, args, options) => runGitText(root, [...NO_AUTO_MAINTENANCE, ...args], options);
+
 function validateSource(repository, branch) {
   if (typeof repository !== 'string' || !repository || repository.startsWith('-')) {
     throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template repository is required.');
@@ -29,16 +35,16 @@ function validateSource(repository, branch) {
 
 /** Fetch one commit of the branch into a new bare scratch repository at `root`, and return its revision. */
 async function fetchBranch(root, repository, branch) {
-  await runGit(root, ['init', '--bare', '--quiet']);
-  await runGit(root, ['check-ref-format', `refs/heads/${branch}`]);
-  await runGit(root, ['fetch', '--quiet', '--depth=1', '--no-tags', '--', repository, `refs/heads/${branch}`], { timeoutMs: 120_000 });
-  return runGitText(root, ['rev-parse', 'FETCH_HEAD^{commit}']);
+  await scratchGit(root, ['init', '--bare', '--quiet']);
+  await scratchGit(root, ['check-ref-format', `refs/heads/${branch}`]);
+  await scratchGit(root, ['fetch', '--quiet', '--depth=1', '--no-tags', '--', repository, `refs/heads/${branch}`], { timeoutMs: 120_000 });
+  return scratchGitText(root, ['rev-parse', 'FETCH_HEAD^{commit}']);
 }
 
 /** Read every listed blob through one `git cat-file --batch` process, in listing order. */
 async function readBlobs(root, entries) {
   if (entries.length === 0) return [];
-  const { stdout } = await runGit(root, ['cat-file', '--batch'], {
+  const { stdout } = await scratchGit(root, ['cat-file', '--batch'], {
     input: `${entries.map(({ object }) => object).join('\n')}\n`,
     // Each blob is preceded by "<object> blob <size>\n" and followed by "\n".
     maxBytes: entries.reduce((total, { size }) => total + size + 128, 0),
@@ -67,7 +73,7 @@ export async function readGitFile({ repository, branch, file, maxBytes = 1024 * 
   const temporaryRoot = await mkdtemp(path.join(scratchRoot, 'genesis-template-source-'));
   try {
     const revision = await fetchBranch(temporaryRoot, repository, branch);
-    const listing = (await runGit(temporaryRoot, ['ls-tree', '-lz', '--full-tree', revision, '--', file])).stdout.toString('utf8');
+    const listing = (await scratchGit(temporaryRoot, ['ls-tree', '-lz', '--full-tree', revision, '--', file])).stdout.toString('utf8');
     const item = listing.split('\0').find(Boolean);
     if (!item) return null;
     const separator = item.indexOf('\t');
@@ -96,7 +102,7 @@ export async function readGitSnapshot({ repository, branch, folder = '', scratch
   try {
     const revision = await fetchBranch(temporaryRoot, repository, branch);
     // The long listing carries each blob's size, so the limits hold before any content is read.
-    const tree = await runGit(temporaryRoot, ['ls-tree', '-rlz', '--full-tree', revision]);
+    const tree = await scratchGit(temporaryRoot, ['ls-tree', '-rlz', '--full-tree', revision]);
     const entries = [];
     let bytes = 0;
     let fileCount = 0;

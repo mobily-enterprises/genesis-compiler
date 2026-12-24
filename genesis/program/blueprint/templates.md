@@ -33,7 +33,9 @@ official catalogue is the running Genesis's own whatever a project installs. `ap
 in an isolated directory and checks the destination again before applying it.
 Its scratch repositories live inside the destination's Git-local template lock
 directory, so every Git command runs inside the destination repository (hosts
-may refuse Git elsewhere) and the scratch is removed with the lock.
+may refuse Git elsewhere) and the scratch is removed with the lock. Git's automatic
+maintenance and gc are off for every command in a scratch repository, so no detached
+process is left writing in a folder being removed.
 Only empty or known-bootstrap projects qualify. The operation preserves Git
 history and authored project preferences, applies source under a project lock,
 and rolls back files written by a failed copy. It runs no application commands.
