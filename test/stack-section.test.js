@@ -60,9 +60,20 @@ test('batch inspection preserves explicit directory scope and rejects invalid na
     ['Consumer operation', nonempty],
     [['Consumer operation', 'Consumer operation'], { name: 'TypeError', message: 'Stack section inspection requires distinct names.' }],
     [[''], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
+    [['  '], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
+    [['Consumer\noperation'], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
+    [['Consumer\roperation'], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
+    [['Consumer\0operation'], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
+    [['## Consumer operation'], { code: 'STACK_SECTION_INVALID', message: 'Stack section names must be non-empty single lines.' }],
+    // Names are compared once trimmed, so the same name with spaces around it is the same name twice.
+    [['Consumer operation', ' Consumer operation '], { name: 'TypeError', message: 'Stack section inspection requires distinct names.' }],
   ]) {
-    await assert.rejects(inspectStackSections({ names, projectRoot, rootMode: 'directory' }), refusal, String(names));
+    await assert.rejects(inspectStackSections({ names, projectRoot, rootMode: 'directory' }), refusal, JSON.stringify(names));
   }
+  // A name with spaces around it is the section's name.
+  assert.deepEqual(await inspectStackSections({
+    names: ['  Consumer operation  '], projectRoot, rootMode: 'directory',
+  }), [expected]);
 });
 
 test('explicit directory inspection reads a source snapshot without Git', async (t) => {
