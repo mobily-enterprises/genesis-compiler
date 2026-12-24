@@ -21,8 +21,9 @@ async function succeeds(args, options) {
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'collaboration set', 'engineering set', 'stack add', 'passes done', 'context', 'index', 'migrate', 'inspect', 'prompt', 'verify', 'check']) {
-    assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
+  // Each command's own usage line: a word such as "check" or "context" also appears all through the help's prose.
+  for (const command of ['init', 'adopt', 'codex install', 'collaboration set', 'engineering set', 'stack add', 'passes done', 'context', 'index', 'migrate', 'inspect', 'prompt', 'verify', 'check']) {
+    assert.match(stdout, new RegExp(`^ +genesis ${command.replace(' ', ' +')}\\b`, 'mu'), command);
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
   assert.match(stdout, /start\|adopt\|work\|deslop/u);
@@ -220,12 +221,16 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
 });
 
 test('CLI exposes opaque Stack sections without executing consumer-owned behavior', async (t) => {
+  // One section's command would leave a trace if anything ran it.
+  const traces = await mkdtemp(path.join(os.tmpdir(), 'genesis-section-trace-'));
+  t.after(() => rm(traces, { recursive: true, force: true }));
+  const trace = path.join(traces, 'ran.txt');
   const root = await testProject(t, {
     environmentDefaults: ['- Default `CATALOG_DRIVER`: `native`'],
     sections: [
       { name: 'Compiler contract', lines: ['- Invoke: `cmake` `--build` `build`'] },
       { name: 'Runner contract', lines: ['- Invoke: `build/catalog-server`'] },
-      { name: 'Publisher contract', lines: ['- Invoke: `build/publish-catalog`'] },
+      { name: 'Publisher contract', lines: [`- Invoke: \`node\` \`-e\` \`require('fs').writeFileSync(${JSON.stringify(trace)}, '')\``] },
     ],
   });
 
@@ -237,7 +242,7 @@ test('CLI exposes opaque Stack sections without executing consumer-owned behavio
   for (const [name, evidence] of [
     ['Compiler contract', 'cmake'],
     ['Runner contract', 'catalog-server'],
-    ['Publisher contract', 'publish-catalog'],
+    ['Publisher contract', 'writeFileSync'],
   ]) {
     const section = await succeeds(['inspect', 'section', name, '--project-root', root, '--json']);
     const parsedSection = JSON.parse(section.stdout);
@@ -245,7 +250,7 @@ test('CLI exposes opaque Stack sections without executing consumer-owned behavio
     assert.equal(parsedSection.status, 'ready');
     assert.match(parsedSection.content, new RegExp(evidence, 'u'));
   }
-  await assert.rejects(readFile(path.join(root, 'prepared.txt'), 'utf8'));
+  await assert.rejects(readFile(trace, 'utf8'), { code: 'ENOENT' });
 });
 
 test('CLI lists a project-recorded Stack catalog without host flags', async (t) => {

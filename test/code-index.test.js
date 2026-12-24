@@ -37,9 +37,11 @@ async function writeProgramModule(root) {
   ].join('\n'));
 }
 
-function findFunction(index, language, name, container = null) {
+// `container` null means any container; `file` names the one file when a name is in several.
+function findFunction(index, language, name, container = null, file = null) {
   return index.functions.find((entry) => (
     entry.language === language && entry.name === name && (container === null || entry.container === container)
+    && (file === null || entry.path === file)
   ));
 }
 
@@ -160,7 +162,8 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.equal(findFunction(first, 'csharp', 'AssemblyOnly').visibility, 'internal');
   assert.equal(findFunction(first, 'cpp', 'list_items').visibility, 'public');
   assert.equal(findFunction(first, 'cpp', 'list_items').static, false);
-  assert.equal(findFunction(first, 'cpp', 'normalize').static, true);
+  // The C `static int normalize`, not the C++ `Catalog::normalize` of native/catalog.cpp.
+  assert.equal(findFunction(first, 'cpp', 'normalize', null, 'native/catalog.c').static, true);
   assert.equal(findFunction(first, 'cpp', 'normalize', 'Catalog').visibility, 'internal');
   assert.equal(findFunction(first, 'php', 'list_items').visibility, 'public');
   assert.equal(findFunction(first, 'php', 'normalize', 'Catalog').visibility, 'internal');
@@ -168,6 +171,7 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.equal(findFunction(first, 'go', 'normalize').visibility, 'internal');
   assert.equal(findFunction(first, 'rust', 'list_items').visibility, 'public');
   assert.equal(findFunction(first, 'rust', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first, 'ruby', 'list_items', 'Catalog').visibility, 'public');
   assert.equal(findFunction(first, 'ruby', 'normalize', 'Catalog').visibility, 'internal');
   assert.equal(findFunction(first, 'kotlin', 'listItems').visibility, 'public');
   assert.equal(findFunction(first, 'kotlin', 'normalize').visibility, 'internal');

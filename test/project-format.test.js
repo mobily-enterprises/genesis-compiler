@@ -48,7 +48,9 @@ test('format inspection discovers the repository without reading its index or St
   await writeFile(path.join(root, 'genesis/stack.md'), 'not a valid Stack');
   // Repository discovery works, but any source inventory using ls-files fails.
   await writeFile(path.join(root, '.git/index'), 'unreadable index');
-  await assert.rejects(() => inspectProject({ projectRoot: root }));
+  // Refused by the source inventory's ls-files, not by the invalid Stack, which opening reports as a diagnostic.
+  await assert.rejects(() => inspectProject({ projectRoot: root }), (error) => error.code === 'GIT_EXEC_FAILED'
+    && error.details.args.includes('ls-files'));
   assert.equal((await inspectProjectFormat({ projectRoot: nested })).status, 'current');
 });
 
