@@ -76,6 +76,11 @@ test('a pass run logs one event line per step and keeps a status a host reads, i
   assert.deepEqual(status.step, { pass: 'deslop', kind: 'full' });
   const deslopFix = await commit(root, 'src/a.js', 'a tidied\n', 'Deslop tidy');
   await log({ kind: 'fix', pass: 'deslop', commit: deslopFix, subject: 'Deslop tidy', files: [{ path: 'src/a.js', added: 1, removed: 1 }] });
+  // The text a person reads: the run's state and step, then each pass with the commit it saw through and how far behind.
+  const reviewShort = await git(root, ['rev-parse', '--short', reviewFix]);
+  const running = await runCliInProcess(['inspect', 'run', '--project-root', root]);
+  assert.equal(running.stdout, `master-pass: running, deslop (full)\n  review: settled, seen through ${reviewShort}, behind 1 commits\n`
+    + `  security-pass: settled, seen through ${reviewShort}, behind 1 commits\n  deslop: running\n`, running.stderr);
   status = await log({ kind: 'settled', pass: 'deslop', seenThrough: deslopFix });
   assert.deepEqual(status.passes.find(({ id }) => id === 'review').behindBy, { commits: 1, lines: 2 });
   assert.ok(status.passes.every(({ state }) => state === 'settled'));
@@ -110,8 +115,10 @@ test('a pass run logs one event line per step and keeps a status a host reads, i
   assert.equal(read.state, 'stopped');
   const logged = await runCliInProcess(['passes', 'log', 'review', JSON.stringify({ kind: 'start', request: 'Review the whole app deeply.', startCommit: start, passes: ['review'] }), '--project-root', root]);
   assert.equal(logged.code, 0, logged.stderr);
+  assert.equal(logged.stdout, 'review: start logged (running)\n');
   assert.equal((await inspectPassRun({ projectRoot: root, run: 'review' })).passes[0].id, 'review');
   assert.deepEqual(await inspectPassRun({ projectRoot: root, run: 'data-pass' }), { schema: PASS_RUN_SCHEMA, run: 'data-pass', state: 'none', checklist: null });
+  assert.equal((await runCliInProcess(['inspect', 'run', '--run', 'data-pass', '--project-root', root])).stdout, 'data-pass: no run logged\n');
 });
 
 // 20 Dec 2026: a host showing a Master pass had to read each pass's checklist file itself to show its progress. The

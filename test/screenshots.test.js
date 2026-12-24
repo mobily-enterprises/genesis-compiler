@@ -68,9 +68,17 @@ test('a kept screenshot names its commit, is refused for uncommitted work, and g
   const cliList = JSON.parse((await runCliInProcess(['shots', 'list', '--json', '--project-root', root])).stdout);
   assert.deepEqual(cliList.valid.map(({ name }) => name), [current.name]);
   assert.match((await runCliInProcess(['shots', 'remove', '--project-root', root])).stderr, /CLI_SHOTS_ACTION_REQUIRED/u);
+  // As text: list names each valid picture and counts the stale ones, prune names what it removed or says it removed
+  // nothing.
+  await writeFile(path.join(path.dirname(current.path), 'notes.png'), PNG);
+  const text = async (args) => (await runCliInProcess(['shots', ...args, '--project-root', root])).stdout;
+  assert.equal(await text(['list']), `${current.name}\n1 stale (genesis shots prune --stale removes them)\n`);
+  assert.equal(await text(['prune', '--stale']), 'notes.png\n');
+  assert.equal(await text(['prune', '--stale']), 'Nothing removed.\n');
 
   assert.deepEqual(await pruneScreenshots({ projectRoot: root, all: true }), { removed: [current.name] });
   assert.deepEqual(await listScreenshots({ projectRoot: root }), { commit: second, clean: true, valid: [], stale: [] });
+  assert.equal(await text(['list']), 'No valid screenshot.\n0 stale (genesis shots prune --stale removes them)\n');
 });
 
 // 22 Dec 2026: one width and theme set for every pass that takes screenshots, declared here once.
@@ -103,6 +111,7 @@ test('shots take photographs every listed screen at every width and theme with t
   await assert.rejects(take(), { code: 'SHOTS_DIRTY' });
   const head = await commitAll(root);
   await assert.rejects(take(), { code: 'SHOTS_NO_SCREENS', message: /shots screens add/u });
+  assert.equal((await runCliInProcess(['shots', 'screens', 'list', '--project-root', root])).stdout, 'No screen listed.\n');
 
   // One list for the app: an entry with the same name, state and role is replaced in place.
   await addScreen({ projectRoot: root, name: 'home', path: '/home' });
@@ -146,6 +155,8 @@ test('shots take photographs every listed screen at every width and theme with t
   assert.equal(added.code, 0, added.stderr);
   const listed = JSON.parse((await runCliInProcess(['shots', 'screens', 'list', '--json', '--project-root', root])).stdout);
   assert.deepEqual(listed.screens.at(-1), { name: 'about', path: '/about', state: 'empty', role: 'guest' });
+  assert.equal((await runCliInProcess(['shots', 'screens', 'list', '--project-root', root])).stdout,
+    'home /home (state default, role guest)\nsettings /settings (state default, role admin)\nabout /about (state empty, role guest)\n');
   const cliTake = await runCliInProcess(['shots', 'take', '--pass', 'ux-pass', '--project-root', root, '--', ...camera(root)]);
   assert.equal(cliTake.code, 0, cliTake.stderr);
   assert.match(cliTake.stdout, new RegExp(`${head}__about__empty__1280__dark__guest\\.png\\n18 taken at ${head}`, 'u'));
@@ -196,6 +207,7 @@ test('shots changed lists only pictures that differ from the previous commit\'s,
   const cliViewed = await runCliInProcess(['shots', 'viewed', second.changed[1].name, '--project-root', root]);
   assert.equal(cliViewed.code, 0, cliViewed.stderr);
   assert.match((await readIndex(root))[second.changed[1].name].viewed, ISO);
+  assert.equal(cliViewed.stdout, `1 viewed at ${(await readIndex(root))[second.changed[1].name].viewed}\n`);
 
   // 22 Dec 2026 (simulation): the next pass starts at the commit the last one handed over at and retakes every
   // screen; an identical picture keeps what is already known of it (its view, its unchanged record), so a pass that
@@ -328,6 +340,8 @@ test('shots handover refuses until the pass\'s pictures of HEAD are taken, the c
   await writeFile(ledger, steps('ui-pass', 2));
   const handed = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--json', '--project-root', root]);
   assert.deepEqual(JSON.parse(handed.stdout), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 }, handed.stderr);
+  assert.equal((await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--project-root', root])).stdout,
+    `Ready to hand over at ${a}: 6 changed, 0 unchanged, 6 viewed\n`);
 
   // A finished Master pass leaves its ledger behind; a pass run on its own afterwards is not held to it.
   const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
