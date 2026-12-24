@@ -323,39 +323,59 @@ test('a break waits while another holds the lock, and is refused when the lock s
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
   const lock = path.join(root, '.git/genesis/passes/breaks.lock');
   const swap = { pass: 'security-pass', id: 'owner-check', file: 'src/access.js', find: 'return user.isOwner;', replace: 'return true;' };
+  const STEP_MS = 25;
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  // Advances the fake clock until `work` settles, calling `at(elapsed)` on the way; the elapsed fake time at the end.
+  // Each time the waiter parks on its next poll timer, counted, so the fake clock moves only once it waits on it: the
+  // real file and Git work between polls takes as long as it takes (until 24 Dec 2026 a budget of event-loop turns ran
+  // out on a loaded machine).
+  const fakeTimeout = globalThis.setTimeout;
+  let parks = 0;
+  let wake = () => {};
+  globalThis.setTimeout = (callback, delay, ...rest) => {
+    const timer = fakeTimeout(callback, delay, ...rest);
+    if (delay === STEP_MS) { parks += 1; wake(); }
+    return timer;
+  };
+  // Advances the fake clock one poll at a time until `work` settles, calling `at(elapsed)` on the way; the elapsed fake
+  // time at the end. A waiter that keeps polling past a minute of fake time is a hang; one that stops both polling and
+  // settling ends at the file's time limit.
   const waited = async (work, at = () => {}) => {
-    let settled = false;
-    const outcome = work.then((value) => ({ value }), (error) => ({ error })).finally(() => { settled = true; });
+    const outcome = work.then((value) => ({ value }), (error) => ({ error }));
+    const settled = outcome.then(() => true);
     let elapsed = 0;
-    for (let turns = 0; !settled; turns += 1) {
-      assert.ok(turns < 20_000, 'the break never stopped waiting');
-      await new Promise((resolve) => { setImmediate(resolve); });
-      t.mock.timers.tick(25);
-      elapsed += 25;
+    for (let ticked = parks; ;) {
+      const parked = new Promise((resolve) => { wake = resolve; if (parks > ticked) resolve(); }).then(() => false);
+      if (await Promise.race([settled, parked])) break;
+      assert.ok(elapsed < 60_000, 'the break never stopped waiting');
+      ticked += 1;
+      t.mock.timers.tick(STEP_MS);
+      elapsed += STEP_MS;
       await at(elapsed);
     }
     return { ...await outcome, elapsed };
   };
 
-  await mkdir(lock, { recursive: true });
-  const busy = await waited(applyBreak({ projectRoot: root, ...swap }));
-  assert.equal(busy.error?.code, 'BREAK_BUSY', String(busy.error ?? 'applied'));
-  assert.match(busy.error.message, /has held .*breaks\.lock for 10 s; if none is running, remove that folder\./u);
-  assert.ok(busy.elapsed >= 10_000, `${busy.elapsed} ms`);
-  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
-  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
-  assert.equal(existsSync(lock), true, 'the other holder keeps its lock');
+  try {
+    await mkdir(lock, { recursive: true });
+    const busy = await waited(applyBreak({ projectRoot: root, ...swap }));
+    assert.equal(busy.error?.code, 'BREAK_BUSY', String(busy.error ?? 'applied'));
+    assert.match(busy.error.message, /has held .*breaks\.lock for 10 s; if none is running, remove that folder\./u);
+    assert.ok(busy.elapsed >= 10_000, `${busy.elapsed} ms`);
+    assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
+    assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
+    assert.equal(existsSync(lock), true, 'the other holder keeps its lock');
 
-  // Released during the wait, the lock is taken and the break made.
-  let released = false;
-  const freed = await waited(applyBreak({ projectRoot: root, ...swap }), async (elapsed) => {
-    if (!released && elapsed >= 2_000) { released = true; await rm(lock, { recursive: true }); }
-  });
-  assert.equal(freed.error, undefined, String(freed.error));
-  assert.match(await readFile(path.join(root, 'src/access.js'), 'utf8'), /return true;/u);
-  assert.equal(existsSync(lock), false);
+    // Released during the wait, the lock is taken and the break made.
+    let released = false;
+    const freed = await waited(applyBreak({ projectRoot: root, ...swap }), async (elapsed) => {
+      if (!released && elapsed >= 2_000) { released = true; await rm(lock, { recursive: true }); }
+    });
+    assert.equal(freed.error, undefined, String(freed.error));
+    assert.match(await readFile(path.join(root, 'src/access.js'), 'utf8'), /return true;/u);
+    assert.equal(existsSync(lock), false);
+  } finally {
+    globalThis.setTimeout = fakeTimeout;
+  }
 });
 
 test('break run in a repository with no commit yet is refused, leaving no copy behind', async (t) => {
