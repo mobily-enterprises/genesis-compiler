@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { gitOrEmpty, runGit, runGitText, runProcess } from '../src/index/process.js';
+import { gitOrEmpty, runGitText, runProcess } from '../src/index/process.js';
+import { initGitRepository } from './helpers.js';
 
 async function waitFor(check, timeoutMs = 2_000) {
   const started = Date.now();
@@ -118,7 +119,7 @@ test('Git commands ignore the Git environment and global configuration they inhe
   const [own, other] = ['own', 'other'].map((name) => path.join(root, name));
   for (const repository of [own, other]) {
     await mkdir(repository);
-    await runGit(repository, ['init', '-q']);
+    await initGitRepository(repository);
   }
   const globalConfig = path.join(root, 'global.gitconfig');
   await writeFile(globalConfig, '[genesis]\n\tprobe = leaked\n');

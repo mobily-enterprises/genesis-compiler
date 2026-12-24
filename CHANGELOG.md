@@ -50,6 +50,17 @@
   matched no file, is refused.
 - genesis-stack: Django's proposed parallel Verification drops `--keepdb`, which
   kept stale per-worker database copies after a new migration.
+- `inspect changes --pass review` leaves a removed declared test file out of
+  `deleted`, as it does present ones; it matched only test files still on disk.
+- `break run`'s copy of the tree makes each ignored folder (such as `dist/`) a
+  real folder of links, so Git in the copy no longer lists it as new work.
+- The project Codex hooks' Windows commands run `genesis` only when PowerShell
+  finds it, like the plugin's hook, so a machine without Genesis starts
+  sessions and prompts without a command-not-found error.
+- genesis-stack: `python` and `php` size pytest-xdist and paratest workers
+  from the machine's test budget instead of one per CPU; `java` says JUnit runs
+  in parallel only with a concurrent execution mode as well; `laravel`'s
+  Guidance quotes the migrate command as its setup and deployment run it.
 
 ## 1.10.69
 

@@ -10,7 +10,7 @@ import { addStack, applyTemplate, check, initialize, inspectProject, listTemplat
 import { resolveTemplate } from '../src/index/template-catalog.js';
 import { readGitSnapshot } from '../src/index/template-source.js';
 // Loaded for its Git isolation: this file's own Git commands read none of the machine's configuration.
-import { runCliInProcess } from './helpers.js';
+import { initGitRepository, runCliInProcess } from './helpers.js';
 
 const exec = promisify(execFile);
 const stackPackages = ['genesis-stack'];
@@ -258,7 +258,7 @@ test('a bare Git destination receives regenerated Claude links without following
   const { target, options } = await fixture(t);
   await rm(target, { recursive: true });
   await mkdir(target);
-  await exec('git', ['init', '--quiet'], { cwd: target });
+  await initGitRepository(target);
   await applyTemplate(options);
   assert.equal(await readlink(path.join(target, '.claude/skills/genesis-project')), '../../.agents/skills/genesis-project');
   assert.match(await readFile(path.join(target, '.claude/skills/genesis-project/SKILL.md'), 'utf8'), /Genesis/);
