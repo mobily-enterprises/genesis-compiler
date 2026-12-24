@@ -603,7 +603,7 @@ function writeResult(command, result) {
     const committed = result.committed ? `, committed as ${result.committed}` : '';
     const counts = result.commit ? '' : '; it counts from the commit that carries it';
     if (result.recorded.length) line(process.stdout, `${result.recorded.join(', ')}: recorded ${result.lastRun}${at} in ${result.changedFiles.join(', ')}${committed}${counts}`);
-    if (result.notRecorded?.length) line(process.stdout, `${result.notRecorded.join(', ')}: not recorded, with no seen-through commit; they keep their entries`);
+    if (result.notRecorded?.length) line(process.stdout, `${result.notRecorded.join(', ')}: not recorded, with no seen-through commit; ${result.notRecorded.length === 1 ? 'it keeps its entry' : 'they keep their entries'}`);
     if (result.skipped?.length) line(process.stdout, `${result.skipped.join(', ')}: skipped by the run, not recorded; ${result.skipped.length === 1 ? 'it keeps its entry' : 'they keep their entries'}`);
     return;
   }

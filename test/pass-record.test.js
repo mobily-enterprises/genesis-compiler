@@ -261,7 +261,7 @@ test('a Master pass records each pass at its own seen-through commit, and only t
   // --seen names each pass's commit itself, and is refused beside --at or for a pass it does not record. As text, the
   // pass it does not record is named apart.
   const namedText = await succeeds(['passes', 'done', 'ux-pass', 'quality-pass', '--seen', `ux-pass=${first}`, '--project-root', root]);
-  assert.match(namedText.stdout, /^ux-pass: recorded \S+Z\b.*\nquality-pass: not recorded, with no seen-through commit; they keep their entries\n$/u);
+  assert.match(namedText.stdout, /^ux-pass: recorded \S+Z\b.*\nquality-pass: not recorded, with no seen-through commit; it keeps its entry\n$/u);
   const named = await done(root, ['ux-pass', 'quality-pass', '--seen', `ux-pass=${first}`]);
   assert.deepEqual([named.recorded, named.notRecorded], [['ux-pass'], ['quality-pass']]);
   assert.deepEqual((await readJson(root, 'genesis/passes.json'))['ux-pass'], { lastRun: named.lastRun, commit: first });
