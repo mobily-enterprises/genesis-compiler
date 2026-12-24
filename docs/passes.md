@@ -817,8 +817,10 @@ package that links to one of the project's own packages, such as a workspace,
 links to the copy's instead, so the command runs the broken code. The command
 runs in the copy's folder that matches where it was started, so it names its
 files relative to the project; a build into an ignored folder writes through
-those links, so the command runs tests, not builds. Deleting the copy never
-follows its links. A pass never uses `break apply` while other agents read or
+those links, so the command runs tests, not builds. A break in a file reached
+through such a link, such as `.env` or a dependency's file, is made in a copy of
+what the link leads to, so it never writes through into the working tree.
+Deleting the copy never follows its links. A pass never uses `break apply` while other agents read or
 test in the working tree.
 
 A break swaps exact text that occurs once (refused otherwise, before anything is
