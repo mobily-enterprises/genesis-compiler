@@ -190,8 +190,14 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   }
   const counted = seenThrough ? ran.filter((id) => seenThrough[id]) : ran;
   const notRecorded = ran.filter((id) => !counted.includes(id));
+  // Each distinct seen-through commit is looked up once: passes that found nothing settle where the one before them did.
+  const found = new Map();
+  const lookup = (value) => {
+    if (!found.has(value)) found.set(value, atCommit(root, value));
+    return found.get(value);
+  };
   const commits = new Map();
-  for (const id of counted) commits.set(id, seenThrough ? await atCommit(root, seenThrough[id]) : null);
+  for (const id of counted) commits.set(id, seenThrough ? await lookup(seenThrough[id]) : null);
   const entryOf = (id) => (seenThrough ? { lastRun, commit: commits.get(id) } : { lastRun, ...mark });
   const entries = [
     ...(master && notRecorded.length === 0 && ran.length > 0

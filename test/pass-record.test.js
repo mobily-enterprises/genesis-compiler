@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { generatePrompt, inspectPasses, logPassRunEvent, recordPassDone } from '../src/index.js';
-import { passRecordPath } from '../src/index/pass-record.js';
+import { inspectPassRecord, passRecordPath, passRecordStarts } from '../src/index/pass-record.js';
 import { requestedPasses } from '../src/index/prompt.js';
 import { MASTER_PASS, PASSES } from '../src/index/passes.js';
-import { runCliInProcess, testProject } from './helpers.js';
+import { countedWork, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const git = async (root, args) => (await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root })).stdout.trim();
@@ -387,4 +387,40 @@ test('a run since the pass\'s recorded commit is the pass\'s run whatever length
     assert.ok(flat(prompt).includes(`run over the changes since commit ${await short(root, first)}, the commit of its last completed run`), commit);
     assert.deepEqual((await done(root, ['--request', request, '--at', first])).recorded, ['deslop'], commit);
   }
+});
+
+// 24 Dec 2026 (review): recording a Master pass looked up each settled pass's commit again, two Git processes a pass,
+// though passes that found nothing settle at the commit the one before them did. Recording and finding where each pass
+// counts from look up each distinct commit once, and never walk the history before it: the same Git processes for one
+// pass as for every pass settled at one commit, and over 2 old commits as over 300.
+test('recording passes and finding where they count from cost the same Git processes for one pass as for all at one commit, whatever the history', async (t) => {
+  const ids = MASTER_PASS.order;
+  const work = {};
+  for (const history of [2, 300]) {
+    for (const passes of [ids.slice(0, 1), ids]) {
+      const root = await testProject(t, { stack: [] });
+      await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+      // The old commits, made by one Git process.
+      const branch = await git(root, ['symbolic-ref', 'HEAD']);
+      const old = Array.from({ length: history }, (_, index) => `commit ${branch}\ncommitter Genesis Test <genesis@example.test> ${1_000_000_000 + index * 60} +0000\ndata 4\nold\n\n`);
+      execFileSync('git', ['fast-import', '--quiet'], { cwd: root, input: old.join('') });
+      const head = await commitAll(root, 'A project');
+      const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
+      await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: head, passes });
+      for (const pass of passes) await log({ kind: 'settled', pass, seenThrough: head });
+      const recorded = await countedWork(() => recordPassDone({ projectRoot: root, passes, master: true }));
+      assert.deepEqual(recorded.result.recorded, [MASTER_PASS.task, ...passes]);
+      // One more pass recorded without --at counts from the commit that carries its entry.
+      await recordPassDone({ projectRoot: root, passes: ['speed-pass'] });
+      await commitAll(root, 'Passes finished');
+      const { record } = await inspectPassRecord(root);
+      const starts = await countedWork(() => passRecordStarts(root, Object.entries(record)));
+      assert.deepEqual([...starts.result.values()].map((start) => start?.commitsSince), Object.keys(record).map((id) => (id === 'speed-pass' ? 0 : 1)));
+      work[`${passes.length} passes, ${history} commits`] = { record: recorded.git, starts: starts.git };
+    }
+  }
+  t.diagnostic(`Git processes: ${JSON.stringify(work)}`);
+  const counts = Object.values(work);
+  assert.ok(counts[0].record > 0 && counts[0].starts > 0, JSON.stringify(counts[0]));
+  assert.deepEqual(counts.slice(1), counts.slice(1).map(() => counts[0]), JSON.stringify(work));
 });
