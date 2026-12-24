@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ChildProcess, execFile } from 'node:child_process';
+import { ChildProcess, execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -318,4 +318,27 @@ test('shots handover reads a Master run\'s state with the same Git processes how
     processes[passes.length] = cost.processes;
   }
   assert.equal(processes[all.length], processes[1]);
+});
+
+// 24 Dec 2026 (review): shots changed listed HEAD's whole history to place the few commits its pictures were taken at,
+// so it cost more the older the repository. It reads history back only as far as the oldest of those commits.
+test('shots changed reads no more history than the commits its pictures were taken at', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  // 300 commits from long before any picture, made by one Git process.
+  const branch = (await git(root, ['symbolic-ref', 'HEAD'])).stdout.trim();
+  const old = Array.from({ length: 300 }, (_, index) => `commit ${branch}\ncommitter Genesis Test <genesis@example.test> ${1_000_000_000 + index * 60} +0000\ndata 4\nold\n\n`);
+  execFileSync('git', ['fast-import', '--quiet'], { cwd: root, input: old.join('') });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  await addScreen({ projectRoot: root, name: 'settings', path: '/settings' });
+  const a = await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: camera(root) });
+  await writeFile(path.join(root, 'content.txt'), '/home=1\n/settings=2\n');
+  const b = await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) });
+  let changed;
+  const cost = await gitWork(async () => { changed = await changedScreenshots({ projectRoot: root, pass: 'ui-pass' }); });
+  // The earlier commit's pictures are still found.
+  assert.deepEqual([changed.unchanged, changed.changed.length], [shotsOf(b, 'home'), shotsOf(a, 'settings').length]);
+  // A full commit id is 41 bytes a line: far fewer than the 300 old commits' were read.
+  assert.ok(cost.bytes < 41 * 30, `${cost.bytes} bytes read from Git`);
 });

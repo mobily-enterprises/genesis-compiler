@@ -248,6 +248,18 @@ export async function takeScreenshots({ projectRoot, rootMode = 'repository', pa
 // The parts that make two pictures the same shot at different commits.
 const shotKey = ({ screen, state, width, theme, role }) => [screen, state, width, theme, role].join('__');
 
+// HEAD's ancestors, newest first, back only as far as the oldest of `commits` (short ids the index holds) by commit
+// time, so the walk costs what those commits span, never the whole history: an index commit's place among them, or
+// none for a commit HEAD does not descend from. Commits Git no longer has are left out; with none left, no walk.
+async function recentHistory(root, commits) {
+  const distinct = [...new Set(commits)];
+  if (!distinct.length) return [];
+  const times = (await runGitText(root, ['log', '--no-walk', '--ignore-missing', '--format=%ct', ...distinct]).catch(() => ''))
+    .split('\n').filter(Boolean).map(Number);
+  if (!times.length) return [];
+  return (await runGitText(root, ['rev-list', '--topo-order', `--max-age=${Math.min(...times)}`, 'HEAD'])).split('\n');
+}
+
 /**
  * Compares each picture `pass` took at HEAD with the same shot at the most recent earlier commit the index has, taken
  * by any pass. One identical to it is recorded as unchanged, with the earlier picture's name and their shared
@@ -265,8 +277,7 @@ export async function changedScreenshots({ projectRoot, rootMode = 'repository',
   const unchanged = [];
   const seen = [];
   if (!ofHead.length) return { commit, changed, unchanged, seen };
-  // HEAD's ancestors, newest first: an index commit's place among them, or none for a commit HEAD does not descend from.
-  const history = (await runGitText(root, ['rev-list', '--topo-order', 'HEAD'])).split('\n');
+  const history = await recentHistory(root, Object.values(shots).map((entry) => entry.commit).filter((short) => short !== commit));
   const places = new Map();
   const place = (short) => {
     if (!places.has(short)) {
