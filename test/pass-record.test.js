@@ -330,3 +330,17 @@ test('passes done --commit commits only the record, as one commit naming the pas
     /^ux-pass: recorded \S+Z at [0-9a-f]{40} in genesis\/passes\.json, committed as [0-9a-f]{40}$/mu,
   );
 });
+
+// 24 Dec 2026 (review): a host that filled a run's `{base}` with the full hash of the pass's recorded commit was told
+// "Not a pass run", since only the short id Genesis lists matched. Any length of that commit's hash is the pass's run.
+test('a run since the pass\'s recorded commit is the pass\'s run whatever length of its hash the request gives', async (t) => {
+  const { root, first } = await committedProject(t);
+  await done(root, ['deslop', '--at', first]);
+  const { sinceBase } = (await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'deslop');
+  for (const commit of [first, first.slice(0, 12)]) {
+    const request = sinceBase.deep.replace('{base}', commit);
+    const { prompt } = await generatePrompt({ projectRoot: root, task: 'deslop', request });
+    assert.ok(flat(prompt).includes(`run over the changes since commit ${await short(root, first)}, the commit of its last completed run`), commit);
+    assert.deepEqual((await done(root, ['--request', request, '--at', first])).recorded, ['deslop'], commit);
+  }
+});

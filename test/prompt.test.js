@@ -1514,6 +1514,17 @@ test('a run since a base commit the host chose is scoped to that base, reads eve
     }, commit);
   }
   assert.doesNotMatch(await promptFor(`Security pass the changes since base commit ${base}.`), /PASS RUN/u);
+
+  // 24 Dec 2026 (review): a commit outside HEAD's history was taken for the run since it, whose PASS RUN then pointed
+  // at `inspect changes --since`, which refuses that commit. The run that reads every changed range refuses it first.
+  const side = (await git(root, ['commit-tree', `${base}^{tree}`, '-p', base, '-m', 'Another branch'])).stdout.trim();
+  for (const request of [deep.replace(base, side), `Security pass deeply: the changes since base commit ${side}, judged against the whole app.`]) {
+    await assert.rejects(promptFor(request), (error) => {
+      assert.equal(error.code, 'PASS_REQUEST_INVALID');
+      assert.equal(error.message, `The Security pass cannot start from "${side}": name a commit in HEAD's history by its hash.`);
+      return true;
+    }, request);
+  }
 });
 
 test('a run over changes gives in full only the subsystems and Program modules they touch and names every other one by path', async (t) => {

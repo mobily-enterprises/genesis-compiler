@@ -173,7 +173,8 @@ are read the same; `passRecordStarts()` finds the commit: the one the entry name
 while `HEAD`'s history holds it, or else the commit that carries the entry, the
 newest whose change to the record file adds the entry's text, by one
 `git log -1 -S` search from `HEAD`, and counts the commits since each distinct
-commit once). There is no lighter run of a pass, and the pass request alone is
+commit once). A pass's own runs are never lighter: only a host's run over a base
+it chooses (below) is a lighter, unrecorded run, and the pass request alone is
 the task, never the pass. Each run's prompt also gets a `PASS LEDGER`
 section: where its checklist lives (the plan the host keeps for the person to
 see, when it keeps one, with no second copy; otherwise a file in Git's own
@@ -235,15 +236,18 @@ which runs every pass, or Genesis's own source repository: its
 skill it lacks fails with `PASS_UNAVAILABLE`, except the
 review, a task before it was a pass (`selfContained`): its prompt needs no
 skill, so there it still runs as that task and over a base, with no run of its
-own. `baseRun()` recognises a run over the changes since a base commit a host
+own. `sinceCommitRun()` recognises a run over the changes since a base commit a host
 chose, `<pass title>: the changes since base commit <hash>, judged against the
 whole app.` or its deep form (`baseRequest()`, listed as each pass's
-`sinceBase`); it refuses a base that is not a commit with
-`PASS_REQUEST_INVALID`, scopes the run to `git diff <base>`, and never adds a
-record, so the pass's last completed run never moves.
+`sinceBase`); it refuses a base that is not a commit, and for the deep form one
+outside `HEAD`'s history, with `PASS_REQUEST_INVALID`, scopes the run to
+`git diff <base>`, and never adds a record, so the pass's last completed run
+never moves. `shortCommitRequest()` names a since request's commit by Git's short
+id first, so a host that fills `{base}` with any length of the pass's recorded
+commit's hash gets the pass's own run.
 A pass marked `onlyWhenNamed`, the identity or the UI masterclass pass, runs only when a person
 names it: its `recommend.when` is `on-request`, its `sinceBase` is null and
-`baseRun()` refuses its base requests with `PASS_REQUEST_INVALID`, so no host
+`sinceCommitRun()` refuses its base requests with `PASS_REQUEST_INVALID`, so no host
 runs it after a plan, and a Master pass that names no passes leaves it out
 (`masterSelection()` returns it as `left`, and `masterPassSection()` says so).
 
@@ -362,7 +366,8 @@ or repeated prompt.
 - `sourceLinesOf()` — the line counts of only the given files that are the project's own source, for the Master run since its last completion.
 - `connectedSourceNames()` — names the repositories the app is built from relative to the project's root, refusing a root that is not absolute.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
-- `baseRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit.
+- `sinceCommitRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit, or for the deep form not in `HEAD`'s history.
+- `shortCommitRequest()` — names a since request's commit by Git's short id, as the listed runs do, so any length of its hash is recognised.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `scopedProgramContext()` — gives a run over changes the subsystems and Program modules they touch in full and names the rest by path.
 - `ledgerGuidance()` — gives a pass's run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `PASS LEDGER` guidance with the run's request filled into its `Request: ` line.

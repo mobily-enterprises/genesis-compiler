@@ -317,8 +317,9 @@ Deslop is one of eleven passes a person asks for by name, each with its own
 workflow skill and Stack field. A pass covers the whole app and checks every
 file of its scope: it runs over the project's own source, never generated,
 vendored or dependency files, or over the changes since its last completed run
-judged against the whole app, each with a request Genesis writes; there is no
-lighter run of it. As prompt tasks, a bare Deslop or UI pass keeps
+judged against the whole app, each with a request Genesis writes; its own runs
+are never lighter, and only a host's run over a base it chooses, never
+recorded, is. As prompt tasks, a bare Deslop or UI pass keeps
 to the agent's own changes, a bare review keeps to the relationship between
 Blueprint, code, Program and tests, the identity, quality, data, security, user
 experience, speed, test and UI masterclass tasks default to their pass, and any of them can be

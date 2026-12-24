@@ -300,6 +300,29 @@ function lastParagraph(request) {
   return request.trim().split(/\n[ \t]*\n/u).at(-1).trim();
 }
 
+// Git's output, or '' where Git fails, as for a commit it does not have.
+function gitOrEmpty(root, args) {
+  return runGitText(root, args).catch((error) => {
+    if (error?.code === 'GIT_EXEC_FAILED') return '';
+    throw error;
+  });
+}
+
+// A request's last paragraph with the commit of a pass's run since a commit named by Git's short id, as the runs
+// Genesis lists name it: a host filling a run's `{base}` may give the commit's full hash, or any length of it.
+async function shortCommitRequest(root, pass, request) {
+  const last = lastParagraph(request);
+  for (const template of [runRequest(pass, '{base}'), earlierRunRequest(pass, '{base}')]) {
+    const [before, after] = template.split('{base}');
+    if (!last.startsWith(before) || !last.endsWith(after) || last.length <= before.length + after.length) continue;
+    const commit = last.slice(before.length, last.length - after.length);
+    const short = /^[0-9a-f]{7,64}$/u.test(commit)
+      && await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', '--short', `${commit}^{commit}`]);
+    return short ? `${before}${short}${after}` : last;
+  }
+  return last;
+}
+
 // The run a request asks for: one of the pass's runs whose request it is, as Genesis writes it now or wrote it before
 // 1.10.63, alone or as the last paragraph after a host's own framing. Genesis wrote those requests, so nothing is read
 // into other wording: any other request, such as one commit or the agent's own changes, runs the task and is never
@@ -314,7 +337,8 @@ function requestedRun(runs, request, pass) {
 // the pass (`runs`), in the form Genesis writes now or wrote before 1.10.63 (with "deeply", or "since base commit"); or the
 // lighter run over a base a host chooses (`base`). The commit is a hash in place of `{base}`, the request alone or the
 // last paragraph after a host's own framing. A commit that is not one of this repository is refused, so the run never
-// starts from nothing. A pass that runs only when named has no run over a base a host chooses, so those requests are
+// starts from nothing, and so is one outside HEAD's history for the pass's run since it, whose changes `inspect changes`
+// lists only for such a commit. A pass that runs only when named has no run over a base a host chooses, so those requests are
 // refused for it.
 async function sinceCommitRun(root, pass, request, runs) {
   const last = lastParagraph(request);
@@ -333,15 +357,16 @@ async function sinceCommitRun(root, pass, request, runs) {
         + 'has no run over a base a host chooses; ask for it over the whole app, a section or named changes.', { pass: pass.task });
     }
     const commit = last.slice(before.length, last.length - after.length);
-    const found = /^[0-9a-f]{7,64}$/u.test(commit) && await runGitText(root, [
-      'rev-parse', '--verify', '--quiet', `${commit}^{commit}`,
-    ]).catch((error) => {
-      if (error?.code === 'GIT_EXEC_FAILED') return '';
-      throw error;
-    });
+    const found = /^[0-9a-f]{7,64}$/u.test(commit) && await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
     if (!found) {
       throw new GenesisError('PASS_REQUEST_INVALID', `The ${pass.title} cannot start from "${commit}": `
         + 'name a commit of this repository by its hash.', { pass: pass.task });
+    }
+    // A run that reads every changed range starts from `inspect changes --since`, which takes only a commit in HEAD's
+    // history; the lighter run reads `git diff`, which takes any.
+    if (id === 'since' && await gitOrEmpty(root, ['merge-base', found, 'HEAD']) !== found) {
+      throw new GenesisError('PASS_REQUEST_INVALID', `The ${pass.title} cannot start from "${commit}": `
+        + 'name a commit in HEAD\'s history by its hash.', { pass: pass.task });
     }
     return { id, request: last, commit };
   }
@@ -451,8 +476,11 @@ export async function requestedPasses({ projectRoot, request, rootMode = 'reposi
     const selected = masterSelection(lastParagraph(request), masterRuns(masterStart), masterOffered(support));
     if (selected) return { master: true, passes: selected.passes.map(({ task }) => task) };
   }
-  const pass = offered.find((entry) => requestedRun(ownPassRuns(entry, starts.get(entry.task), masterStart), request, entry));
-  return pass ? { master: false, passes: [pass.task] } : null;
+  for (const pass of offered) {
+    const runs = ownPassRuns(pass, starts.get(pass.task), masterStart);
+    if (requestedRun(runs, await shortCommitRequest(root, pass, request), pass)) return { master: false, passes: [pass.task] };
+  }
+  return null;
 }
 
 // The passes a Master pass runs: every pass the Genesis that serves the project runs, in the Master order.
@@ -908,7 +936,7 @@ export async function generateProjectPrompt({
     }
   }
   const run = pass
-    ? requestedRun(runs, userRequest, pass) ?? await sinceCommitRun(root, pass, userRequest, ownRuns)
+    ? requestedRun(runs, await shortCommitRequest(root, pass, userRequest), pass) ?? await sinceCommitRun(root, pass, userRequest, ownRuns)
     : null;
   const masterGuidance = master
     ? await masterPromptGuidance({ root, request: userRequest, support: passSupport })
