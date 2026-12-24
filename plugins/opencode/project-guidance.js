@@ -11,21 +11,30 @@ const HOOK_TIMEOUT_MS = 5_000;
 async function renderContext(projectRoot, sessionId, scope, parentSessionIds = [], timeoutMs = HOOK_TIMEOUT_MS) {
   if (scope === "turn" && process.env.GENESIS_TURN_CONTEXT_ENABLED === "0") return "";
   const started = Date.now();
+  const args = ["hook", scope, "--project-root", projectRoot];
+  const options = {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      [HOST_CONTEXT_INPUT_ENV]: JSON.stringify({ sessionId, parentSessionIds })
+    },
+    maxBuffer: 256 * 1024,
+    timeout: timeoutMs
+  };
   try {
-    const { stdout } = await execute(
-      "genesis",
-      ["hook", scope, "--project-root", projectRoot],
-      {
-        cwd: projectRoot,
-        env: {
-          ...process.env,
-          [HOST_CONTEXT_INPUT_ENV]: JSON.stringify({ sessionId, parentSessionIds })
-        },
-        maxBuffer: 256 * 1024,
-        timeout: timeoutMs
-      }
-    );
-    return stdout.trimEnd();
+    let result;
+    try {
+      result = await execute("genesis", args, options);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      // No genesis command: the project's own Genesis, as the Claude and Codex hooks run it.
+      const local = `const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(${JSON.stringify(args)})`;
+      result = await execute("node", ["--input-type=module", "--eval", local], {
+        ...options,
+        timeout: Math.max(1, timeoutMs - (Date.now() - started))
+      });
+    }
+    return result.stdout.trimEnd();
   } catch (error) {
     let stderr = String(error.stderr || "");
     for (const [name, value] of Object.entries(process.env)) {
@@ -96,7 +105,7 @@ export const GenesisProjectGuidance = async ({ client, directory, worktree, hook
       const sessionId = String(input.sessionID || input.sessionId || "").trim();
       if (!sessionId) return;
       const context = await contextForSession(sessionId);
-      if (context && !output.system.includes(context)) output.system.push(context);
+      if (context && Array.isArray(output.system) && !output.system.includes(context)) output.system.push(context);
     },
     "experimental.chat.messages.transform": async (...hookArguments) => {
       const output = hookArguments[1] || {};

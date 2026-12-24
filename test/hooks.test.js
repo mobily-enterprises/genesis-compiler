@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { chmod, mkdtemp, mkdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdtemp, mkdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -698,6 +698,34 @@ test('the turn hook with no host resolver starts no process and reads no project
   }
   assert.deepEqual(result, { code: 0, stdout: '', stderr: '' });
   assert.deepEqual(calls.map(({ command, args }) => [command, ...args].join(' ')), []);
+});
+
+// 24 Dec 2026: with Genesis a dependency of the project and no genesis command on PATH, Claude and Codex ran the
+// project's own Genesis and OpenCode reported its guidance unavailable on every chat.
+test('OpenCode runs the project\'s own Genesis when no genesis command is on PATH', async (t) => {
+  if (process.platform === 'win32') return;
+  const root = await testProject(t, { stack: [] });
+  await mkdir(path.join(root, 'node_modules'), { recursive: true });
+  await symlink(packageRoot, path.join(root, 'node_modules/genesis-compiler'), 'dir');
+  // Only node and git on PATH.
+  const bin = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-command-'));
+  const previous = process.env.PATH;
+  t.after(async () => { process.env.PATH = previous; await rm(bin, { recursive: true, force: true }); });
+  let git;
+  for (const directory of previous.split(path.delimiter).filter(Boolean)) {
+    git ??= await access(path.join(directory, 'git')).then(() => path.join(directory, 'git'), () => undefined);
+  }
+  assert.ok(git, 'git is on PATH');
+  await symlink(git, path.join(bin, 'git'));
+  await symlink(process.execPath, path.join(bin, 'node'));
+  process.env.PATH = bin;
+  const plugin = await GenesisProjectGuidance({ directory: root });
+  const output = { system: [] };
+  await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' }, output);
+  assert.equal(output.system.length, 1);
+  assert.match(output.system[0], /This is a Genesis-enriched project/u);
+  // A call with nowhere to put the guide adds nothing and fails nothing.
+  await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' });
 });
 
 test('OpenCode forwards verified native parent ids for host command trust while retaining the child identity', async (t) => {
