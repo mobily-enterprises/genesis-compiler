@@ -257,10 +257,15 @@ test('migration completes and reports competing Stack sections as a project deci
   assert.doesNotMatch(result.prompt, /Genesis selected/u);
   assert.match(result.prompt, /^# Prepare the selected Stack\n\nThe selected Stack \(`nodejs`, `python`\) needs a project decision/u);
   assert.match(result.prompt, /## Project decisions required[\s\S]*Proposal from `component:python`:\n\n~~~markdown\n- Default package type: `pip`\n~~~/u);
-  await assert.rejects(readStack(root), { code: 'STACK_SECTION_AMBIGUOUS' });
+  // Migration reports the decision once, as the hard STACK_SECTION_AMBIGUOUS, never again as check's warning.
+  assert.equal(result.diagnostics.some(({ code }) => code === 'STACK_SECTION_DECISION_PENDING'), false);
+  // Ordinary reads keep working and report the decision as pending.
+  assert.deepEqual((await readStack(root)).unresolvedSections.map(({ name }) => name), ['Connected development']);
   const checked = await check({ projectRoot: root });
-  assert.equal(checked.stack, 'invalid');
-  assert.equal(checked.diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
+  assert.equal(checked.stack, 'valid');
+  assert.equal(checked.status, 'attention');
+  assert.ok(checked.diagnostics.some(({ code }) => code === 'STACK_SECTION_DECISION_PENDING'));
+  assert.equal(checked.diagnostics.some(({ code }) => code === 'STACK_SECTION_AMBIGUOUS'), false);
 
   const printed = await runCliInProcess(['migrate', '--project-root', root]);
   assert.equal(printed.code, 0, printed.stderr);

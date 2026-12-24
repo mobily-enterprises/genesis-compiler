@@ -2,6 +2,7 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { inspectionRoot } from './git.js';
 import { GenesisError } from './errors.js';
 import { STACK_SECTIONS, readStack } from './stack.js';
+import { pendingStackDecisionDiagnostics } from './stack-project-contracts.js';
 import { normalizeStackSectionName } from './stack-section.js';
 import { sha256, stableJson } from './utils.js';
 
@@ -39,8 +40,10 @@ export async function inspectProjectStackSections({
   const stack = await readStack(root, { stackPackages });
   return sectionNames.map((sectionName) => {
     const section = stack.extensions.find((candidate) => candidate.name === sectionName);
-    // An undecided section rejects the whole Stack read, so a returned section carries no diagnostics.
-    const diagnostics = [...(section?.diagnostics || [])];
+    // A project section carries no diagnostics; an undecided one is unconfigured and carries its pending decision.
+    const diagnostics = pendingStackDecisionDiagnostics(
+      stack.unresolvedSections.filter(({ name }) => name === sectionName),
+    );
     const status = section ? 'ready' : 'unconfigured';
     const lines = section ? [...section.lines] : [];
     return {

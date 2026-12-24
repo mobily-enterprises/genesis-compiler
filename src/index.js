@@ -90,14 +90,18 @@ export async function initialize({ projectRoot = process.cwd(), rootMode = 'repo
 /** Migrates the project's format; its check reads resource inputs against `environment`, as `check()` does. */
 export async function migrate({ environment = null, projectRoot = process.cwd(), rootMode = 'repository', stackPackages = [] } = {}) {
   const migrated = await migrateProject({ projectRoot, rootMode, stackPackages });
-  const index = await buildProjectIndex({ allowUnresolvedSections: true, projectRoot, rootMode, stackPackages });
+  const index = await buildProjectIndex({ projectRoot, rootMode, stackPackages });
   const result = withIndexResult(migrated, index);
   const checked = await checkProject({ environment, projectRoot, rootMode, stackPackages });
   return {
     ...result,
     projectFormat: checked.projectFormat,
     check: checked,
-    diagnostics: [...result.diagnostics, ...checked.diagnostics].filter((diagnostic, index, all) => (
+    // Migration reports each undecided Stack heading as STACK_SECTION_AMBIGUOUS; check's softer warning repeats it.
+    diagnostics: [
+      ...result.diagnostics,
+      ...checked.diagnostics.filter(({ code }) => code !== 'STACK_SECTION_DECISION_PENDING'),
+    ].filter((diagnostic, index, all) => (
       !all.slice(0, index).some((previous) => isDeepStrictEqual(previous, diagnostic))
     )),
     guidance: checked.guidance,
@@ -145,7 +149,6 @@ export async function addStack({ pieces, projectRoot = process.cwd(), rootMode =
   const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Stack selection' });
   const selected = await addStackPieces({ pieces, projectRoot: root, stackPackages });
   const index = await buildProjectIndex({
-    allowUnresolvedSections: true,
     projectRoot: root,
     rootMode: 'directory',
     stackPackages,

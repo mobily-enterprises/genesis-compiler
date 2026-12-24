@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Competing Stack proposals no longer make ordinary reads refuse the Stack: `check`, inspection, context and prompts keep working and report each undecided heading as the warning `STACK_SECTION_DECISION_PENDING` (check requires attention); `stack add` and `migrate` still report `STACK_SECTION_AMBIGUOUS`.
+
 ## 1.10.69
 
 Fixes from a Review pass that read all of Genesis, each with a test that failed

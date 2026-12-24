@@ -22,7 +22,7 @@ import {
   inspectProjectFormatAtRoot,
   requireCurrentProjectFormat,
 } from './project-format.js';
-import { EMPTY_STACK_SOURCE, readStack, stackDecisionResult } from './stack.js';
+import { EMPTY_STACK_SOURCE, readStack, stackDecisionResult, stackPendingDiagnostics } from './stack.js';
 
 async function createIfMissing(projectRoot, relativePath, source) {
   const location = path.join(projectRoot, relativePath);
@@ -55,7 +55,7 @@ async function ignoreDerivedArtifacts(projectRoot) {
 }
 
 export async function initializeProject({
-  allowUnresolvedSections = false,
+  reportSectionDecisions = false,
   projectRoot,
   stackPackages = [],
   rootMode = 'repository',
@@ -75,8 +75,11 @@ export async function initializeProject({
   const ignored = await ignoreManagedCopies(root);
   if (ignored && !created.includes(ignored)) created.push(ignored);
   await mkdir(path.join(root, PROGRAM_ROOT), { recursive: true });
-  const stack = await readStack(root, { allowUnresolvedSections, stackPackages });
-  const decisions = stackDecisionResult(stack);
+  const stack = await readStack(root, { stackPackages });
+  // Migration, where the person is choosing, reports undecided Stack headings as decisions; init only warns.
+  const decisions = reportSectionDecisions
+    ? stackDecisionResult(stack)
+    : { diagnostics: stackPendingDiagnostics(stack), prompt: '' };
   const skills = await syncProjectSkills({ projectRoot: root, stack });
   const integrations = await syncAgentIntegrations({ projectRoot: root, rootMode: 'directory' });
   const version = projectFormat.status === 'uninitialized'

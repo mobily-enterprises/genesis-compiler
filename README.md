@@ -1224,8 +1224,9 @@ genesis check
 - environment declarations as `ready`, `missing-inputs`, `unknown` (a library
   caller passed no `environment`, the Env the project's commands receive; the
   CLI passes its own shell's), or honestly `unconfigured`, and consumer-owned Stack extensions as `ready` or
-  `unconfigured` (an undecided competing section makes the Stack invalid with
-  `STACK_SECTION_AMBIGUOUS` until the project authors it);
+  `unconfigured` (an undecided competing section is a pending decision outside
+  the project Stack, reported as `STACK_SECTION_DECISION_PENDING` with each
+  proposal and requiring attention until the project authors it);
 - missing Stack-declared environment inputs (without claiming the service is
   reachable);
 - verification evidence as `current`, `stale`, `missing`, `invalid`, or

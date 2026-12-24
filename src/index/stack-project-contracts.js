@@ -238,18 +238,6 @@ function contractSections({
   };
 }
 
-function unresolvedSectionsError(unresolvedSections) {
-  if (unresolvedSections.length === 1) {
-    const [{ diagnostic }] = unresolvedSections;
-    return new GenesisError(diagnostic.code, diagnostic.message, diagnostic.details);
-  }
-  return new GenesisError(
-    'STACK_SECTION_AMBIGUOUS',
-    unresolvedSections.map(({ diagnostic }) => diagnostic.message).join('\n\n'),
-    { sections: unresolvedSections.map(({ diagnostic }) => diagnostic.details) },
-  );
-}
-
 /**
  * Adopt every selected proposal missing from the project (add and migration), and the resources of `newComponents`,
  * the components this selection adds, into a project's existing Resources.
@@ -261,18 +249,23 @@ export function materializeStackProjectContracts(options) {
 /**
  * Read only project-owned contracts. A proposal the project has not adopted,
  * such as a section a newer component release introduced, stays pending and
- * outside the effective Stack. A competing proposal is a project decision; only
- * the operations that report it may continue without it.
+ * outside the effective Stack. Competing proposals are a project decision the
+ * result lists in `unresolvedSections`; a read never refuses the Stack for them.
  */
-export function projectOwnedStackContracts({
-  allowUnresolvedSections = false,
-  ...options
-}) {
-  const result = contractSections({ ...options, adoptProposals: false });
-  if (!allowUnresolvedSections && result.unresolvedSections.length > 0) {
-    throw unresolvedSectionsError(result.unresolvedSections);
-  }
-  return result;
+export function projectOwnedStackContracts(options) {
+  return contractSections({ ...options, adoptProposals: false });
+}
+
+/**
+ * One warning per heading whose competing proposals the project has not decided, quoting each proposal. Selection and
+ * migration report the same decision as the hard `STACK_SECTION_AMBIGUOUS`.
+ */
+export function pendingStackDecisionDiagnostics(unresolvedSections) {
+  return unresolvedSections.map(({ diagnostic }) => ({
+    code: 'STACK_SECTION_DECISION_PENDING',
+    message: diagnostic.message,
+    details: diagnostic.details,
+  }));
 }
 
 /** One warning naming the proposals a project has not adopted yet. */
@@ -333,7 +326,7 @@ export function renderStackPreparationPrompt({
   const decisionHeadings = unresolvedSections.map(({ name }) => `\`## ${name}\``).join(', ');
   const steps = [
     ...(unresolvedSections.length > 0 ? [
-      `Decide ${decisionHeadings} first. Selected components propose competing bodies and none requires the other, so Genesis left ${unresolvedSections.length === 1 ? 'that heading' : 'those headings'} unwritten. Author one complete project-owned section per heading in \`genesis/stack.md\`, choosing between the proposals quoted under “Project decisions required” for this application. Until then current-format Genesis reads, including \`genesis check\` and \`genesis context\`, reject the Stack with \`STACK_SECTION_AMBIGUOUS\`.`,
+      `Decide ${decisionHeadings} first. Selected components propose competing bodies and none requires the other, so Genesis left ${unresolvedSections.length === 1 ? 'that heading' : 'those headings'} unwritten. Author one complete project-owned section per heading in \`genesis/stack.md\`, choosing between the proposals quoted under “Project decisions required” for this application. Until then no undecided heading is part of the project Stack, and \`genesis check\` reports each as \`STACK_SECTION_DECISION_PENDING\`.`,
     ] : []),
     'Read `genesis/blueprint.md`, `genesis/engineering.md`, and the complete `genesis/stack.md`, then run `genesis context .` (or the relevant source paths).',
     'Load every applicable installed Agent Skill and follow the selected technology’s authoritative guidance before creating dependencies or source.',

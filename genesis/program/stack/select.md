@@ -49,8 +49,11 @@ from unrelated components that still compete are not a selection failure: the
 heading stays unwritten, the result carries a `STACK_SECTION_AMBIGUOUS`
 diagnostic listing each source and its exact lines, and the preparation prompt
 first asks the agent to author one complete project section choosing between
-the quoted proposals. Current-format reads reject the Stack with that message
-until the project decides.
+the quoted proposals. Until the project decides, current-format reads keep
+working, list the heading in the Stack's `unresolvedSections` outside its
+effective sections, and `check()` and project inspection report it as the
+warning `STACK_SECTION_DECISION_PENDING` with the same message; migration, like
+selection, reports the hard `STACK_SECTION_AMBIGUOUS`.
 Unknown, cyclic, or conflicting selections fail with a concrete diagnostic. The
 CLI exposes the operation as `genesis stack add`. The project is the Git
 worktree around `projectRoot`, or with `rootMode: "directory"`

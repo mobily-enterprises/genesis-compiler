@@ -584,14 +584,22 @@ test('unrelated language defaults become a project decision instead of failing s
   assert.match(added.prompt, /Proposal from `component:nodejs`:\n\n~~~markdown\n- Default package type: `npm`\n~~~/u);
   assert.match(added.prompt, /Proposal from `component:python`:\n\n~~~markdown\n- Default package type: `pip`\n~~~/u);
 
-  await assert.rejects(readStack(root), (error) => error.code === 'STACK_SECTION_AMBIGUOUS'
-    && error.details.name === 'Connected development'
-    && /Author one complete project `## Connected development` section/u.test(error.message)
-    && /- Default package type: `pip`/u.test(error.message));
-  await assert.rejects(
-    inspectStackSection({ name: 'Connected development', projectRoot: root }),
-    { code: 'STACK_SECTION_AMBIGUOUS' },
-  );
+  // Ordinary reads keep working: the undecided heading is a pending decision outside the project Stack.
+  const read = await readStack(root);
+  assert.deepEqual(read.unresolvedSections.map(({ name }) => name), ['Connected development']);
+  assert.equal(read.extensions.some(({ name }) => name === 'Connected development'), false);
+  const checked = await check({ projectRoot: root });
+  assert.equal(checked.stack, 'valid');
+  assert.equal(checked.status, 'attention');
+  const [pending] = checked.diagnostics.filter(({ code }) => code === 'STACK_SECTION_DECISION_PENDING');
+  assert.equal(pending.details.name, 'Connected development');
+  assert.match(pending.message, /Author one complete project `## Connected development` section/u);
+  assert.match(pending.message, /- Default package type: `pip`/u);
+  assert.equal(checked.diagnostics.some(({ code }) => code === 'STACK_SECTION_AMBIGUOUS'), false);
+  assert.match(checked.guidance, /Author one complete project `## Connected development` section/u);
+  const undecided = await inspectStackSection({ name: 'Connected development', projectRoot: root });
+  assert.equal(undecided.status, 'unconfigured');
+  assert.deepEqual(undecided.diagnostics.map(({ code }) => code), ['STACK_SECTION_DECISION_PENDING']);
   const repeated = await addStackPieces({ pieces: ['python'], projectRoot: root });
   assert.equal(repeated.status, 'unchanged');
   assert.match(repeated.prompt, /Decide `## Connected development` first/u);
@@ -600,6 +608,7 @@ test('unrelated language defaults become a project decision instead of failing s
   const decided = await addStackPieces({ pieces: ['python'], projectRoot: root });
   assert.equal(decided.diagnostics.some(({ code }) => code === 'STACK_SECTION_AMBIGUOUS'), false);
   assert.equal(decided.prompt, '');
+  assert.deepEqual((await readStack(root)).unresolvedSections, []);
   const section = await inspectStackSection({ name: 'Connected development', projectRoot: root });
   assert.equal(section.source, 'project');
   assert.deepEqual(section.lines, ['- Default package type: `pip`']);
@@ -611,7 +620,7 @@ test('public selection and its City refresh complete while a section decision is
   assert.ok(added.changedFiles.includes('genesis/stack.md'));
   assert.equal(added.diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
   assert.match(added.prompt, /## Project decisions required/u);
-  await assert.rejects(readStack(root), { code: 'STACK_SECTION_AMBIGUOUS' });
+  assert.deepEqual((await readStack(root)).unresolvedSections.map(({ name }) => name), ['Connected development']);
 });
 
 test('stack preparation is emitted once and preserves existing project contracts for review', async (t) => {

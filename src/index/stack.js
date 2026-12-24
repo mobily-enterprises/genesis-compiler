@@ -27,6 +27,7 @@ import {
 import {
   materializeStackProjectContracts,
   renderStackPreparationPrompt,
+  pendingStackDecisionDiagnostics,
   pendingStackSectionsDiagnostic,
   projectOwnedStackContracts,
   stackPieceContractNames,
@@ -240,10 +241,7 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
   });
   const stackChanged = rendered !== source;
   if (stackChanged) await writeFileAtomic(location, rendered);
-  const stack = await readStack(projectRoot, {
-    allowUnresolvedSections: true,
-    stackPackages: availablePackages,
-  });
+  const stack = await readStack(projectRoot, { stackPackages: availablePackages });
   const { unresolvedSections } = stack;
   const skills = await syncProjectSkills({
     projectRoot,
@@ -329,7 +327,6 @@ async function customizePiece(projectRoot, piece) {
 
 async function readStackWithContractMode(projectRoot, {
   allowComponentContracts,
-  allowUnresolvedSections = false,
   stackPackages = [],
 }) {
   const location = path.join(projectRoot, STACK_PATH);
@@ -359,7 +356,6 @@ async function readStackWithContractMode(projectRoot, {
   const projectContracts = (allowComponentContracts
     ? materializeStackProjectContracts
     : projectOwnedStackContracts)({
-    allowUnresolvedSections,
     components,
     knownSectionNames: STACK_SECTIONS,
     sections,
@@ -430,7 +426,7 @@ async function readStackWithContractMode(projectRoot, {
     extensions,
     projectContracts: projectContracts.projectContracts,
     pendingSections: projectContracts.pendingSections,
-    ...(allowUnresolvedSections ? { unresolvedSections: projectContracts.unresolvedSections } : {}),
+    unresolvedSections: projectContracts.unresolvedSections,
     resources,
     guidance: composedProse(components, 'guidance'),
     adoption: composedProse(components, 'adoption'),
@@ -440,38 +436,44 @@ async function readStackWithContractMode(projectRoot, {
 }
 
 /**
- * Read the current-format Stack. Only operations that report pending project
- * decisions themselves (selection and migration) may allow unresolved
- * competing sections; the returned Stack then lists them.
+ * Read the current-format Stack. Competing proposals the project has not decided never refuse it: the returned Stack
+ * lists them in `unresolvedSections`, outside its effective sections.
  */
-export function readStack(projectRoot, { allowUnresolvedSections = false, stackPackages = [] } = {}) {
+export function readStack(projectRoot, { stackPackages = [] } = {}) {
   return readStackWithContractMode(projectRoot, {
     allowComponentContracts: false,
-    allowUnresolvedSections,
     stackPackages,
   });
 }
 
-/** Diagnostics and the preparation prompt for a Stack read with unresolved sections allowed. */
+/**
+ * Diagnostics and the preparation prompt for an operation where the person is choosing (migration): each undecided
+ * heading is the hard `STACK_SECTION_AMBIGUOUS`, beside the warning for unadopted proposals.
+ */
 export function stackDecisionResult(stack) {
-  const unresolvedSections = stack.unresolvedSections || [];
   return {
     diagnostics: [
-      ...unresolvedSections.map(({ diagnostic }) => diagnostic),
-      ...stackPendingDiagnostics(stack),
+      ...stack.unresolvedSections.map(({ diagnostic }) => diagnostic),
+      ...stackPendingDiagnostics(stack, { decisions: false }),
     ],
     prompt: renderStackPreparationPrompt({
       components: stack.components,
       projectContracts: stack.projectContracts,
-      unresolvedSections,
+      unresolvedSections: stack.unresolvedSections,
     }),
   };
 }
 
-/** Warnings for component proposals the project has not adopted. */
-export function stackPendingDiagnostics(stack) {
-  const diagnostic = pendingStackSectionsDiagnostic(stack.pendingSections || [], stack.components);
-  return diagnostic ? [diagnostic] : [];
+/**
+ * Warnings for what the project has not adopted: proposals missing from it and, unless the caller reports them itself,
+ * each undecided competing heading.
+ */
+export function stackPendingDiagnostics(stack, { decisions = true } = {}) {
+  const diagnostic = pendingStackSectionsDiagnostic(stack.pendingSections, stack.components);
+  return [
+    ...(decisions ? pendingStackDecisionDiagnostics(stack.unresolvedSections) : []),
+    ...(diagnostic ? [diagnostic] : []),
+  ];
 }
 
 export function readLegacyStack(projectRoot, { stackPackages = [] } = {}) {

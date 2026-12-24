@@ -240,9 +240,12 @@ Proposal composition is intentionally small:
    section, leaves that heading unwritten, and returns a
    `STACK_SECTION_AMBIGUOUS` diagnostic whose details list each competing
    source and its exact lines. Its preparation prompt quotes the proposals and
-   asks the agent to author one complete project section first. Current-format
-   reads, `genesis check`, inspection and context reject the Stack with the
-   same message until that section exists. Genesis never merges the bodies or
+   asks the agent to author one complete project section first. Until that
+   section exists, current-format reads keep working and leave the heading
+   outside the effective Stack; `genesis check` and project inspection report
+   the same message as the warning `STACK_SECTION_DECISION_PENDING`, and check
+   requires attention. This also covers a later catalogue release that makes
+   already-selected components compete. Genesis never merges the bodies or
    guesses a winner.
 
 After selection every effective opaque section is project-owned. The component

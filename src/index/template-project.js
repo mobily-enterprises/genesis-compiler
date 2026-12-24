@@ -129,7 +129,7 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
     }
     // A new project starts complete: adopt the current proposals of the starter's
     // components for any section its Stack predates, as `genesis migrate` would.
-    const { pendingSections } = await readStack(stagingRoot, { allowUnresolvedSections: true, stackPackages });
+    const { pendingSections } = await readStack(stagingRoot, { stackPackages });
     if (pendingSections.length > 0) await materializeProjectStackContracts({ projectRoot: stagingRoot, stackPackages });
     await initializeProject({ projectRoot: stagingRoot, stackPackages });
     await buildProjectIndex({ projectRoot: stagingRoot, stackPackages });
