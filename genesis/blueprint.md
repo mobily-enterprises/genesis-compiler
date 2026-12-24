@@ -245,7 +245,9 @@ only for a concrete failure, and to report requested behavior or declared
 operations that remain unproven. Codex uses its project
 session hook; Claude Code uses project SessionStart and UserPromptSubmit hooks;
 Claude receives the complete guide through bounded native hook outputs so long
-guidance does not depend on the agent opening a separate output file.
+guidance does not depend on the agent opening a separate output file; there are
+enough of them for the project guidance at its cap beside the host's part at
+its bound, and a guide over them names the part over its own bound.
 OpenCode retains one rendered copy per session and includes it in
 model context without adding a transcript message or agent turn.
 The common guide includes the names, descriptions and canonical paths of the

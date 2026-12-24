@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Claude's session hooks deliver the guide in 12 parts, sized from the project
+  guidance's 36,000-character cap and the host's 64 KiB bound, instead of 4;
+  an overflow names the part over its bound. Projects' `.claude/settings.json`
+  reads as outdated until the next skills sync or session start.
 - `genesis` exits with status 143 after `SIGTERM`, even when the work it
   stopped then completes, instead of 0 or the stopped command's status.
 - `parsers` and `codex install` refuse `--stack-package` and `--root-mode`,

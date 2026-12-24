@@ -495,7 +495,7 @@ async function readManifest(projectRoot) {
 }
 
 // Writes the skill's whole copy in a directory beside target, then renames it into place: a reader finds the old copy,
-// no copy or the new one, never one half written. Several syncs at once (Claude starts four session hooks together)
+// no copy or the new one, never one half written. Several syncs at once (Claude starts its session hooks together)
 // each build their own; the first lands, and a sync that finds the same copy already there leaves it. An outdated
 // copy is moved aside, the new one renamed into its place, and the old one removed.
 async function replaceSkill(skill, target) {

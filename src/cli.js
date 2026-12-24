@@ -2,6 +2,7 @@ import process from 'node:process';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { CLAUDE_SESSION_PARTS, claudeSessionPart, hostPartCharacters } from './index/claude-session.js';
 import { asDiagnostic, cliDiagnosticText, fail } from './index/errors.js';
 import { projectTurnContext } from './index/host-context.js';
 import {
@@ -97,7 +98,7 @@ Options:
   --request <text>       Record the passes a run request ran (passes done only; exit 3 when it is not a pass run)
   --call-web             Also build .genesis/call-web.json (index only)
   --json                 Emit one machine-readable result
-  --claude-part <1-4>    Emit one bounded Claude session-hook part
+  --claude-part <1-${CLAUDE_SESSION_PARTS}>   Emit one bounded Claude session-hook part
   -h, --help             Show this help
 `;
 
@@ -233,8 +234,9 @@ function parseCommand(argv) {
     role: parsed.values.role,
   };
   const operands = parsed.positionals;
-  if (options.claudePart !== undefined && (command !== 'hook' || operands[0] !== 'session' || !/^[1-4]$/u.test(options.claudePart) || options.json)) {
-    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --claude-part requires hook session, a part from 1 to 4, and no --json.');
+  if (options.claudePart !== undefined && (command !== 'hook' || operands[0] !== 'session' || options.json
+      || !/^[1-9][0-9]*$/u.test(options.claudePart) || Number(options.claudePart) > CLAUDE_SESSION_PARTS)) {
+    fail('CLI_OPTION_NOT_APPLICABLE', `Option --claude-part requires hook session, a part from 1 to ${CLAUDE_SESSION_PARTS}, and no --json.`);
   }
   const changesInspection = command === 'inspect' && operands[0] === 'changes';
   const shotsAction = command === 'shots' ? operands[0] : undefined;
@@ -844,20 +846,10 @@ async function runCommandLine(argv, signal, listen) {
       formatDiagnostic,
     );
     if (options.claudePart !== undefined) {
-      // Claude spills each hook output over 10,000 characters to a file.
-      // Four native hooks deliver the exact text in bounded parts instead.
-      if (result.output.length > 36000) {
-        if (options.claudePart === '1') line(process.stdout,
-          'GENESIS GUIDANCE UNAVAILABLE: The session guide exceeds the Claude hook capacity of 36,000 characters. The guide was not delivered. Tell the user before doing project work. Shorten the project guidance and restart the conversation to load it completely.');
-        return 0;
-      }
-      let start = (Number(options.claudePart) - 1) * 9000;
-      let end = start + 9000;
-      // Keep UTF-16 surrogate pairs together at the shared part boundaries.
-      if (/[\uDC00-\uDFFF]/u.test(result.output[start] || '')) start--;
-      if (/[\uDC00-\uDFFF]/u.test(result.output[end] || '')) end--;
-      const part = result.output.slice(start, end);
-      if (part) process.stdout.write(`Genesis session guidance, part ${options.claudePart} of ${Math.ceil(result.output.length / 9000)} (read in numeric order):\n${part}`);
+      // Claude spills each hook output over 10,000 characters to a file; its session hooks deliver the exact text in
+      // bounded parts instead.
+      const part = claudeSessionPart(result.output, Number(options.claudePart), hostPartCharacters(result.output, hostContext));
+      if (part) process.stdout.write(part);
     } else if (options.json) line(process.stdout, JSON.stringify(result));
     else writeResult(parsed.command, result);
     if (!options.json) {

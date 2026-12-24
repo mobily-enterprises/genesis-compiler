@@ -262,11 +262,14 @@ init`. All receive the same short operating guide for a new session and after
 compaction. The Codex session hook sets `additionalContextLimit: 0` so native
 truncation cannot remove part of the bounded guide or host contribution.
 Codex and Claude Code use `SessionStart` for startup, resume, clear, and compact events.
-Claude's generated session hooks use `genesis hook session --claude-part <1-4>`.
-Claude caps each hook output at 10,000 characters, so four hooks deliver the
-unchanged guide in numbered parts below that limit. Empty parts emit nothing.
-A guide above 36,000 characters delivers an explicit guidance-unavailable
-warning instead of a partial guide. Claude does not enforce startup hook stop
+Claude's generated session hooks use `genesis hook session --claude-part <1-12>`.
+Claude caps each hook output at 10,000 characters, so the hooks deliver the
+unchanged guide in numbered parts of 9,000 characters below that limit. There
+are enough of them (12) for the project guidance at its 36,000-character cap
+beside the host's part at its 64 KiB bound. Empty parts emit nothing. A guide
+above the 108,000 characters the parts carry delivers an explicit
+guidance-unavailable warning instead of a partial guide; it gives the host's
+part and the project guidance's sizes and names the one over its own bound. Claude does not enforce startup hook stop
 requests; this warning instructs the model to report the problem before work,
 and is not a runtime admission control. Turn guidance is already bounded at 512
 bytes and uses the ordinary turn command. This is provider transport only;

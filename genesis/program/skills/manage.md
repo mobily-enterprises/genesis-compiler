@@ -62,7 +62,7 @@ when it lacks any of its lines, recognising the one projects already carry:
 Session start runs the same synchronization when copies Git ignores are missing
 or outdated and Git tracks no managed copy, so a fresh clone has its guidance
 at the first agent start. Each skill file and Claude link is written atomically
-(a temporary beside it, renamed into place), so Claude's four session hooks
+(a temporary beside it, renamed into place), so Claude's session hooks
 starting at once each leave whole files; there are no locks. Copies Git tracks
 are source: session start never writes them.
 Every project gets the Genesis workflow skills: the project and Program
