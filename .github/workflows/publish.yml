@@ -5,7 +5,8 @@ name: Publish
 # names this repository, this file (publish.yml) and the npm-publish environment. The person runs it from main once
 # the release commit (`jskit-release prepare`, committed and pushed) is on main and Verify passed on it:
 # `jskit-release publish --trusted-publishing` refuses any other commit, publishes only the versions npm lacks, and
-# commits and pushes nothing.
+# commits and pushes nothing. It runs no tests of its own: Verify ran the whole suite (the catalog's tests included) on
+# this commit, and the CI gate refuses a commit whose Verify run did not pass.
 on:
   workflow_dispatch:
     inputs:
@@ -54,9 +55,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Test the release source
-        run: npm test
 
       # GH_TOKEN only lets the CI gate read this commit's runs: every run on push of it must have passed.
       - name: Publish

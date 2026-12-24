@@ -30,4 +30,6 @@ version changes to `main` as the release commit (`jskit-release prepare`); the
 Publish workflow (`.github/workflows/publish.yml`), run by the person from
 `main` once Verify (`.github/workflows/verify.yml`) has passed on that commit,
 publishes only the versions npm lacks through npm trusted publishing and commits
-and pushes nothing. No npm token exists in the repository or the workflow.
+and pushes nothing. It runs no tests of its own: Verify's `npm test` already ran
+both packages' tests (`test/` and `packages/genesis-stack/test/`) on that
+commit. No npm token exists in the repository or the workflow.

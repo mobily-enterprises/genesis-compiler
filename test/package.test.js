@@ -161,3 +161,15 @@ test('every doc a shipped skill, prompt or doc points to is in the package', asy
   }
   assert.deepEqual([...new Set(missing)], []);
 });
+
+// 24 Dec 2026: the catalog's own tests ran in no gate: the root `npm test` (what Verify and the Stack's Verification run)
+// named only test/, and Publish ran that same suite a second time. The root suite now names the catalog's tests, and
+// Publish relies on Verify having passed on the commit.
+test('the root test script runs the catalog tests, and Publish does not run the suite again', async () => {
+  const { scripts } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(scripts.test, 'node --test test/*.test.js packages/genesis-stack/test/*.test.js');
+  const publish = await readFile(new URL('../.github/workflows/publish.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(publish, /npm test|node --test/u);
+  const verify = await readFile(new URL('../.github/workflows/verify.yml', import.meta.url), 'utf8');
+  assert.match(verify, /run: npm test\n/u);
+});

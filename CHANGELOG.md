@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The root `npm test` (Verify and the Stack's Verification) also runs the
+  genesis-stack catalog's tests; Publish no longer runs the suite a second time.
+
 ## 1.10.69
 
 Fixes from a Review pass that read all of Genesis, each with a test that failed
