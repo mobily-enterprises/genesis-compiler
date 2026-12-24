@@ -52,7 +52,10 @@ Java package, public type, dependency, lifecycle, and test conventions.
   documentation describes them: count a list's queries at a few rows and at a
   realistic number, run test classes in parallel, and read the slowest tests
   after each run. JUnit Jupiter runs tests in one thread until
-  `junit.jupiter.execution.parallel.enabled` is `true`.
+  `junit.jupiter.execution.parallel.enabled` is `true` and
+  `junit.jupiter.execution.parallel.mode.default` (or
+  `junit.jupiter.execution.parallel.mode.classes.default`, for classes only)
+  is `concurrent`: enabling alone still runs every test in the same thread.
 - Test time limits with Java. Apply the "Tests: time limits" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with JUnit
   Jupiter and the build tool:

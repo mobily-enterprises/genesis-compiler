@@ -190,10 +190,11 @@ test('inspect tests lists the files under the declared test locations, and nothi
   const json = JSON.parse((await runCliInProcess(['inspect', 'tests', '--project-root', root, '--json'])).stdout);
   assert.deepEqual([json.inspection, json.declared, json.files], ['tests', true, declared.files]);
 
-  // Entries that would silently match nothing are refused: a `./` or `//` path, and a folder without its `/`.
+  // Entries that would silently match nothing are refused: a `./` or `//` path, one outside the project or absolute,
+  // and a folder without its `/`.
   const declared2 = await readFile(stack, 'utf8');
   for (const [entry, phrase] of [['./test/', 'is not an entry'], ['test//fixtures/', 'is not an entry'], ['test//', 'is not an entry'],
-    ['test', 'add its trailing `/`']]) {
+    ['../test/', 'is not an entry'], ['/test/', 'is not an entry'], ['test', 'add its trailing `/`']]) {
     await writeFile(stack, declared2.replace('- `test/`', `- \`${entry}\``));
     await assert.rejects(inspectTests({ projectRoot: root }), (error) => error.code === 'TEST_LOCATIONS_INVALID'
       && error.message.includes(phrase), entry);

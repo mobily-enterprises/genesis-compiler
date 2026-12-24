@@ -105,16 +105,21 @@ test('turn context accepts only the requested lane and labels driver output untr
   assert.equal(result.contract, 'genesis.turn-context.v1');
   assert.equal(result.trust, 'untrusted');
   assert.equal(result.output, 'Current actor: "Merc"');
+  // Each refusal says what is wrong: the same code covers every one of them.
   await assert.rejects(
     projectTurnContext({
       hostDriver,
       hostDriverInput: { scope: 'session' },
     }),
-    (error) => error.code === 'HOST_CONTEXT_INVALID',
+    { code: 'HOST_CONTEXT_INVALID', message: 'The turn context lane requires host input with scope `turn`.' },
   );
   await assert.rejects(
     projectTurnContext({ hostDriverInput: { scope: 'turn' } }),
-    (error) => error.code === 'HOST_CONTEXT_INVALID',
+    { code: 'HOST_CONTEXT_INVALID', message: 'Host context input requires an explicitly registered host driver.' },
+  );
+  await assert.rejects(
+    projectTurnContext({ hostDriver: 'not a function', hostDriverInput: { scope: 'turn' } }),
+    { code: 'HOST_CONTEXT_INVALID', message: 'The registered host driver must be a function.' },
   );
 });
 
@@ -124,6 +129,11 @@ test('host-driver output is normalized and turn output is tightly bounded', asyn
     hostDriverInput: { scope: 'turn' },
   });
   assert.equal(empty.output, '');
+  const lines = await projectTurnContext({
+    hostDriver: () => '\r\nFirst.\r\nSecond.\rThird.\n',
+    hostDriverInput: { scope: 'turn' },
+  });
+  assert.equal(lines.output, 'First.\nSecond.\nThird.');
 
   // Over its 512 bytes, a turn's host part is cut the same way, with the same warning.
   assert.equal(HOST_CONTEXT_MAX_BYTES.turn, 512);
@@ -140,7 +150,7 @@ test('host-driver output is normalized and turn output is tightly bounded', asyn
       hostDriver: () => ({ output: 'not text' }),
       hostDriverInput: { scope: 'turn' },
     }),
-    (error) => error.code === 'HOST_CONTEXT_INVALID',
+    { code: 'HOST_CONTEXT_INVALID', message: 'The registered host driver must return plain text.' },
   );
 });
 

@@ -888,12 +888,19 @@ test('agent integration refresh installs missing adapters and is read-only until
   assert.deepEqual(Object.keys(before.integrations), ['codex', 'claude', 'opencode']);
   await assert.rejects(readFile(path.join(root, '.claude/settings.json')), { code: 'ENOENT' });
   const first = await syncAgentIntegrations({ projectRoot: root });
+  assert.equal(first.status, 'updated');
   assert.deepEqual(first.changedFiles, ['.claude/settings.json', '.claude/skills/genesis-data-pass', '.claude/skills/genesis-deslop', '.claude/skills/genesis-identity-pass', '.claude/skills/genesis-master-pass', '.claude/skills/genesis-program', '.claude/skills/genesis-project', '.claude/skills/genesis-quality-pass', '.claude/skills/genesis-review', '.claude/skills/genesis-security-pass', '.claude/skills/genesis-speed-pass', '.claude/skills/genesis-test-pass', '.claude/skills/genesis-ui-masterclass-pass', '.claude/skills/genesis-ui-pass', '.claude/skills/genesis-ux-pass', '.codex/hooks.json', '.opencode/plugins/genesis-project-guidance.js']);
   assert.equal((await inspectAgentIntegrations({ projectRoot: root })).status, 'current');
   assert.deepEqual(await syncAgentIntegrations({ projectRoot: root }), { status: 'unchanged', changedFiles: [] });
   await rm(path.join(root, '.claude/settings.json'));
   assert.equal((await inspectAgentIntegrations({ projectRoot: root })).integrations.claude.status, 'missing');
   assert.deepEqual((await syncAgentIntegrations({ projectRoot: root })).changedFiles, ['.claude/settings.json']);
+  // An adapter's warning reaches the caller of the sync: a user-owned Claude skill is kept, and the sync says so.
+  await rm(path.join(root, '.claude/skills/genesis-program'));
+  await mkdir(path.join(root, '.claude/skills/genesis-program'));
+  await writeFile(path.join(root, '.claude/skills/genesis-program/SKILL.md'), 'User-owned Claude skill.');
+  const kept = await syncAgentIntegrations({ projectRoot: root });
+  assert.deepEqual([kept.status, kept.warnings?.map(({ code }) => code)], ['unchanged', ['CLAUDE_SKILL_OVERRIDE']]);
 });
 
 test('Claude skill links follow canonical edits and preserve native customizations', async (t) => {
