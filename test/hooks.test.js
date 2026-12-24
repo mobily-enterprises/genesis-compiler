@@ -13,6 +13,7 @@ import {
 } from '../src/index/codex-hooks.js';
 import { projectSessionContext } from '../src/index/session-context.js';
 import { inspectClaudeHooks, installClaudeHooks } from '../src/index/claude-hooks.js';
+import { genesisHookCommand } from '../src/index/hook-command.js';
 import { GenesisProjectGuidance } from '../plugins/opencode/project-guidance.js';
 import { HOST_CONTEXT_VARIABLES, OWN_GIT_ENVIRONMENT, hostStarter, initGitRepository, runCliInProcess, testProject } from './helpers.js';
 
@@ -875,4 +876,38 @@ process.stdout.write(JSON.stringify({ kind: 'contribution', text: readFileSync($
   assert.match(cut.stdout, /Rule 0: "quoted"/u);
   assert.match(cut.stdout, /\[The host's guidance ends here: Genesis left out its last \d+ of \d+ bytes, over the 65536 a session takes\.\]\n$/u);
   assert.match(cut.stderr, /WARNING: HOST_CONTEXT_TRUNCATED/u);
+});
+
+test('a hook command runs the project\'s own Genesis through node when no genesis command is on PATH', async (t) => {
+  if (process.platform === 'win32') return;
+  const root = await testProject(t, { stack: [] });
+  await mkdir(path.join(root, 'node_modules'), { recursive: true });
+  await symlink(packageRoot, path.join(root, 'node_modules/genesis-compiler'), 'dir');
+  // Only sh, node and git on PATH: `command -v genesis` fails and the hook takes its node branch.
+  const bin = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-command-'));
+  t.after(() => rm(bin, { recursive: true, force: true }));
+  for (const name of ['sh', 'git']) {
+    let found;
+    for (const directory of process.env.PATH.split(path.delimiter).filter(Boolean)) {
+      found ??= await access(path.join(directory, name)).then(() => path.join(directory, name), () => undefined);
+    }
+    assert.ok(found, `${name} is on PATH`);
+    await symlink(found, path.join(bin, name));
+  }
+  await symlink(process.execPath, path.join(bin, 'node'));
+  const result = await new Promise((resolve) => {
+    const child = spawn('sh', ['-c', genesisHookCommand('session', { claudePart: '1' })], {
+      cwd: root,
+      env: { PATH: bin, ...OWN_GIT_ENVIRONMENT },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+    child.stdin.end(JSON.stringify({ session_id: 'no-command' }));
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /^Genesis session guidance, part 1 of \d \(read in numeric order\):\nThis is a Genesis-enriched project/u);
 });
