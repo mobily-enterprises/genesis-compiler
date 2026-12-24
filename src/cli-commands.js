@@ -208,6 +208,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   }
   if (command === 'prompt') {
     return generatePrompt({
+      connectedRoots: options.connectedRoots || [],
       environment: process.env,
       projectRoot,
       rootMode,

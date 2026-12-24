@@ -16,6 +16,9 @@ const TITLES = new Map([[MASTER_PASS.task, MASTER_PASS.title], ...PASSES.map(({ 
 // commit. A run an earlier Genesis logged as a catch-up still folds as the run it was.
 const RUN_KINDS = ['full', 'since'];
 const ENDS = ['finished', 'stopped'];
+// The events whose status write measures each pass's `behindBy`. Every other step, `item-done` above all, logged once
+// per file a pass reads, writes it null: a reader takes it from `inspect run`, which measures it on each read.
+const MEASURED = new Set(['settled', 'pass-end', 'end']);
 
 // What each event kind holds beside `kind`, `pass` (where marked) and an optional `message`: each field's type, and a
 // trailing `?` for one that may be left out.
@@ -262,8 +265,8 @@ function derived(status) {
 
 // HEAD's commit, and, for each pass with a seen-through commit, the commits and changed lines since it, measured
 // against HEAD now, once for each distinct commit: passes that found nothing settle where the one before them did; and
-// the counts of passes whose own run is done and of those settled at HEAD.
-async function withHead(root, status) {
+// the counts of passes whose own run is done and of those settled at HEAD. Without `measure`, `behindBy` stays null.
+async function withHead(root, status, { measure = true } = {}) {
   if (!status) return status;
   const head = await runGitText(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).catch(() => '');
   status.headCommit = head ? { id: head, short: await runGitText(root, ['rev-parse', '--short', head]) } : null;
@@ -281,7 +284,7 @@ async function withHead(root, status) {
     return behind.get(commit);
   };
   await Promise.all(status.passes.map(async (pass) => {
-    if (!pass.seenThrough || !head) return;
+    if (!measure || !pass.seenThrough || !head) return;
     pass.behindBy = { ...await behindBy(pass.seenThrough.id) };
   }));
   status.counts = {
@@ -309,7 +312,7 @@ function checkedRun(run) {
 /**
  * Logs one step of a pass's or a Master pass's run: the event is checked, given its time and number, appended to the
  * run's events file, and the run's status is folded again from every event and written whole, both in Git's own
- * directory. A `start` event begins the run's files afresh. Returns the event as stored and the status.
+ * directory, each pass's `behindBy` measured only on `settled`, `pass-end` and `end`. A `start` event begins the run's files afresh. Returns the event as stored and the status.
  */
 export async function logPassRunEvent({ projectRoot, rootMode = 'repository', run, event, now = new Date() } = {}) {
   checkedRun(run);
@@ -336,7 +339,7 @@ export async function logPassRunEvent({ projectRoot, rootMode = 'repository', ru
   const line = `${JSON.stringify(stored)}\n`;
   if (event.kind === 'start') await writeFileAtomic(files.events, line);
   else await appendFile(files.events, line);
-  await writeFileAtomic(files.status, `${JSON.stringify(await withHead(root, status), null, 2)}\n`);
+  await writeFileAtomic(files.status, `${JSON.stringify(await withHead(root, status, { measure: MEASURED.has(event.kind) }), null, 2)}\n`);
   return { event: stored, status };
 }
 

@@ -191,8 +191,9 @@ For each listed pass, in order:
    again within this Master pass. Log `settled` with the commit the pass
    finished at, its own fixes included, and start the next pass from there.
    Running the Master pass again later is how earlier passes see newer code:
-   each pass then reads only its diff since the commit it was recorded at, and
-   whether to run it again is the person's call. When a pass would undo, in
+   each pass then reads only its diff since the commit it was recorded at (a
+   pass with none runs over the whole app), and whether to run it again is the
+   person's call. When a pass would undo, in
    the same lines, what an earlier pass of this Master pass changed, the two
    passes pull against each other: log `bounce` naming both passes, the files
    and the lines, stop and ask the person, and go on once they answer.

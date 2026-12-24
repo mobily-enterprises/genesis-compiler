@@ -91,9 +91,11 @@ them next to each other.
 `logPassRunEvent({ projectRoot, rootMode, run, event })` and `genesis passes log`
 append one checked event to a run's events file in Git's own directory and
 write the status folded from every event (`genesis.pass-run.v1`), which
-`inspectPassRun()` and `genesis inspect run` read; a `pass-end` ends the pass's open run of the kind it names or
+`inspectPassRun()` and `genesis inspect run` read, measuring each pass's `behindBy` against HEAD on each read (a
+logged step measures it only on `settled`, `pass-end` and `end`, and writes it null otherwise); a `pass-end` ends the pass's open run of the kind it names or
 is refused. The Master pass has no catch-ups: once a pass is done in the Master ledger the next starts, and its run over the
-changes gives each pass its own request since the commit that pass was recorded at;
+changes gives each pass its own request since the commit that pass was recorded at, and a pass with no recorded commit in
+this history its whole run, which the MASTER PASS section says;
 recording it without `--at` or `--seen` takes each settled pass's seen-through commit from that status, read by
 `loggedPassRun()` from the events alone, when that run named every pass recorded, and leaves out the passes it skipped;
 `shots handover` reads the run's state the same way, so neither pays Git processes per pass.
@@ -295,9 +297,11 @@ the untracked ones that are the project's own source (outside Genesis's own
 files, the Stack's package folders from `stackPackageRoots()` and lockfiles). A
 host whose app is built from other repositories (its copies of connected
 repositories) passes their absolute roots as `connectedRoots` to the listing and
-the prompt alike, checked by `connectedSourceNames()`, and `passRunScope()` names
+the prompt alike (`genesis prompt --connected-root <absolute path>`, repeatable),
+checked by `connectedSourceNames()`, and `passRunScope()` names
 them in a whole run's scope (`../connected/<name>`), so its ledger lists their
-files. `projectSourceLines()` still walks the whole source for `inspect changes`,
+files; `masterPassSection()` adds `--connected-root` for each to every pass's
+`prompt --task` line, so a Master pass's passes cover them too. `projectSourceLines()` still walks the whole source for `inspect changes`,
 whose fallback share needs it, counting a file Git's status shows unchanged by
 its blob id from line counts kept in the repository's Genesis cache
 (`<git-common-dir>/genesis-cache/source-lines/`), so its content is read only

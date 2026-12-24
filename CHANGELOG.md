@@ -20,6 +20,9 @@
 - genesis-stack: the `sqlite` piece gives the Deslop pass the same rules as
   `mysql` and `postgresql` (one persistence boundary, the integration's own
   migration lifecycle, kept migration history).
+- `genesis prompt --connected-root <absolute path>` (repeatable) gives a prompt the repositories the app is built from; a Master prompt given them adds them to each pass's `prompt --task` line, so its passes cover them too.
+- In a Master pass over the changes, a pass with no recorded commit of its own runs over the whole app, its whole run, and the `MASTER PASS` section says so; before, it read only the Master pass's changes and was then recorded as if it had covered the whole app.
+- A logged pass-run step measures each pass's `behindBy` only on `settled`, `pass-end` and `end`, no longer on every `item-done`; `inspect run` still measures it on each read.
 
 ## 1.10.69
 
