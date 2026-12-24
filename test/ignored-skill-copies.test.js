@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { initialize, inspectSkills, projectSessionContext, syncSkills } from '../src/index.js';
+import { MANAGED_COPIES_GITIGNORE_LINES } from '../src/index/agent-skills.js';
 import { checkProject } from '../src/index/check.js';
 import { testProject } from './helpers.js';
 
@@ -83,6 +84,14 @@ test('skills sync and init write the ignore block once, and keep the one a proje
   const ignore = await readFile(path.join(initialized, '.gitignore'), 'utf8');
   assert.equal(ignore.endsWith(`\n${BLOCK.join('\n')}\n`), true, ignore);
   assert.equal(ignore.split(BLOCK[0]).length, 2, ignore);
+});
+
+// 24 Dec 2026 (review): this repository ignores its own managed copies like every project, and nothing checked that
+// its .gitignore still carries the block Genesis writes.
+test('this repository\'s own .gitignore carries the managed-copy block Genesis writes', async () => {
+  assert.deepEqual(MANAGED_COPIES_GITIGNORE_LINES, BLOCK);
+  const ignore = await own('.gitignore');
+  assert.ok(ignore.includes(`\n${BLOCK.join('\n')}\n`), ignore);
 });
 
 test('check reads ignored copies as a local cache: their state never fails it, and it writes nothing', async (t) => {
