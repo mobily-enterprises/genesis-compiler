@@ -239,23 +239,38 @@ test('Stack package discovery is generic, explicit and validates declared paths'
   assert.ok(facts.diagnostics.some(entry => entry.code === 'PACKAGE_ADAPTER_UNSUPPORTED'));
 });
 
+// 24 Dec 2026 (test pass): this test asserted `indexing took < 8000 ms`, a fixed ceiling a loaded machine can cross. The
+// resolver walks indexed facts in memory and reads no file, so no file-read count tells a per-file walk from a per-path
+// one; how often each barrel's re-export specifier is resolved does: once per barrel that names it, at any depth.
 test('re-export surfaces are resolved once per file, however many barrel paths share them', async t => {
-  // Two barrels per level, each re-exporting both of the next level: 2^22 paths reach the one declaration.
-  const levels = 22;
-  const files = { 'package.json': '{"dependencies":{"deep":"file:packages/deep"}}', 'packages/deep/package.json': '{"name":"deep","exports":"./index.js"}',
-    'packages/deep/index.js': 'export * from "./a1.js"; export * from "./b1.js";', 'packages/deep/leaf.js': 'export function leaf() { return 1; }' };
-  for (let level = 1; level <= levels; level++) {
-    const next = level === levels ? 'export * from "./leaf.js";' : `export * from "./a${level + 1}.js"; export * from "./b${level + 1}.js";`;
-    files[`packages/deep/a${level}.js`] = next;
-    files[`packages/deep/b${level}.js`] = next;
-  }
-  const root = await testProject(t, { sections: [discovery], files });
-  const started = performance.now();
-  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
-  const ms = performance.now() - started;
-  // The leaf sits 24 files deep, within the 32-file bound, and every path names the same declaration.
-  assert.deepEqual(facts.packages.find(entry => entry.name === 'deep').entryPoints[0].symbols.map(symbol => [symbol.name, symbol.sourceFile]), [['leaf', 'packages/deep/leaf.js']]);
-  assert.ok(ms < 8000, `indexing took ${Math.round(ms)} ms`);
+  // Two barrels per level, each re-exporting both of the next level: 2^levels paths reach the one declaration.
+  const resolutions = async levels => {
+    const files = { 'package.json': '{"dependencies":{"deep":"file:packages/deep"}}', 'packages/deep/package.json': '{"name":"deep","exports":"./index.js"}',
+      'packages/deep/index.js': 'export * from "./a1.js"; export * from "./b1.js";', 'packages/deep/leaf.js': 'export function leaf() { return 1; }' };
+    for (let level = 1; level <= levels; level++) {
+      const next = level === levels ? 'export * from "./leaf.js";' : `export * from "./a${level + 1}.js"; export * from "./b${level + 1}.js";`;
+      files[`packages/deep/a${level}.js`] = next;
+      files[`packages/deep/b${level}.js`] = next;
+    }
+    const root = await testProject(t, { sections: [discovery], files });
+    const counts = new Map();
+    const { join } = path.posix;
+    path.posix.join = function countedJoin(...parts) {
+      if (/^\.\/(?:[ab]\d+|leaf)\.js$/u.test(parts.at(-1))) counts.set(parts.at(-1), (counts.get(parts.at(-1)) || 0) + 1);
+      return join.apply(this, parts);
+    };
+    let facts;
+    try { facts = (await indexCodebase({ projectRoot: root })).machine.architecture; } finally { path.posix.join = join; }
+    // The leaf sits levels + 2 files deep, within the 32-file bound, and every path names the same declaration.
+    assert.deepEqual(facts.packages.find(entry => entry.name === 'deep').entryPoints[0].symbols.map(symbol => [symbol.name, symbol.sourceFile]), [['leaf', 'packages/deep/leaf.js']]);
+    assert.equal(counts.size, 2 * levels + 1, 'every re-exported file is resolved');
+    return counts;
+  };
+  const half = await resolutions(11);
+  const full = await resolutions(22);
+  // Each specifier is resolved as often at 22 levels (4,194,304 paths) as at 11 (2,048): per barrel, never per path.
+  for (const [specifier, count] of half) assert.equal(full.get(specifier), count, `${specifier}: ${count} at 11 levels`);
+  assert.equal(full.get('./a22.js'), half.get('./a11.js'), './a22.js');
 });
 
 test('unreadable, invalid and ambiguous npm declarations and oversized exports are each reported', async t => {
