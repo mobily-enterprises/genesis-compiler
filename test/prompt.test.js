@@ -1531,6 +1531,11 @@ test('a run since a base commit the host chose is scoped to that base, reads eve
     assert.match(await promptFor(request), new RegExp(`PASS RUN\n\nThis request is a Security pass run over the changes since commit ${base}, the commit its request names, judged against the whole app and worked through item by item as PASS LEDGER says\\.`, 'u'), request);
   }
   const deepPrompt = await promptFor(deep);
+  // A project with no subsystem map has nothing to narrow: a run over changes carries its Program as the whole app's.
+  const wholeProgram = promptContext(await promptFor(listed.request)).program;
+  for (const [request, prompt] of [[ordinary, await promptFor(ordinary)], [deep, deepPrompt]]) {
+    assert.deepEqual(promptContext(prompt).program, wholeProgram, request);
+  }
   assert.match(deepPrompt, /\nPASS LEDGER\n\nWhen the host keeps a plan of its own that the person sees, this run's checklist is that plan, with no second copy; otherwise it is the file `[^`]+\/genesis\/passes\/security-pass\.md`/u);
   assert.doesNotMatch(deepPrompt, PASS_RECORD);
   // Nothing about it moves the pass's last completed run.
