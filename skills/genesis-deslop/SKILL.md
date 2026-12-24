@@ -165,9 +165,10 @@ When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
 reads, what counts as read, the ledger, evidence, commits and report for every
 pass. This pass adds to the checklist these items:
 
-- each file read in full for code harder to follow than it needs to be, parts
-  grown too big to hold in mind at once, and logic that does one job in
-  different words, each tick naming the behaviours checked before and after;
+- what each file read in full shows: code harder to follow than it needs to
+  be, parts grown too big to hold in mind at once, and logic that does one job
+  in different words, each fix's tick naming the behaviours checked before and
+  after;
 - the cross-subsystem item: helpers and logic duplicated across subsystems,
   including one job written in different words, and a pattern one subsystem
   follows that another ignores.

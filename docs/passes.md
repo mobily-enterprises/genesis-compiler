@@ -195,7 +195,8 @@ pass's skill adds only what its lens puts on the checklist, under its own
   identity passes, every main task for the user experience pass, every slow
   screen and request for the speed pass, every behavior and every list, batch
   and write path for the review, whose ledger leaves out the declared test
-  files, and every test file and part of the suite for the Test pass), its
+  files, and what each test file shows and every part of the suite for the
+  Test pass), its
   cross-subsystem item and, as they are found, its findings as ordinary fix
   items. It never lists the files; the ledger does. When the host keeps a plan of its own that the person
   sees, the checklist is that plan, with no second copy; otherwise it is the

@@ -1120,6 +1120,8 @@ test('every pass run keeps a checklist and ticks it only with evidence a reader 
     assert.match(lens, /^\n## Pass ledger\n\nWhen the prompt has a `PASS LEDGER` section, follow it/u, pass.id);
     assert.match(lens, /- the cross-subsystem item: /u, pass.id);
     assert.doesNotMatch(lens, /Tick an item only|Commit your own work/u, `${pass.id} does not copy the shared guidance`);
+    // 24 Dec 2026 (review): Deslop's and the Test pass's lens put a checklist item per file, which PASS LEDGER forbids.
+    assert.doesNotMatch(lens, /^- (?:each|every) (?:test )?file\b/mu, `${pass.id}: the checklist never lists the files`);
     assert.match(skill, new RegExp(`\`${deep.request.replace(/[.]/gu, '\\.')}\`, exactly;`, 'u'), pass.id);
     // 24 Dec 2026 (review): the skills named only two of the runs that get PASS RUN and PASS LEDGER.
     assert.ok(skill.replace(/\s+/gu, ' ').includes('the changes since a commit, judged against the whole app: since its last completed run, since the last completed Master pass, or since a commit the request names'), pass.id);
