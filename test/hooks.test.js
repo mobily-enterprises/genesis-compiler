@@ -511,6 +511,35 @@ test('Codex session hook stays empty when a host already installed complete sess
   assert.equal(result.stderr, '');
 });
 
+// A host's native hook input is bounded: at most 16 KiB on standard input and at most 32 native parent ids.
+test('hook input up to 16 KiB and 32 parent ids reaches the host resolver, and more is refused', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-hook-input-'));
+  t.after(() => rm(executableRoot, { recursive: true, force: true }));
+  const resolver = await writeHostContextResolver(executableRoot);
+  const environment = {
+    GENESIS_HOST_CONTEXT_RESOLVER: resolver,
+    GENESIS_HOST_CONTEXT_RESOLVER_DATA: JSON.stringify({ conversationKind: 'main' }),
+  };
+  const sized = (bytes) => {
+    const pad = 'x'.repeat(bytes - JSON.stringify({ session_id: 's', pad: '' }).length);
+    return JSON.stringify({ session_id: 's', pad });
+  };
+  const outcome = ({ code, stdout, stderr }) => (code === 0 ? stdout : `${code} ${stderr}`);
+  const stdin = (input) => runCliWithInput(root, ['hook', 'turn'], { environment: { ...process.env, ...environment }, input });
+  const parents = (count) => runCli(root, ['hook', 'turn'], { environment, input: JSON.stringify({
+    session_id: 's', parentSessionIds: Array.from({ length: count }, (_, index) => `parent-${index}`),
+  }) });
+  const accepted = 'Host turn context for s; kind=main\n';
+  const refusedSize = '1 HOST_CONTEXT_INPUT_INVALID: The host hook input exceeds 16 KiB.\n';
+  const refusedParents = '1 HOST_CONTEXT_INPUT_INVALID: Native parent session ids must be a bounded list of strings.\n';
+  assert.deepEqual(
+    [outcome(await stdin(sized(16 * 1024))), outcome(await stdin(sized(16 * 1024 + 1))),
+      outcome(await parents(32)), outcome(await parents(33))],
+    [accepted, refusedSize, accepted, refusedParents],
+  );
+});
+
 test('global discovery recommends adoption only for existing uninitialized projects', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-discovery-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
