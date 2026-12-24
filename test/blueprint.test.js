@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
-import { parseBlueprintSource } from '../src/index/blueprint.js';
+import { parseBlueprintSource, readBlueprint } from '../src/index/blueprint.js';
 
 test('a Blueprint\'s description is the text under its title, required when asked', () => {
   const value = parseBlueprintSource('# Blueprint\n\nThe app starts with the list of notes.\n', {
@@ -27,4 +30,15 @@ test('a Blueprint has exactly one title, with nothing but blank lines before it'
 test('a Blueprint\'s fenced code may hold a `# Blueprint` line', () => {
   const description = 'Notes start as Markdown:\n\n```markdown\n# Blueprint\n```';
   assert.equal(parseBlueprintSource(`# Blueprint\n\n${description}\n`).description, description);
+});
+
+test('a missing Blueprint reads as none, or is refused when required', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-blueprint-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  assert.equal(await readBlueprint(root), null);
+  await assert.rejects(readBlueprint(root, { required: true }), { code: 'BLUEPRINT_REQUIRED', message: 'Blueprint does not exist: genesis/blueprint.md.' });
+  // A `genesis` file in place of the folder is a missing Blueprint too.
+  await writeFile(path.join(root, 'genesis'), '');
+  assert.equal(await readBlueprint(root), null);
+  await assert.rejects(readBlueprint(root, { required: true }), { code: 'BLUEPRINT_REQUIRED' });
 });

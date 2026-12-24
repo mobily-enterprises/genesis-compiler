@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 
 import { check, initialize, migrate } from '../src/index.js';
 import { readStack } from '../src/index/stack.js';
-import { runCliInProcess, testProject } from './helpers.js';
+import { runCliInProcess, testProject, writeSubsystemMap } from './helpers.js';
 
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
@@ -75,6 +75,7 @@ test('migrate upgrades a recognized legacy project and converges', async (t) => 
 
   const first = await migrate({ projectRoot: root });
   assert.equal(first.status, 'updated');
+  assert.equal(first.summary, 'Migrated Genesis project format from unversioned to 3.');
   assert.equal(first.fromVersion, null);
   assert.equal(first.toVersion, 3);
   assert.equal(first.projectFormat.status, 'current');
@@ -87,7 +88,31 @@ test('migrate upgrades a recognized legacy project and converges', async (t) => 
 
   const second = await migrate({ projectRoot: root });
   assert.equal(second.status, 'unchanged');
+  assert.equal(second.summary, 'Genesis project format 3 is current.');
   assert.deepEqual(second.changedFiles, []);
+});
+
+const legacyWithProgram = async (t, module) => {
+  const root = await testProject(t, { ...LIGHT_PROJECT, projectFormatVersion: null });
+  await writeSubsystemMap(root, [['demo', ['genesis/program/demo/help.md'], '.']]);
+  await mkdir(path.join(root, 'genesis/program/demo'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/demo/help.md'), module);
+  return root;
+};
+
+test('a legacy project whose Program cites a source since removed still migrates', async (t) => {
+  const root = await legacyWithProgram(t, '# Help\n\nExplains help.\n\n## Sources\n\n- Main: `src/gone.js`\n\n## Public contract\n\nHelps.\n');
+  assert.equal((await migrate({ projectRoot: root })).status, 'updated');
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '3\n');
+});
+
+test('a legacy project whose Program cannot be read is not migrated', async (t) => {
+  const root = await legacyWithProgram(t, '# Help\n\nExplains help.\n');
+  await assert.rejects(
+    migrate({ projectRoot: root }),
+    (error) => error.code === 'PROJECT_FORMAT_MIGRATION_UNAVAILABLE' && error.details?.cause?.code === 'PROGRAM_INVALID',
+  );
+  await assert.rejects(access(path.join(root, 'genesis/version')));
 });
 
 test('format 1 migration snapshots effective component operations as project contracts', async (t) => {
