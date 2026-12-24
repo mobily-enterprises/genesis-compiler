@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, readdir, rename, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -114,4 +115,24 @@ test('the cache lives in the Git common directory and prunes unused old entries'
   await utimes(kept.location, past, past);
   await indexCodebase({ projectRoot: root, callWeb: true });
   assert.deepEqual((await readdir(path.dirname(kept.location))).includes(path.basename(kept.location)), false);
+});
+
+// Runs `operation` with no installed parser and automatic installation off, as offline.
+async function withoutParsers(t, operation) {
+  const empty = await mkdtemp(path.join(os.tmpdir(), 'genesis-no-parsers-'));
+  t.after(() => rm(empty, { recursive: true, force: true }));
+  const saved = { GENESIS_PARSER_ROOT: process.env.GENESIS_PARSER_ROOT, GENESIS_PARSER_AUTO_INSTALL: process.env.GENESIS_PARSER_AUTO_INSTALL };
+  Object.assign(process.env, { GENESIS_PARSER_ROOT: empty, GENESIS_PARSER_AUTO_INSTALL: '0' });
+  try { return await operation(); }
+  finally { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
+}
+
+test('call sites of a file whose parser was unavailable are extracted again', async t => {
+  const root = await usageWebProject(t, 'python');
+  const offline = await withoutParsers(t, () => indexCodebase({ projectRoot: root, callWeb: true }));
+  assert.ok(offline.diagnostics.some(entry => entry.code === 'PARSER_NOT_INSTALLED'));
+  assert.deepEqual(offline.callSites, { extracted: 0, cached: 0 }, 'nothing is cached without a parser');
+  const online = await indexCodebase({ projectRoot: root, callWeb: true });
+  assert.deepEqual(online.callSites, { extracted: 5, cached: 0 });
+  assert.ok(online.callWeb.functions.some(entry => entry.name === 'greet'));
 });

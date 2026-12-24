@@ -889,10 +889,14 @@ function createIndexer(id) {
         const symbols = [];
         const dependencies = [];
         const sites = callSites.has(file.path) ? { functions: [], calls: [], bindings: [], moduleEnd: moduleEnd(source) } : null;
+        // Call sites are cached by content, so a file with a unit that did not
+        // parse (no parser, or a failed parse) returns none and is tried again.
+        let parsedAll = true;
         for (const unit of scriptUnits(source, file.path, definition)) {
           try {
             if (parserErrors[unit.parser]) {
               diagnostics.push({ ...parserErrors[unit.parser], path: file.path });
+              parsedAll = false;
               continue;
             }
             const parsed = await parse(unit.parser, unit.source);
@@ -922,6 +926,7 @@ function createIndexer(id) {
             }
           } catch (error) {
             if (error.code === 'PROCESS_ABORTED') throw error;
+            parsedAll = false;
             diagnostics.push({
               code: error.code?.startsWith('PARSER_') ? error.code : 'CODE_INDEX_PARSE_FAILED',
               message: error.message,
@@ -949,7 +954,7 @@ function createIndexer(id) {
           functions,
           symbols,
           dependencies,
-          ...(sites ? { callSites: sites } : {}),
+          ...(sites && parsedAll ? { callSites: sites } : {}),
         });
       }
       return { files: indexedFiles, diagnostics };
