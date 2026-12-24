@@ -30,12 +30,11 @@ costs, so you open only those that changed. Run these Genesis operations with
 5. At handover, after your last commit, run step 2 again, then `shots
    handover --pass <id>`. It refuses while a changed screenshot has no
    recorded view or, in a Master pass, while the ledger's Steps section does
-   not show this pass with its reading and fixing done (in a catch-up round,
-   the pass the round follows, its catch-ups under way); you hand over only
+   not show this pass with its reading and fixing done; you hand over only
    once it passes.
 6. Clean-up: in a Master pass no run deletes screenshots of the current
-   commit, catch-up runs included, since the next run may reuse them; the
-   Master pass deletes every screenshot at its end with `shots prune --all`.
+   commit, since the next pass may reuse them; the Master pass deletes every
+   screenshot at its end with `shots prune --all`.
    A pass run on its own ends with `shots prune --pass <id>`.
 
 Screenshots your skill keeps in your own folder for its own method, such as

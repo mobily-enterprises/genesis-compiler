@@ -87,8 +87,8 @@ is running now and what needs the person; then each pass's state, the current
 pass's progress (items done of its checklist), every decision made, and the
 open questions.
 
-Keep a `## Steps` section in the ledger for the pass that runs now, or the
-pass a catch-up round follows, exactly in this shape:
+Keep a `## Steps` section in the ledger for the pass that runs now, exactly in
+this shape:
 
 ```text
 ## Steps
@@ -97,11 +97,10 @@ Pass: <pass id>
 - [x] Read every part: <done> of <total> parts
 - [~] Fix and prove: <done> of <total> findings
 - [ ] Checkpoint: <done> of 1 run
-- [ ] Catch-ups: <done> of <total> catch-ups
 - [ ] Record: <done> of 1 step
 ```
 
-Every pass has these five steps, in this order. `<done>` and `<total>` are
+Every pass has these four steps, in this order. `<done>` and `<total>` are
 whole numbers; a total grows as work is found and never drops below its done.
 The current step is the first whose done is below its total; when none is,
 every step is done. Mark a step `[x]` when its done equals its total, the
@@ -122,11 +121,10 @@ Log a pass's item total (`itemsTotal` on `pass-start`, or `items-total`) as
 soon as its checklist exists. Beside the ledger, log every step with the Genesis `passes log master-pass
 '<event JSON>'` operation: `start` (the request, the commit the run starts
 from, the passes in order and each one's recorded commit), `pass-start` and
-`pass-end` for each run (full, since or catch-up), naming the kind of the run
-it ends, `item-done`, `finding`,
-each `fix` commit with its files, `settled` with the commit the pass has seen
-through, `catch-up-start` and `catch-up-end`, `bounce`, `question` and
-`answer`, `skipped`, `whole-suite` and `end`. Genesis keeps the run's status
+`pass-end` for each run (full or since), naming the kind of the run it ends,
+`item-done`, `finding`, each `fix` commit with its files, `settled` with the
+commit the pass has seen through, `bounce`, `question` and `answer`,
+`skipped`, `whole-suite` and `end`. Genesis keeps the run's status
 from those events, in the same folder as the ledger, which a host may show;
 the Master pass never relies on a host or builds a page of its own;
 `docs/passes.md` describes every event and the status, and its section "Whole
@@ -186,33 +184,16 @@ For each listed pass, in order:
    in one run, as the engineering approach's "Your own test loop" says after
    each pass (after a Data pass, the database tests too). Record its commits
    and checklist count in the ledger and mark it done.
-5. Catch up. Every earlier pass of this Master pass whose seen-through
-   commit is behind HEAD runs again over the changes since that commit: its
-   prompt with the request of its own run since a commit, naming that commit,
-   and its checklist of the changed ranges `inspect changes` lists. A
-   catch-up never runs a pass over its own changes: each pass settles at the
-   commit its run ended on, its own fixes included, and its run's one review
-   of its diffs checks them, as its `DEEP RUN` says. So the pass just finished
-   runs again only in a later round, over what the earlier passes' catch-ups
-   committed, and Genesis refuses a `catch-up-start` naming a pass that has
-   only its own fixes to catch up on. The catch-ups of a round run one after another,
-   never at the same time: each starts only once the one before it has
-   committed, and computes its ranges when it starts, from HEAD at that moment
-   (`inspect changes --since <its seen-through commit>`), so commits made by
-   earlier catch-ups in the same round belong to the later catch-ups of that
-   round and nothing moves under a catch-up while it reads. Log `catch-up-start`, each pass's run, and
-   `catch-up-end` with whether the round changed code. Repeat while a round
-   changes code, at most 3 rounds after each pass. When the third round still
-   changes code, two passes are undoing each other: log `bounce`, stop and ask
-   the person, naming both passes, the files and the lines, and go on only
-   once they answer. Then the next pass starts.
+5. Go straight to the next pass. There are no catch-ups: no earlier pass runs
+   again within this Master pass. Log `settled` with the commit the pass
+   finished at, its own fixes included, and start the next pass from there.
+   Running the Master pass again later is how earlier passes see newer code:
+   each pass then reads only its diff since the commit it was recorded at, and
+   whether to run it again is the person's call.
 
-Passes that take screenshots and sit next to each other in the order run as
-one group: back to back, with no catch-up round between them, and one catch-up
-round after the last of them, by the same rules. The `MASTER PASS` section
-names each group. No run of the Master pass, catch-up runs included, deletes
-screenshots of the current commit, so the next run starts from them; each run
-hands over only once `shots handover` passes.
+No run of the Master pass deletes screenshots of the current commit, so the
+next pass starts from them; each pass hands over only once `shots handover`
+passes.
 
 Each pass ends as its `PASS REPORT` says: finished, or with questions for the
 person. A pass with questions, including a blocker such as failing checks it

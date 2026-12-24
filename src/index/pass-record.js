@@ -146,8 +146,8 @@ export function unknownRecordMessage(unknown) {
  * them, and only them, as the person would, with a message naming the passes. Entries this Genesis does not know
  * stay as they are.
  *
- * Each pass may instead count from the commit it saw through (`seen`, by pass id), as a Master pass that catches up
- * leaves each pass at its own commit. A Master pass given no `seen` takes each settled pass's seen-through commit from
+ * Each pass may instead count from the commit it saw through (`seen`, by pass id), as a Master pass leaves each pass
+ * at the commit it finished at. A Master pass given no `seen` takes each settled pass's seen-through commit from
  * its run's status (`genesis passes log`), where it logged one. With either, only the passes that have a seen-through
  * commit are recorded; the Master pass itself only when every pass it ran has one, at the last pass's commit; the
  * others keep the entries they had (`notRecorded`). Without a status or `seen`, every pass counts from one mark, as

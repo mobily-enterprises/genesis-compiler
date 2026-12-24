@@ -332,10 +332,7 @@ async function ledgerReasons(root, rootMode, pass) {
   }
   const section = /^## Steps[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/mu.exec(text)?.[1] ?? '';
   const named = /^Pass:[ \t]*(\S+)/mu.exec(section)?.[1];
-  // During a catch-up round the Steps show the pass the round follows, its Catch-ups step under way.
-  const catchUps = /^- \[[ x~]\] Catch-ups: (\d+) of (\d+)\b/mu.exec(section);
-  const inRound = Boolean(catchUps) && Number(catchUps[1]) < Number(catchUps[2]);
-  if (named !== pass && !inRound) {
+  if (named !== pass) {
     return [`The Master pass ledger's Steps section shows ${named ? `pass ${named}` : 'no pass'}, not ${pass}: update it (${ledger}).`];
   }
   const steps = [...section.matchAll(/^- \[[ x~]\] ([^:\n]+): (\d+) of (\d+)\b.*$/gmu)].slice(0, 2);

@@ -18,7 +18,7 @@ const commit = async (root, file, text, message) => {
 };
 
 const RUN_STATES = ['running', 'waiting-for-person', 'stopped', 'finished'];
-const PASS_STATES = ['to-do', 'running', 'catching-up', 'settled', 'questions', 'skipped'];
+const PASS_STATES = ['to-do', 'running', 'settled', 'questions', 'skipped'];
 const isCommit = (value) => value === null || (/^[0-9a-f]{40,64}$/u.test(value.id) && value.id.startsWith(value.short));
 const isTime = (value) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u.test(value);
 
@@ -28,19 +28,21 @@ function assertStatus(status) {
   assert.ok(RUN_STATES.includes(status.state), status.state);
   assert.ok(isTime(status.startedAt) && isTime(status.updatedAt));
   assert.ok(isCommit(status.startCommit) && isCommit(status.headCommit));
-  assert.ok(status.step === null || (typeof status.step.pass === 'string' && ['full', 'since', 'catch-up'].includes(status.step.kind)));
-  for (const key of ['passes', 'catchUps', 'bounces', 'changes']) assert.ok(Array.isArray(status[key]), key);
+  assert.ok(status.step === null || (typeof status.step.pass === 'string' && ['full', 'since'].includes(status.step.kind)));
+  for (const key of ['passes', 'bounces', 'changes']) assert.ok(Array.isArray(status[key]), key);
+  // 24 Dec 2026: no catch-ups, so no catch-up records.
+  assert.equal(Object.hasOwn(status, 'catchUps'), false);
   for (const pass of status.passes) {
     assert.ok(PASS_STATES.includes(pass.state), pass.state);
     assert.ok(isCommit(pass.recordedCommit) && isCommit(pass.seenThrough));
     assert.ok(pass.behindBy === null || (Number.isInteger(pass.behindBy.commits) && Number.isInteger(pass.behindBy.lines)));
-    for (const run of pass.runs) assert.ok(['full', 'since', 'catch-up'].includes(run.kind) && isCommit(run.from) && isCommit(run.to));
+    for (const run of pass.runs) assert.ok(['full', 'since'].includes(run.kind) && isCommit(run.from) && isCommit(run.to) && !Object.hasOwn(run, 'round'));
   }
   for (const change of status.changes) assert.ok(isCommit(change.commit) && Array.isArray(change.files));
 }
 
-// 18 Dec 2026: a host needs to show a Master pass live (what each pass changed, where it stands, which pass catches up
-// on what) without parsing the Markdown ledger. Every step is one event line; the status is folded from the events.
+// 18 Dec 2026: a host needs to show a Master pass live (what each pass changed, where it stands, how far behind each
+// pass is) without parsing the Markdown ledger. Every step is one event line; the status is folded from the events.
 test('a pass run logs one event line per step and keeps a status a host reads, in its documented schema', async (t) => {
   const root = await testProject(t, { files: { 'src/a.js': 'a\n', 'src/b.js': 'b\n' } });
   await git(root, ['add', '-A']);
@@ -64,25 +66,18 @@ test('a pass run logs one event line per step and keeps a status a host reads, i
   await log({ kind: 'pass-end', pass: 'review', runKind: 'full', to: reviewFix, itemsTotal: 1, itemsDone: 1, tests: { ran: 3, passed: 3, failed: 0 } });
   await log({ kind: 'settled', pass: 'review', seenThrough: reviewFix });
   await log({ kind: 'pass-start', pass: 'security-pass', runKind: 'full', from: start });
-  await log({ kind: 'settled', pass: 'security-pass', seenThrough: reviewFix });
+  let status = await log({ kind: 'settled', pass: 'security-pass', seenThrough: reviewFix });
 
-  // Deslop changes code the review cares about: the review catches up on exactly that diff, from its seen-through commit.
-  await log({ kind: 'pass-start', pass: 'deslop', runKind: 'full', from: start });
+  // Deslop changes code the review saw: the review stays at its own commit, behind by exactly that diff, until the
+  // Master pass runs again; nothing catches it up within this run.
+  status = await log({ kind: 'pass-start', pass: 'deslop', runKind: 'full', from: reviewFix });
+  assert.deepEqual(status.step, { pass: 'deslop', kind: 'full' });
   const deslopFix = await commit(root, 'src/a.js', 'a tidied\n', 'Deslop tidy');
   await log({ kind: 'fix', pass: 'deslop', commit: deslopFix, subject: 'Deslop tidy', files: [{ path: 'src/a.js', added: 1, removed: 1 }] });
-  let status = await log({ kind: 'settled', pass: 'deslop', seenThrough: deslopFix });
+  status = await log({ kind: 'settled', pass: 'deslop', seenThrough: deslopFix });
   assert.deepEqual(status.passes.find(({ id }) => id === 'review').behindBy, { commits: 1, lines: 2 });
-  await log({ kind: 'catch-up-start', after: 'deslop', round: 1, passes: ['review', 'security-pass'] });
-  status = await log({ kind: 'pass-start', pass: 'review', runKind: 'catch-up', from: reviewFix, round: 1 });
-  assert.deepEqual(status.step, { pass: 'review', kind: 'catch-up', round: 1 });
-  assert.equal(status.passes.find(({ id }) => id === 'review').runs.at(-1).from.id, reviewFix);
-  await log({ kind: 'pass-end', pass: 'review', runKind: 'catch-up', to: deslopFix, itemsTotal: 1, itemsDone: 1 });
-  await log({ kind: 'settled', pass: 'review', seenThrough: deslopFix });
-  await log({ kind: 'settled', pass: 'security-pass', seenThrough: deslopFix });
-  status = await log({ kind: 'catch-up-end', after: 'deslop', round: 1, changed: false });
-  assert.deepEqual(status.catchUps.map(({ after, round, passes, changed }) => ({ after, round, passes, changed })),
-    [{ after: 'deslop', round: 1, passes: ['review', 'security-pass'], changed: false }]);
-  assert.ok(status.passes.every(({ state, seenThrough, behindBy }) => state === 'settled' && seenThrough.id === deslopFix && behindBy.commits === 0));
+  assert.ok(status.passes.every(({ state }) => state === 'settled'));
+  assert.deepEqual(status.passes.map(({ seenThrough }) => seenThrough.id), [reviewFix, reviewFix, deslopFix]);
   assert.deepEqual(status.changes.map(({ pass, subject }) => [pass, subject]), [['review', 'Review fix'], ['deslop', 'Deslop tidy']]);
   assert.equal(status.passes[0].recordedCommit.id, start);
 
@@ -174,51 +169,43 @@ test('a running pass reports its item total as soon as its checklist exists', as
   await assert.rejects(log({ kind: 'items-total', pass: 'deslop', itemsTotal: 3 }), { code: 'PASS_RUN_EVENT_INVALID' });
 });
 
-// 20 Dec 2026: with two catch-ups running at once the status kept one `step`, so a page read the run as being on the
-// wrong pass; and "settled" undercounted passes whose own run was done, while `behindBy` went stale between events.
-test('a catch-up round shows each pass\'s state, several runs at once, a plain current line and honest counts', async (t) => {
+// 20 Dec 2026: "settled" undercounted passes whose own run was done, and `behindBy` went stale between events. The
+// status counts both honestly, measured against HEAD whenever it is read, with one plain line on where the run stands.
+test('the status counts settled passes honestly against HEAD and says plainly where the run stands', async (t) => {
   const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
   await git(root, ['add', '-A']);
   await git(root, ['commit', '-q', '-m', 'Start']);
   const start = await git(root, ['rev-parse', 'HEAD']);
   const log = async (event) => (await logPassRunEvent({ projectRoot: root, run: 'master-pass', event })).status;
   await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'test-pass', 'data-pass'] });
-  for (const pass of ['review', 'test-pass', 'data-pass']) {
+  let status = await log({ kind: 'pass-start', pass: 'review', runKind: 'full', from: start, itemsTotal: 4 });
+  await log({ kind: 'item-done', pass: 'review', item: 'src/a.js' });
+  status = await inspectPassRun({ projectRoot: root });
+  assert.equal(status.current, 'pass 1 of 3: Review, 1 of 4 items');
+  assert.deepEqual(status.running, [{ pass: 'review', kind: 'full' }]);
+  await log({ kind: 'pass-end', pass: 'review', runKind: 'full', to: start, itemsTotal: 4, itemsDone: 4 });
+  status = await log({ kind: 'settled', pass: 'review', seenThrough: start });
+  assert.equal(status.current, 'between passes');
+  for (const pass of ['test-pass', 'data-pass']) {
     await log({ kind: 'pass-start', pass, runKind: 'full', from: start, itemsTotal: 2 });
     await log({ kind: 'pass-end', pass, runKind: 'full', to: start, itemsTotal: 2, itemsDone: 2 });
-    await log({ kind: 'settled', pass, seenThrough: start });
   }
   const later = await commit(root, 'src/a.js', 'a changed\n', 'Data change');
-  await log({ kind: 'catch-up-start', after: 'data-pass', round: 1, passes: ['review', 'test-pass', 'data-pass'] });
-  await log({ kind: 'pass-start', pass: 'review', runKind: 'catch-up', from: start, round: 1, itemsTotal: 4 });
-  let status = await log({ kind: 'pass-start', pass: 'test-pass', runKind: 'catch-up', from: start, round: 1 });
-  await log({ kind: 'item-done', pass: 'review', item: 'src/a.js:1-1' });
+  await log({ kind: 'settled', pass: 'test-pass', seenThrough: start });
+  await log({ kind: 'settled', pass: 'data-pass', seenThrough: later });
   status = await inspectPassRun({ projectRoot: root });
-  assert.deepEqual(status.running.map(({ pass, kind }) => [pass, kind]), [['review', 'catch-up'], ['test-pass', 'catch-up']]);
-  assert.deepEqual(status.catchUps[0].entries.map(({ pass, state, itemsDone, itemsTotal }) => [pass, state, itemsDone, itemsTotal]),
-    [['review', 'running', 1, 4], ['test-pass', 'running', 0, null], ['data-pass', 'waiting', 0, null]]);
-  assert.equal(status.current, 'catch-up round 1 after Data pass: 0 of 3 catch-ups done');
-  assert.deepEqual(status.step, { pass: 'test-pass', kind: 'catch-up', round: 1 });
-  await log({ kind: 'settled', pass: 'review', seenThrough: later });
-  status = await inspectPassRun({ projectRoot: root });
-  assert.equal(status.current, 'catch-up round 1 after Data pass: 1 of 3 catch-ups done');
   // Every pass's own run is done, one is settled at HEAD; behindBy is measured against HEAD whenever it is read.
   assert.deepEqual(status.counts, { passes: 3, fullRunDone: 3, settledAtHead: 1 });
-  assert.equal(status.passes.find(({ id }) => id === 'data-pass').behindBy.commits, 1);
+  assert.equal(status.passes.find(({ id }) => id === 'review').behindBy.commits, 1);
   await commit(root, 'src/a.js', 'a changed again\n', 'Another change');
   status = await inspectPassRun({ projectRoot: root });
-  assert.equal(status.passes.find(({ id }) => id === 'data-pass').behindBy.commits, 2);
+  assert.equal(status.passes.find(({ id }) => id === 'review').behindBy.commits, 2);
   assert.equal(status.counts.settledAtHead, 0);
-  // Between catch-up rounds, a full run reads as its place among the passes.
-  await log({ kind: 'catch-up-end', after: 'data-pass', round: 1, changed: true });
-  for (const pass of ['test-pass', 'data-pass']) await log({ kind: 'settled', pass, seenThrough: later });
-  status = await log({ kind: 'pass-start', pass: 'data-pass', runKind: 'since', from: later, itemsTotal: 5 });
-  assert.equal(status.current, 'pass 3 of 3: Data pass, 0 of 5 items');
 });
 
-// 23 Dec 2026: a pass's full run ended while its catch-up run was open, and `pass-end` closed the pass's latest run
-// whatever its kind, so the catch-up took the full run's end, the full run stayed open, and the page data was patched
-// by hand. A pass-end ends the open run of the kind it names, and is refused when the pass has no such run open.
+// 23 Dec 2026: a pass's run ended while another of its runs was open, and `pass-end` closed the pass's latest run
+// whatever its kind, so the wrong run took the end, and the page data was patched by hand. A pass-end ends the open
+// run of the kind it names, and is refused when the pass has no such run open.
 test('pass-end ends the open run of the kind it names, and is refused when none is open', async (t) => {
   const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
   await git(root, ['add', '-A']);
@@ -228,20 +215,19 @@ test('pass-end ends the open run of the kind it names, and is refused when none 
   const end = (runKind, itemsTotal) => ({ kind: 'pass-end', pass: 'review', runKind, to: start, itemsTotal, itemsDone: itemsTotal });
   await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'deslop'] });
   await log({ kind: 'pass-start', pass: 'review', runKind: 'full', from: start, itemsTotal: 4 });
-  await log({ kind: 'pass-start', pass: 'review', runKind: 'catch-up', from: start, round: 1, itemsTotal: 2 });
+  await log({ kind: 'pass-start', pass: 'review', runKind: 'since', from: start, itemsTotal: 2 });
 
   let status = await log(end('full', 4));
-  const [full, catchUp] = status.passes[0].runs;
+  const [full, since] = status.passes[0].runs;
   assert.deepEqual([full.kind, full.endedAt !== null, full.itemsDone], ['full', true, 4]);
-  assert.deepEqual([catchUp.kind, catchUp.endedAt, catchUp.itemsTotal], ['catch-up', null, 2]);
-  assert.deepEqual(status.running, [{ pass: 'review', kind: 'catch-up', round: 1 }]);
+  assert.deepEqual([since.kind, since.endedAt, since.itemsTotal], ['since', null, 2]);
+  assert.deepEqual(status.running, [{ pass: 'review', kind: 'since' }]);
 
-  // No full run is open any more, no since run ever was, and Deslop has not started: each end is refused, plainly.
+  // No full run is open any more, and Deslop has not started: each end is refused, plainly.
   const events = path.join(root, '.git/genesis/passes/master-pass.events.jsonl');
   const before = await readFile(events, 'utf8');
   for (const [event, message] of [
-    [end('full', 4), /^review has no full run open to end; its open run is its catch-up run\./u],
-    [end('since', 4), /^review has no since run open to end; its open run is its catch-up run\./u],
+    [end('full', 4), /^review has no full run open to end; its open run is its since run\. A pass-end names the kind of the run it ends: full or since\.$/u],
     [{ ...end('full', 1), pass: 'deslop' }, /^deslop has no full run open to end; it has no open run\./u],
   ]) {
     await assert.rejects(logPassRunEvent({ projectRoot: root, run: 'master-pass', event }),
@@ -249,52 +235,51 @@ test('pass-end ends the open run of the kind it names, and is refused when none 
   }
   assert.equal(await readFile(events, 'utf8'), before);
 
-  status = await log(end('catch-up', 2));
+  status = await log(end('since', 2));
   assert.deepEqual(status.passes[0].runs.map(({ kind, endedAt, itemsDone }) => [kind, endedAt !== null, itemsDone]),
-    [['full', true, 4], ['catch-up', true, 2]]);
+    [['full', true, 4], ['since', true, 2]]);
   assert.deepEqual(status.running, []);
 });
 
-// 23 Dec 2026: a pass caught up on its own fixes, a 1,192-file diff review, reading "this one included" as the pass
-// just finished catching up on what it changed itself. Its own changes are checked by its run's one review of its diffs;
-// a catch-up runs a finished pass again only over commits other than its own fixes since its seen-through commit.
-test('a catch-up round runs a pass again only over other passes\' commits, never its own fixes', async (t) => {
+// 24 Dec 2026: the owner removed catch-ups from the Master pass, so the run log keeps no catch-up records: catch-up
+// events and catch-up runs are refused. A run logged before, with catch-ups in it, still folds, its catch-up records
+// left out and its catch-up runs kept as the runs they were.
+test('the run log refuses catch-up records, and still reads a run logged with them before', async (t) => {
   const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
   await git(root, ['add', '-A']);
   await git(root, ['commit', '-q', '-m', 'Start']);
   const start = await git(root, ['rev-parse', 'HEAD']);
   const log = async (event) => (await logPassRunEvent({ projectRoot: root, run: 'master-pass', event })).status;
-  const refused = (event, message) => assert.rejects(logPassRunEvent({ projectRoot: root, run: 'master-pass', event }),
-    (error) => error.code === 'PASS_RUN_EVENT_INVALID' && message.test(error.message), JSON.stringify(event));
-  const fixed = async (pass, text, subject) => {
-    const made = await commit(root, 'src/a.js', text, subject);
-    await log({ kind: 'fix', pass, commit: made, subject, files: [{ path: 'src/a.js', added: 1, removed: 1 }] });
-    return made;
-  };
-  await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'security-pass', 'deslop'] });
+  await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: start, passes: ['review', 'deslop'] });
   await log({ kind: 'pass-start', pass: 'review', runKind: 'full', from: start });
-  await log({ kind: 'pass-end', pass: 'review', runKind: 'full', to: start, itemsTotal: 1, itemsDone: 1 });
   await log({ kind: 'settled', pass: 'review', seenThrough: start });
-  await log({ kind: 'pass-start', pass: 'security-pass', runKind: 'full', from: start });
-  await log({ kind: 'pass-start', pass: 'deslop', runKind: 'full', from: start });
-  // Deslop settles where it started, before its own fixes: its own commits are all it is behind by.
-  const tidy = await fixed('deslop', 'a tidied\n', 'Deslop tidy');
-  await log({ kind: 'pass-end', pass: 'deslop', runKind: 'full', to: tidy, itemsTotal: 1, itemsDone: 1 });
-  await log({ kind: 'settled', pass: 'deslop', seenThrough: start });
+  for (const event of [
+    { kind: 'catch-up-start', after: 'review', round: 1, passes: ['review'] },
+    { kind: 'catch-up-end', after: 'review', round: 1, changed: false },
+    { kind: 'pass-start', pass: 'deslop', runKind: 'catch-up', from: start, round: 1 },
+    { kind: 'pass-start', pass: 'deslop', runKind: 'full', from: start, round: 1 },
+  ]) {
+    await assert.rejects(log(event), { code: 'PASS_RUN_EVENT_INVALID' }, JSON.stringify(event));
+  }
 
-  const round = (round, passes) => ({ kind: 'catch-up-start', after: 'deslop', round, passes });
-  await refused(round(1, ['review', 'deslop']),
-    /^deslop has nothing to catch up on: every commit since its seen-through commit [0-9a-f]{7,} is its own fix\. A catch-up runs a pass again only over other passes' changes, never its own, which its run's review of its diffs checks\.$/u);
-  await refused(round(1, ['review', 'security-pass']), /^security-pass has not settled yet: a catch-up runs again only a pass that has, from its seen-through commit\.$/u);
-  await log({ kind: 'settled', pass: 'deslop', seenThrough: tidy });
-  await refused(round(1, ['deslop']), /^deslop has nothing to catch up on: its seen-through commit [0-9a-f]{7,} is HEAD\./u);
-  await log(round(1, ['review']));
-  await log({ kind: 'pass-start', pass: 'review', runKind: 'catch-up', from: start, round: 1 });
-  const reviewed = await fixed('review', 'a reviewed\n', 'Review catch-up fix');
-  await log({ kind: 'pass-end', pass: 'review', runKind: 'catch-up', to: reviewed, itemsTotal: 1, itemsDone: 1 });
-  await log({ kind: 'settled', pass: 'review', seenThrough: reviewed });
-  await log({ kind: 'catch-up-end', after: 'deslop', round: 1, changed: true });
-  // The next round runs Deslop again over the review's catch-up fix, which is not its own.
-  const status = await log(round(2, ['deslop']));
-  assert.deepEqual(status.catchUps.map(({ round: number, passes }) => [number, passes]), [[1, ['review']], [2, ['deslop']]]);
+  // A run logged by Genesis 1.10.66 or earlier, catch-ups and all, stored as Genesis stored it.
+  const at = { id: start, short: await git(root, ['rev-parse', '--short', start]) };
+  const old = [
+    { kind: 'start', request: 'Master pass the whole app.', startCommit: at, passes: ['review', 'deslop'] },
+    { kind: 'pass-start', pass: 'review', runKind: 'full', from: at },
+    { kind: 'settled', pass: 'review', seenThrough: at },
+    { kind: 'catch-up-start', after: 'review', round: 1, passes: ['review'] },
+    { kind: 'pass-start', pass: 'review', runKind: 'catch-up', from: at, round: 1, itemsTotal: 2 },
+    { kind: 'item-done', pass: 'review', item: 'src/a.js:1-1' },
+    { kind: 'pass-end', pass: 'review', runKind: 'catch-up', to: at, itemsTotal: 2, itemsDone: 2 },
+    { kind: 'catch-up-end', after: 'review', round: 1, changed: false },
+  ].map((event, index) => ({ seq: index + 1, at: '2026-12-23T10:00:00Z', ...event }));
+  await writeFile(path.join(root, '.git/genesis/passes/master-pass.events.jsonl'), old.map((event) => `${JSON.stringify(event)}\n`).join(''));
+  const status = await inspectPassRun({ projectRoot: root });
+  assert.equal(Object.hasOwn(status, 'catchUps'), false);
+  const review = status.passes.find(({ id }) => id === 'review');
+  assert.equal(review.state, 'running');
+  assert.deepEqual(review.runs.map(({ kind, endedAt, itemsDone }) => [kind, endedAt !== null, itemsDone]), [['full', true, 0], ['catch-up', true, 2]]);
+  assert.deepEqual(status.running, []);
+  assert.equal(status.current, 'between passes');
 });

@@ -310,8 +310,8 @@ function requestedRun(runs, request, pass) {
 }
 
 // A run over the changes since a commit other than the pass's recorded one, which is never recorded: the pass's run
-// since that commit (`since`), such as a Master pass's catch-up, when the Genesis that serves the project runs the pass
-// (`runs`), in the form Genesis writes now or wrote before 1.10.63 (with "deeply", or "since base commit"); or the
+// since that commit (`since`), such as one before its recorded commit, when the Genesis that serves the project runs
+// the pass (`runs`), in the form Genesis writes now or wrote before 1.10.63 (with "deeply", or "since base commit"); or the
 // lighter run over a base a host chooses (`base`). The commit is a hash in place of `{base}`, the request alone or the
 // last paragraph after a host's own framing. A commit that is not one of this repository is refused, so the run never
 // starts from nothing. A pass that runs only when named has no run over a base a host chooses, so those requests are
@@ -474,9 +474,12 @@ async function masterPromptGuidance({ root, request, support }) {
       + `naming the passes to run, if not all, in brackets after "${MASTER_PASS.title}", such as "${MASTER_PASS.title} (security, data, deslop) the whole app."`);
   }
   const { run, passes, left, named } = selected;
+  // Over the changes, each pass runs since the commit it was recorded at, so it reads what every later pass changed.
+  const starts = run.commit ? await passRecordStarts(root, passes.map(({ task }) => [task, inspected.record[task] ?? null])) : new Map();
+  const since = new Map([...starts].filter(([, start]) => start).map(([task, start]) => [task, start.commit]));
   return {
     commit: run.commit ?? null,
-    master: masterPassSection({ run, passes, left, named, ledger: `${await passPath(root, MASTER_PASS.task)}.md` }),
+    master: masterPassSection({ run, passes, left, named, since, ledger: `${await passPath(root, MASTER_PASS.task)}.md` }),
     warnings: recordWarnings(inspected),
   };
 }

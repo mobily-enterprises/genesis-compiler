@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- The Master pass has no catch-ups: once a pass is done and recorded, the next
+  pass starts. Running the Master pass again later is how earlier passes see
+  newer code, and its run over the changes now gives each pass its own request,
+  since the commit that pass was recorded at. The run log refuses
+  `catch-up-start`, `catch-up-end` and runs of kind `catch-up`; the status has
+  no `catchUps`, `round` or `catching-up`, and runs logged before still read.
+  The ledger's `## Steps` section has four steps, without `Catch-ups`.
+- A host's session guidance may be up to 64 KiB (was 48 KiB).
+
 ## 1.10.66
 
 - `pass-end` ends the pass's open run of the kind it names (full, since or

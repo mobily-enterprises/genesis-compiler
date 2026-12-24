@@ -1,6 +1,5 @@
 import { GenesisError } from './errors.js';
 import { MASTER_PASS, runRequest } from './passes.js';
-import { spokenList } from './utils.js';
 
 // A name as a request may give it: in any case, a hyphen and a space alike, with or without a last "pass".
 const nameKey = (name) => name.toLowerCase().replace(/[-\s]+/gu, ' ').trim().replace(/ pass$/u, '');
@@ -50,31 +49,7 @@ export function masterSelection(request, runs, offered) {
  * lives. The Master pass adds only this sequence: each pass's own run says how that pass works, from that pass's own
  * prompt, and is never copied here.
  */
-// The passes that take screenshots and sit next to each other in the order: each group of two or more runs back to
-// back, so each pass's "after" screenshots show the very commit the next one starts from.
-function screenshotGroups(passes) {
-  const groups = [];
-  let current = [];
-  for (const pass of [...passes, null]) {
-    if (pass?.screenshots) { current.push(pass); continue; }
-    if (current.length > 1) groups.push(current);
-    current = [];
-  }
-  return groups;
-}
-
-// What a Master pass says of a group: back to back, with one catch-up round after it.
-function groupSentences(group) {
-  const titles = group.map(({ title }) => `the ${title}`);
-  return [
-    `The passes that take screenshots run as one group: ${spokenList(titles)} run back to back, with no catch-up round`,
-    `between them, and the catch-up after each pass waits until the last of them, ${titles.at(-1)}, has settled; that round`,
-    'catches every pass up on the whole group\'s changes, by the same rules.',
-    '',
-  ];
-}
-
-export function masterPassSection({ run, passes, left = [], named = [], ledger }) {
+export function masterPassSection({ run, passes, left = [], named = [], ledger, since = new Map() }) {
   const folder = ledger.replace(/\.md$/u, '');
   const reordered = named.length && named.some((pass, index) => pass !== passes[index]);
   const scope = run.commit
@@ -86,7 +61,8 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger }
     `request below, as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\` says, and follow it in full before the`,
     'next pass starts.',
     '',
-    ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${runRequest(pass, run.commit)}"\``),
+    // Over the changes, each pass reads its own diff: the changes since the commit it was recorded at, where it has one.
+    ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${runRequest(pass, run.commit && (since.get(pass.task) ?? run.commit))}"\``),
     '',
     ...(reordered ? [
       `The request named them in another order (${named.map(({ title }) => title).join(', ')}); they run in the order`,
@@ -98,21 +74,14 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger }
       `It leaves out ${left.map(({ title }) => `the ${title}`).join(' and ')}, which ${left.length === 1 ? 'runs' : 'run'} only when a request names ${left.length === 1 ? 'it' : 'them'}.`,
       '',
     ] : []),
-    'After each pass settles, catch up: each earlier pass of this Master pass whose seen-through commit is behind',
-    'HEAD runs again over the changes since that commit, with the same request form and that commit. A pass settles',
-    'at the commit its run ended on, its own fixes included, so a catch-up never runs a pass over its own changes,',
-    'which its run\'s one review of its diffs checks; the pass just finished runs again only in a later round, over',
-    'what the earlier passes\' catch-ups committed. Repeat while a round changes code, at most 3 rounds after each',
-    'pass; when the third round still changes code, two passes are undoing each other: stop and ask the person,',
-    'naming both passes, the files and the lines. The catch-ups of a round run one after another, never at the same',
-    'time: each starts only once the one before it has committed, and lists its ranges with `inspect changes --since',
-    '<its seen-through commit>` when it starts, so nothing moves under a catch-up while it reads. A catch-up\'s request is',
-    `its pass's run since its seen-through commit, for example \`${runRequest(passes[0], '<its seen-through commit>')}\`.`,
+    'Once a pass is done and recorded, the next pass starts: there are no catch-ups, and no earlier pass runs again',
+    'within this Master pass. Earlier passes see newer code when the person runs the Master pass again later: each',
+    'pass then reads only its diff since the commit it was recorded at, and whether to run it again is the person\'s',
+    'call.',
     '',
-    ...screenshotGroups(passes).flatMap(groupSentences),
     ...(passes.some(({ screenshots }) => screenshots) ? [
-      'No run of this Master pass, catch-up runs included, deletes screenshots of the current commit; the Master pass',
-      'deletes every screenshot at its end with `shots prune --all`.',
+      'No run of this Master pass deletes screenshots of the current commit; the Master pass deletes every screenshot at',
+      'its end with `shots prune --all`.',
       '',
     ] : []),
     `Keep the Master ledger at \`${ledger}\`: it is the person's overview of the run. Tell them where it is before the`,

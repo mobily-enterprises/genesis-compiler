@@ -5,11 +5,12 @@ import { normalizeSource, sha256, stableJson } from './utils.js';
 // The host's contribution to the session and turn context lanes, and the turn lane itself. The turn lane composes only
 // that contribution, and `genesis hook turn` runs it on every agent turn, so this module imports nothing that reads the
 // project; the session lane (session-context.js) adds the project's guidance.
-// The session's 48 KiB (32 KiB until 30 Nov 2026, when the owner chose richer host guidance over squeezing it; 40 KiB
-// until 10 Dec 2026, when the owner lifted Vibe64's host guidance cap for its test machine rules) keeps a host's rules
-// in its always-loaded guidance rather than moved out to fit.
+// The session's 64 KiB (32 KiB until 30 Nov 2026, when the owner chose richer host guidance over squeezing it; 40 KiB
+// until 10 Dec 2026, when the owner lifted Vibe64's host guidance cap for its test machine rules; 48 KiB until
+// 24 Dec 2026, when Vibe64's session guidance reached 43,246 bytes and its guard for 4 KiB of spare room failed, so the
+// owner chose more spare room) keeps a host's rules in its always-loaded guidance rather than moved out to fit.
 export const HOST_CONTEXT_MAX_BYTES = Object.freeze({
-  session: 48 * 1024,
+  session: 64 * 1024,
   turn: 512,
 });
 

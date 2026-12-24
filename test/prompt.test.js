@@ -1132,8 +1132,8 @@ test('a deep run\'s checklist names its request, its parts\' files and its inven
       // own fixes for 4 more rounds. One review of the run's own diffs checks them instead (the owner's decision).
       'A file the run\'s own commits change after it was read stays read: the review of the run\'s changes, below, checks them, and reading the file again only starts more reading. Only a change from outside the run (another session\'s or a person\'s edit, commits an update brings in), one after that review, or one not committed means the file is read again.',
       'The run\'s own changes are checked by one review: every change since the commit the run started from, diff by diff. Where the host reviews the run\'s changes after it, such as a plan\'s Review and Deslop, that is this review; otherwise the run makes it before its final lint and tests.',
-      // 23 Dec 2026: a Master pass's catch-up went over its own pass's fixes again; it covers only other passes' changes.
-      'No later run reads them again: a Master pass\'s catch-up runs a pass again only over other passes\' changes since its seen-through commit, never over its own.',
+      // 24 Dec 2026: a Master pass has no catch-ups (the owner's decision); a later run starts after the run's own commits.
+      'No later run reads them again: the pass\'s next run over the changes starts from the commit this run is recorded at, after its own commits.',
       'A part too big to read in full is split into smaller parts, never searched instead.',
       'Every helper agent\'s brief carries the checklist\'s `Deep run:` line word for word: a host may count a helper\'s reads only when its brief does.',
       'A part whose report shows any file not read in full goes back to its agent, or to a new one, until every file is read in full.',
@@ -1906,34 +1906,49 @@ test('a deep run since the last Master pass checks every change, its neighbours 
 });
 
 // 18 Dec 2026: passes run one after another left earlier passes' results stale as later passes changed the code, so
-// the only safe step was to run everything again. After each pass, finished passes catch up on what changed since they
-// saw it, at most 3 rounds, and a tug-of-war stops and asks; every step is logged for the host to show.
-test('the Master pass catches finished passes up after each pass, stops a tug-of-war after 3 rounds, and logs each step', async (t) => {
+// finished passes caught up on what changed since they saw it, at most 3 rounds. 24 Dec 2026: the owner removed
+// catch-ups: once a pass is done and recorded, the Master pass goes straight to the next one. Running the Master pass
+// again later is how earlier passes see newer code, each over its diff since its own done commit, when the person says.
+test('the Master pass goes straight to the next pass, with no catch-ups, and logs each step', async (t) => {
   const root = await testProject(t, { stack: [] });
   const flatText = (text) => text.replace(/\s+/gu, ' ');
   const prompt = flatText(await masterPrompt(root, (await masterOf(root)).runs[0].request));
   for (const sentence of [
-    // 23 Dec 2026: "the one just finished included" sent a pass back over its own fixes, a 1,192-file diff review. A
-    // catch-up runs the earlier passes again over other passes' changes; the run's own diffs have their one review.
-    'After each pass settles, catch up: each earlier pass of this Master pass whose seen-through commit is behind HEAD runs again over the changes since that commit, with the same request form and that commit.',
-    'A pass settles at the commit its run ended on, its own fixes included, so a catch-up never runs a pass over its own changes, which its run\'s one review of its diffs checks; the pass just finished runs again only in a later round, over what the earlier passes\' catch-ups committed.',
-    'Repeat while a round changes code, at most 3 rounds after each pass; when the third round still changes code, two passes are undoing each other: stop and ask the person, naming both passes, the files and the lines.',
+    'Once a pass is done and recorded, the next pass starts: there are no catch-ups, and no earlier pass runs again within this Master pass.',
+    'Earlier passes see newer code when the person runs the Master pass again later: each pass then reads only its diff since the commit it was recorded at, and whether to run it again is the person\'s call.',
     'Log every step with the Genesis `passes log master-pass` operation',
-    // 21 Dec 2026: BeePollen ran a round's catch-ups at once, so one committed while another read and its line ranges
-    // moved under it. The catch-ups of a round run one after another, each listing its ranges when it starts.
-    'The catch-ups of a round run one after another, never at the same time: each starts only once the one before it has committed, and lists its ranges with `inspect changes --since <its seen-through commit>` when it starts, so nothing moves under a catch-up while it reads.',
   ]) assert.ok(prompt.includes(sentence), sentence);
   assert.match(prompt, /keeps the run's status beside it, at `[^`]+\/genesis\/passes\/master-pass\.json`\./u);
-  assert.match(prompt, /The Master pass adds only the order, the catch-up rounds, the\scheckpoint between/u);
+  assert.match(prompt, /The Master pass adds only the order, the\scheckpoint between/u);
   const skill = flatText(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
-  assert.ok(skill.includes('5. Catch up. Every earlier pass of this Master pass whose seen-through commit is behind HEAD runs again over the changes since that commit'));
-  assert.ok(skill.includes('A catch-up never runs a pass over its own changes: each pass settles at the commit its run ended on, its own fixes included, and its run\'s one review of its diffs checks them, as its `DEEP RUN` says. So the pass just finished runs again only in a later round, over what the earlier passes\' catch-ups committed, and Genesis refuses a `catch-up-start` naming a pass that has only its own fixes to catch up on.'));
-  for (const text of [prompt, skill]) assert.doesNotMatch(text, /one (just finished )?included/u);
-  assert.ok(skill.includes('Repeat while a round changes code, at most 3 rounds after each pass. When the third round still changes code, two passes are undoing each other: log `bounce`, stop and ask the person, naming both passes, the files and the lines'));
+  assert.ok(skill.includes('5. Go straight to the next pass. There are no catch-ups: no earlier pass runs again within this Master pass.'), 'skill step');
+  assert.ok(skill.includes('Running the Master pass again later is how earlier passes see newer code: each pass then reads only its diff since the commit it was recorded at, and whether to run it again is the person\'s call.'), 'skill later run');
   assert.ok(skill.includes('When the Master pass is recorded, each pass counts from its own seen-through commit, and a pass that never settled keeps its old entry.'));
-  for (const kind of ['start', 'pass-start', 'pass-end', 'item-done', 'finding', 'fix', 'settled', 'catch-up-start', 'catch-up-end', 'bounce', 'question', 'answer', 'skipped', 'whole-suite', 'end']) {
+  for (const text of [prompt, skill]) assert.doesNotMatch(text, /catch up|catch-up (round|run)|catch-up-(start|end)|- \[[ ~x]\] Catch-ups|at most 3 rounds/iu);
+  for (const kind of ['start', 'pass-start', 'pass-end', 'item-done', 'finding', 'fix', 'settled', 'bounce', 'question', 'answer', 'skipped', 'whole-suite', 'end']) {
     assert.ok(skill.includes(`\`${kind}\``), kind);
   }
+});
+
+// 24 Dec 2026: with no catch-ups, earlier passes see later passes' changes only when the Master pass runs again, so
+// that run gives each pass its own diff: the changes since the commit that pass was recorded at, never one shared commit.
+test('a Master pass over the changes runs each pass since the commit that pass was recorded at', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+  await commitAll(root, 'Start');
+  const reviewed = await commitAll(root, 'Review fix');
+  const tidied = await commitAll(root, 'Deslop tidy');
+  await recordPassDone({ projectRoot: root, passes: ['review', 'deslop'], master: true, seen: { review: reviewed, deslop: tidied }, now: new Date('2026-12-24T09:00:00Z') });
+  await commitAll(root, 'Record the Master pass');
+  await writeFile(path.join(root, 'later.js'), 'export const later = 1;\n');
+  await commitAll(root, 'Later work');
+  const short = async (commit) => (await git(root, ['rev-parse', '--short', commit])).stdout.trim();
+  const since = (await masterOf(root)).runs.find(({ id }) => id === 'since-last');
+  const prompt = await masterPrompt(root, since.selectedRequest.replace('{passes}', 'review, deslop'));
+  assert.deepEqual(masterList(prompt).map(({ request }) => request), [
+    `Review: the changes since commit ${await short(reviewed)}, judged against the whole app.`,
+    `Deslop: the changes since commit ${await short(tidied)}, judged against the whole app.`,
+  ]);
 });
 
 // 23 Dec 2026: a Master pass over the changes moves quickly, and whole runs of the suite inside it, the Test pass's
@@ -1963,9 +1978,10 @@ test('the Master ledger keeps a Steps section for the running pass, in one exact
   const root = await testProject(t, { stack: [] });
   const skill = (await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8')).replace(/\s+/gu, ' ');
   for (const sentence of [
-    'Keep a `## Steps` section in the ledger for the pass that runs now, or the pass a catch-up round follows, exactly in this shape:',
-    '## Steps Pass: <pass id> - [x] Read every part: <done> of <total> parts - [~] Fix and prove: <done> of <total> findings - [ ] Checkpoint: <done> of 1 run - [ ] Catch-ups: <done> of <total> catch-ups - [ ] Record: <done> of 1 step',
-    'Every pass has these five steps, in this order.',
+    // 24 Dec 2026: no catch-ups, so no Catch-ups step.
+    'Keep a `## Steps` section in the ledger for the pass that runs now, exactly in this shape:',
+    '## Steps Pass: <pass id> - [x] Read every part: <done> of <total> parts - [~] Fix and prove: <done> of <total> findings - [ ] Checkpoint: <done> of 1 run - [ ] Record: <done> of 1 step',
+    'Every pass has these four steps, in this order.',
     '`<done>` and `<total>` are whole numbers;',
     'a total grows as work is found and never drops below its done.',
     'The current step is the first whose done is below its total; when none is, every step is done.',
@@ -1977,7 +1993,7 @@ test('the Master ledger keeps a Steps section for the running pass, in one exact
 // 20 Dec 2026: deliberate breaks in a Master pass went wrong three times (a whole-file revert over newer edits, a
 // revert aborted on a duplicate match, a break left applied after a stop). Every pass's report rules name the safe
 // protocol around Genesis's break operation, and the four passes that break the product point at it.
-test('every pass makes deliberate breaks through the break operation, and the Master pass resumes and catches up safely', async (t) => {
+test('every pass makes deliberate breaks through the break operation, and the Master pass resumes safely', async (t) => {
   const flatText = (text) => text.replace(/\s+/gu, ' ');
   const runs = await deepRuns(t);
   for (const { pass, prompt: text } of runs) {
@@ -2004,37 +2020,26 @@ test('every pass makes deliberate breaks through the break operation, and the Ma
     '2. List the uncommitted changes (`git status --short`) and attribute each to its pass from the pass folders\' notes: commit or revert what clearly belongs to a pass, and ask the person about the rest.',
     '3. Rebuild the ledger\'s overview: what runs now and what needs the person.',
     '4. Log `item-done` for every checklist item ticked but never logged.',
-    'The catch-ups of a round run one after another, never at the same time: each starts only once the one before it has committed, and computes its ranges when it starts, from HEAD at that moment (`inspect changes --since <its seen-through commit>`), so commits made by earlier catch-ups in the same round belong to the later catch-ups of that round and nothing moves under a catch-up while it reads.',
     'Log a pass\'s item total (`itemsTotal` on `pass-start`, or `items-total`) as soon as its checklist exists.',
   ]) assert.ok(master.includes(sentence), sentence);
 });
 
 // 21 Dec 2026: a catch-up round between two screenshot passes committed code, so the second could reuse none of the
-// first's screenshots. Neighbouring screenshot passes run back to back as one group, with one catch-up round after it.
-test('a Master pass runs neighbouring screenshot passes as one group, with one catch-up round after it', async (t) => {
+// first's screenshots, and they ran as one group with one round after it. 24 Dec 2026: with no catch-ups every pass
+// starts from the commit the one before it handed over at, so neighbouring screenshot passes need no group of their own.
+test('a Master pass with screenshot passes keeps the current commit\'s screenshots until its end', async (t) => {
   const root = await testProject(t, { stack: [] });
   const flatText = (text) => text.replace(/\s+/gu, ' ');
   const every = flatText(await masterPrompt(root, 'Master pass the whole app.'));
-  for (const sentence of [
-    'The passes that take screenshots run as one group: the Quality pass, the User experience pass and the UI pass run back to back, with no catch-up round between them, and the catch-up after each pass waits until the last of them, the UI pass, has settled; that round catches every pass up on the whole group\'s changes, by the same rules.',
-    // 22 Dec 2026: who keeps which screenshots no longer depends on a pass's place in the group: no run of a Master
-    // pass deletes screenshots of the current commit, and the Master pass deletes them all at its end.
-    'No run of this Master pass, catch-up runs included, deletes screenshots of the current commit; the Master pass deletes every screenshot at its end with `shots prune --all`.',
-  ]) assert.ok(every.includes(sentence), sentence);
-  assert.doesNotMatch(every, /keep their "after" screenshots|deletes its own at its end/u);
-  // 22 Dec 2026 (second simulation): an agent wrote a catch-up request in a form that gives no run. The form is shown.
-  assert.ok(every.includes('A catch-up\'s request is its pass\'s run since its seen-through commit, for example `Review: the changes since commit <its seen-through commit>, judged against the whole app.`'), 'catch-up request form');
-  // A named pass that takes screenshots joins the group in its place; a lone one makes no group.
-  const named = flatText(await masterPrompt(root, 'Master pass (ui, ux, identity) the whole app.'));
-  assert.ok(named.includes('the User experience pass, the Visual identity and the UI pass run back to back'), named);
+  assert.ok(every.includes('No run of this Master pass deletes screenshots of the current commit; the Master pass deletes every screenshot at its end with `shots prune --all`.'));
+  assert.doesNotMatch(every, /run as one group|catch-up (round|run)/u);
   assert.doesNotMatch(await masterPrompt(root, 'Master pass (quality, data) the whole app.'), /run as one group/u);
   const skill = flatText(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
-  assert.ok(skill.includes('Passes that take screenshots and sit next to each other in the order run as one group: back to back, with no catch-up round between them, and one catch-up round after the last of them, by the same rules.'), 'skill');
   for (const sentence of [
-    'No run of the Master pass, catch-up runs included, deletes screenshots of the current commit, so the next run starts from them; each run hands over only once `shots handover` passes.',
+    'No run of the Master pass deletes screenshots of the current commit, so the next pass starts from them; each pass hands over only once `shots handover` passes.',
     'Before the report, delete every screenshot with the Genesis `shots prune --all` operation.',
   ]) assert.ok(skill.includes(sentence), sentence);
-  assert.doesNotMatch(skill, /keeps its "after" screenshots/u);
+  assert.doesNotMatch(skill, /run as one group|keeps its "after" screenshots/u);
 });
 
 // 22 Dec 2026: each screenshot skill named its own widths; they point at the one shared set instead.
@@ -2069,7 +2074,7 @@ test('every pass that takes screenshots carries the shared screenshot rules, and
       'Then `shots changed --pass <id>`: open every screenshot it lists and record each with `shots viewed <name>`;',
       'At handover, after your last commit, run step 2 again, then `shots handover --pass <id>`.',
       'At the start, also open every other screenshot your lens needs, recording each the same way: an earlier pass looked at it with another lens.',
-      'Clean-up: in a Master pass no run deletes screenshots of the current commit, catch-up runs included, since the next run may reuse them; the Master pass deletes every screenshot at its end with `shots prune --all`. A pass run on its own ends with `shots prune --pass <id>`.',
+      'Clean-up: in a Master pass no run deletes screenshots of the current commit, since the next pass may reuse them; the Master pass deletes every screenshot at its end with `shots prune --all`. A pass run on its own ends with `shots prune --pass <id>`.',
       'Screenshots your skill keeps in your own folder for its own method, such as expert review rounds, stay there as it says; these rules cover the ones another pass could reuse.',
     ];
     if (pass.screenshots) {

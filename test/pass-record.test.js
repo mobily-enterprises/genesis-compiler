@@ -141,7 +141,7 @@ test('a pass recorded without --at holds only its time, and counts from the comm
   const listed = (await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'deslop').runs[1];
   assert.equal(listed.request, `Deslop: the changes since commit ${await short(root, record)}, judged against the whole app.`);
   // 21 Dec 2026: any commit now gives the pass's run since it, but only the run since its recorded commit records the
-  // pass; a run since another commit, such as a Master pass's catch-up, would claim changes it never read.
+  // pass; a run since another commit, such as one a host chose, would claim changes it never read.
   for (const request of [listed.request, listed.request.replace('Deslop:', 'Deslop deeply:')]) {
     assert.deepEqual(await requestedPasses({ projectRoot: root, request }), { master: false, passes: ['deslop'] }, request);
   }

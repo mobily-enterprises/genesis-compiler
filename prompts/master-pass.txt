@@ -4,9 +4,8 @@ another Master pass prompt. Read and follow
 
 This is an explicitly requested Master pass. It runs the passes listed under
 MASTER PASS one after another in that order, each as that pass's own run from
-its own prompt. The Master pass adds only the order, the catch-up rounds, the
-checkpoint between passes, the ledger that lets an interrupted Master pass
-continue, one
+its own prompt. The Master pass adds only the order, the checkpoint between
+passes, the ledger that lets an interrupted Master pass continue, one
 whole-suite question at its end, and one combined report; each pass's own run
 says how that pass works, and each pass keeps its own limits on what it may
 change. Each pass reads every file of its inventory in full, every line, under

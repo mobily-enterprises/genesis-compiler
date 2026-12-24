@@ -270,13 +270,11 @@ test('shots handover refuses until the pass\'s pictures of HEAD are taken, the c
   const refused = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--project-root', root]);
   assert.notEqual(refused.code, 0);
   assert.match(refused.stderr, /SHOTS_HANDOVER_REFUSED.*Fix and prove/su);
-  // 22 Dec 2026 (second simulation): during a catch-up round the Steps show the pass the round follows, as the skill
-  // says, with its Catch-ups step under way; a catch-up run hands over then too.
+  // 24 Dec 2026: a Master pass has no catch-ups, so the Steps always name the pass that hands over, even in a ledger
+  // an earlier Genesis left with a Catch-ups step under way.
   const roundOf = (pass, done) => `# Master pass\n\n## Steps\n\nPass: ${pass}\n- [x] Read every part: 4 of 4 parts\n`
     + `- [x] Fix and prove: 2 of 2 findings\n- [x] Checkpoint: 1 of 1 run\n- [~] Catch-ups: ${done} of 2 catch-ups\n`;
   await writeFile(ledger, roundOf('ux-pass', 1));
-  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
-  await writeFile(ledger, roundOf('ux-pass', 2));
   await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
   await writeFile(ledger, steps('ui-pass', 2));
   const handed = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--json', '--project-root', root]);

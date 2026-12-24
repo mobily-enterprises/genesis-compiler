@@ -76,7 +76,7 @@ its inputs are not in that Env yet, so the prompt reports it `pending`, with a
 message saying it is created at the session's first command, and warns of
 nothing missing. Inputs the Env already holds are present whatever the host names.
 
-The normalized host-driver contribution may contain at most 48 KiB (49,152
+The normalized host-driver contribution may contain at most 64 KiB (65,536
 UTF-8 bytes) for a session and 512 bytes for a turn (`HOST_CONTEXT_MAX_BYTES`).
 The session's bound was 32 KiB until a host moved rules out of its always-loaded
 guidance only to fit it, then 40 KiB until a host's new rules had no room left

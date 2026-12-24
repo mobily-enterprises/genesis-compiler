@@ -282,7 +282,7 @@ sanity checks guide.
 A persistent host may add one stable host-owned contribution to that session
 guide and one separate untrusted contribution to selected real user turns. The
 host owns the contribution's meaning and provider-native placement; Genesis
-only invokes the one explicitly supplied driver, accepts up to 48 KiB of UTF-8
+only invokes the one explicitly supplied driver, accepts up to 64 KiB of UTF-8
 session contribution, cuts a larger one after its last whole line that fits
 with a line saying so and a warning naming its size, keeps its own guidance
 whole whatever the host's size, and never
@@ -365,14 +365,13 @@ checking the changed code, the code around it and the whole app for what
 those changes duplicate or leave dead. A run since a commit reads the changed
 ranges Genesis lists, each with its context, rather than every file the
 changes touched, and covers the whole app instead once those changes reach half
-the project's source. After each pass, the Master pass catches the passes
-already finished up on what other passes changed since they last saw the code,
-never on their own changes, which one review of each run's diffs checks, one
-catch-up after another so none reads code that moves under it, and a run
-works its changed ranges out again right before reading each part, never
-trusting the line numbers its checklist was written with, at most 3
-rounds, and stops to ask the person when two passes keep undoing each other,
-so every pass ends having seen the final code. Each pass is recorded at the
+the project's source. Once a pass is done and recorded, the Master pass goes
+straight to the next one: earlier passes do not catch up on later passes'
+changes within it. They see newer code when the person runs the Master pass
+again later, each pass then reading only its changes since its own recorded
+commit, and whether to do so is the person's call. A run works its changed
+ranges out again right before reading each part, never trusting the line
+numbers its checklist was written with. Each pass is recorded at the
 commit it saw through, a pass that never settled keeps its old record, and
 every step is logged as events from which Genesis keeps a status a host can
 show live. Without any host, and whatever coding tool runs it, the Master
@@ -386,15 +385,15 @@ the tree other agents read and test in, runs the command there and deletes the
 copy even when the command fails or is stopped; a resumed Master pass first
 reverts leftover breaks and accounts for
 uncommitted work. The run status shows each running pass's done and total items,
-an open catch-up round pass by pass, one plain line on where the run stands, and
+one plain line on where the run stands, and
 "behind" measured against the code now; every helper writes its report to a file
 in the pass folder. A pass's run over the changes since any commit in the history reads
-every changed range, so a catch-up since a pass's seen-through commit is a full run, but only a run
+every changed range, but only a run
 since the pass's own recorded commit records it; requests name the run plainly, without "deeply", and
 those written before still work. The ledger shows the running pass's steps in one shape a host can show.
 Passes that prove their work with screenshots (quality, user experience and UI, and the identity and
-UI masterclass passes when named) run back to back in a Master pass, after the speed pass, with one
-catch-up round after the group, all shooting one width and theme set; they keep their screenshots in
+UI masterclass passes when named) run back to back in a Master pass, after the speed pass,
+all shooting one width and theme set; they keep their screenshots in
 one shared place, valid only for exactly the code as it is now, retake every screen by one command at the
 start and at handover, open only those whose image changed, each recorded, and cannot hand over until
 every changed one was opened; screenshots of the current code are deleted only at the end of the Master
