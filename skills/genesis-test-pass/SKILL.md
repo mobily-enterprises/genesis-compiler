@@ -165,8 +165,8 @@ decides when a whole run happens, as the Master pass's skill says.
   the test that fails when it breaks. Where you doubt one, break the behavior
   in a copy with the Genesis `break run` operation (revert the line, return
   the wrong value, drop the check), several breaks as one JSON array in one
-  run, and see which tests fail. A behavior no test catches
-  gets one, seen to fail first.
+  run, and see which tests fail. A behavior no test catches gets one, seen to
+  fail first.
 - **Nothing weakened.** No test is skipped, focused, retried, given a raised
   time limit, or loosened to pass (an assertion widened, an exact value
   replaced by "anything", a check removed, an error swallowed). Each one found

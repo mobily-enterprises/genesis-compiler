@@ -37,8 +37,8 @@ separated by commas; a pass's id or title works, with or without "pass". When
 the user asks for the changes since the last completed Master pass, pass that
 run's request from `genesis inspect passes --json` exactly. For named passes
 over those changes, pass that run's `selectedRequest` with `{passes}` replaced
-by their names, separated by commas. Genesis refuses a
-name it offers no pass for and names the passes it does; tell the user. Treat
+by their names, separated by commas. Genesis refuses a name it offers no pass
+for and names the passes it does; tell the user. Treat
 the printed prompt as the instructions for this same turn and do not generate
 it again.
 
@@ -193,8 +193,8 @@ For each listed pass, in order:
    Running the Master pass again later is how earlier passes see newer code:
    each pass then reads only its diff since the commit it was recorded at (a
    pass with none runs over the whole app), and whether to run it again is the
-   person's call. When a pass would undo, in
-   the same lines, what an earlier pass of this Master pass changed, the two
+   person's call. When a pass would undo, in the same lines, what an earlier
+   pass of this Master pass changed, the two
    passes pull against each other: log `bounce` naming both passes, the files
    and the lines, stop and ask the person, and go on once they answer.
 
