@@ -31,14 +31,14 @@ function views(web) {
 // external calls (`dropped`) left out rather than shown as unresolved.
 const EXPECTED = {
   javascript: {
-    functions: ['app.js module  1:1', 'app.js function local 6:1', 'app.js method Runner.start 9:3', 'app.js arrow Runner. 17:16', 'app.js method Runner.stop 22:3',
+    functions: ['Widget.vue module  1:1', 'Widget.vue arrow save 4:14', 'app.js module  1:1', 'app.js function local 6:1', 'app.js method Runner.start 9:3', 'app.js arrow Runner. 17:16', 'app.js method Runner.stop 22:3',
       'app.test.js module  1:1', 'lib.js module  1:1', 'lib.js function helper 1:8', 'lib.js arrow twice 4:22', 'lib.js function format 5:8', 'lib.js function main 6:16',
-      'other.js module  1:1', 'other.js function format 1:8', 'Widget.vue module  1:1', 'Widget.vue arrow save 4:14'],
-    calls: ['app.js#Runner.start this.stop probable/self -> app.js#Runner.stop', 'app.js#Runner.start help probable/import-scope -> lib.js#helper',
+      'other.js module  1:1', 'other.js function format 1:8'],
+    calls: ['Widget.vue#save helper probable/import-scope -> lib.js#helper', 'app.js#Runner.start this.stop probable/self -> app.js#Runner.stop', 'app.js#Runner.start help probable/import-scope -> lib.js#helper',
       'app.js#Runner.start lib.twice probable/import-scope -> lib.js#twice', 'app.js#Runner.start main probable/import-scope -> lib.js#main',
       'app.js#Runner.start local probable/same-file-name -> app.js#local', 'app.js#Runner.start value.format probable/receiver-name -> lib.js#format | other.js#format',
       'app.js#Runner.start this.missing unresolved/none', 'app.js#Runner.start callback unresolved/none', 'app.test.js#<module> helper probable/import-scope -> lib.js#helper',
-      'app.test.js#<module> show probable/import-scope -> other.js#format', 'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'Widget.vue#save helper probable/import-scope -> lib.js#helper'],
+      'app.test.js#<module> show probable/import-scope -> other.js#format', 'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'lib.js#twice helper probable/same-file-name -> lib.js#helper'],
     dropped: ['fs.readFileSync', '[1, 2].map', 'console.log', 'require'],
   },
   python: {
@@ -53,7 +53,7 @@ const EXPECTED = {
   },
   go: {
     functions: ['main.go module  1:1', 'main.go method Server.Handle 11:1', 'main.go closure  16:7', 'main.go method Server.log 20:1', 'main.go function helper 22:1', 'main.go function main 24:1',
-      'store/store_test.go module  1:1', 'store/store_test.go function TestSave 3:1', 'store/store.go module  1:1', 'store/store.go function Save 3:1', 'store/store.go function internal 5:1'],
+      'store/store.go module  1:1', 'store/store.go function Save 3:1', 'store/store.go function internal 5:1', 'store/store_test.go module  1:1', 'store/store_test.go function TestSave 3:1'],
     calls: ['main.go#Server.Handle s.log probable/same-file-name -> main.go#Server.log', 'main.go#Server.Handle helper probable/same-file-name -> main.go#helper',
       'main.go#Server.Handle store.Save unresolved/none', 'main.go#Server.Handle f unresolved/none', 'main.go#main (&Server{}).Handle probable/same-file-name -> main.go#Server.Handle',
       'store/store_test.go#TestSave Save unresolved/none'],
@@ -170,6 +170,7 @@ test('adapter functions replace the generic baseline per file and calls into tho
   const view = views(web);
   assert.deepEqual(view.functions.filter(entry => /^(?:lib|other)\.js /u.test(entry)), ['lib.js function helper 1:1', 'lib.js arrow twice 4:22', 'other.js function format 1:8']);
   assert.deepEqual(view.calls, [
+    'Widget.vue#save helper probable/import-scope -> lib.js#helper',
     'app.js#Runner.start this.stop probable/self -> app.js#Runner.stop',
     'app.js#Runner.start help probable/import-scope -> lib.js#helper',
     'app.js#Runner.start lib.twice probable/import-scope -> lib.js#twice',
@@ -183,7 +184,6 @@ test('adapter functions replace the generic baseline per file and calls into tho
     'app.test.js#<module> show probable/import-scope -> other.js#format',
     // Generic calls originating in lib.js are replaced by the adapter's.
     'lib.js#twice helper exact/checker -> lib.js#helper',
-    'Widget.vue#save helper probable/import-scope -> lib.js#helper',
   ]);
   assert.deepEqual(web.files.filter(file => file.coverage.startsWith('adapter:')).map(file => [file.path, file.coverage]), [['lib.js', 'adapter:fixture'], ['other.js', 'adapter:fixture']]);
   assert.deepEqual(result.machine.architecture.callWeb.coverage, { generic: 3, adapters: { fixture: 2 } });

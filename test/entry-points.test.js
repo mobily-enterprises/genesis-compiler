@@ -108,9 +108,9 @@ test('page entries are titled by their first registration, else by the page titl
   };
   const discovered = await discoverEntryPoints({ projectRoot: process.cwd(), architecture });
   assert.deepEqual(discovered.entries.map(entry => [entry.id, entry.title]), [
+    ['entry:page:page:app:orphan', 'Orphan'],
     ['entry:page:page:app:slug', '/app/project/:slug'],
     ['entry:page:page:app:env', '/app/project/:slug/env'],
-    ['entry:page:page:app:orphan', 'Orphan'],
   ]);
 });
 
