@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -99,4 +99,34 @@ test('reading one file of a branch returns an ordinary file, null for none, and 
   });
   // Each read removes its scratch repository, whatever it found.
   assert.deepEqual(await readdir(scratchRoot), []);
+});
+
+// 24 Dec 2026 (test pass): the fetch into the scratch repository started Git's automatic maintenance, which detaches
+// and was left running in a folder Genesis then removes. A git on PATH that traces each command records the processes
+// every Git call there starts, whatever runGit leaves out of their environment.
+test('reading a branch starts no automatic Git maintenance in the scratch repository it removes', { skip: process.platform === 'win32' && 'the recording git is a shell script' }, async (t) => {
+  const repository = await scratch(t, 'genesis-template-source-repository-');
+  const scratchRoot = await scratch(t, 'genesis-template-source-scratch-');
+  const bin = await scratch(t, 'genesis-template-source-bin-');
+  await exec('git', ['init', '--quiet', '--initial-branch=seed'], { cwd: repository });
+  await writeFile(path.join(repository, 'catalog.json'), '{"templates":[]}\n');
+  await exec('git', ['add', '-A'], { cwd: repository });
+  await exec('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '--quiet', '-m', 'Seed'], { cwd: repository });
+  const realGit = (await exec('sh', ['-c', 'command -v git'])).stdout.trim();
+  const trace = path.join(bin, 'trace.json');
+  const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+  await writeFile(path.join(bin, 'git'), `#!/bin/sh\nGIT_TRACE2_EVENT=${quote(trace)} exec ${quote(realGit)} "$@"\n`);
+  await chmod(path.join(bin, 'git'), 0o755);
+  const saved = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${saved}`;
+  try {
+    assert.equal((await readGitFile({ repository, branch: 'seed', file: 'catalog.json', scratchRoot })).toString('utf8'), '{"templates":[]}\n');
+    assert.equal((await readGitSnapshot({ repository, branch: 'seed', scratchRoot })).files.length, 1);
+  } finally {
+    process.env.PATH = saved;
+  }
+  const events = (await readFile(trace, 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  assert.ok(events.some(({ event, argv }) => event === 'start' && argv.includes('fetch')), 'the recording git ran the fetches');
+  const started = events.filter(({ event }) => event === 'child_start').map(({ argv }) => argv.join(' '));
+  assert.deepEqual(started.filter((command) => /\b(?:maintenance|gc)\b/u.test(command)), []);
 });
