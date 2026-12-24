@@ -51,8 +51,9 @@ PHP package, namespace, callable, dependency, and test conventions.
   `.agents/skills/genesis-project/references/sanity-checks.md` with PHP's own
   tools: PHPUnit runs tests in one process, and `brianium/paratest` runs them in
   parallel with `--processes <budget>`, the machine's test budget the sanity
-  checks guide's "Tests: time" section names, never a fixed number. Keep `--stop-on-failure` for diagnosis runs. For Laravel, its piece
-  names the framework's switches.
+  checks guide's "Tests: time" section names, never a fixed number. Keep
+  `--stop-on-failure` for diagnosis runs. For Laravel, its piece names the
+  framework's switches.
 - Test time limits with PHP. Apply the "Tests: time limits" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with PHPUnit's
   own limits, which need the `pcntl` extension and are not enforced while a

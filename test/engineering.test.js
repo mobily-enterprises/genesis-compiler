@@ -310,8 +310,8 @@ test('engineering grammar rejects ambiguous or unknown selections', async (t) =>
 // 24 Dec 2026 (test pass): the file's grammar refusals had no test, so a parser that took a second title, a repeated or
 // unknown section, stray text or a malformed profile id would have passed, and a broken file read as the default. Each
 // refusal is its own subtest, so one run names every one that stops refusing.
-const engineeringFile = ({ before = '', title = '# Engineering approach\n\n', profile = '- `focused.v1`', after = '' } = {}) =>
-  `${before}${title}## Profile\n\n${profile}\n\n## Project requirements\n\n- Nothing.\n${after}`;
+const engineeringFile = ({ before = '', title = '# Engineering approach\n\n', profile = '- `focused.v1`', requirements = '- Nothing.', after = '' } = {}) =>
+  `${before}${title}## Profile\n\n${profile}\n\n## Project requirements\n\n${requirements}\n${after}`;
 
 test('the engineering file refuses a missing or second title, a repeated or unknown section, stray text and a bad profile id', async (t) => {
   for (const [name, source, code, message] of [
@@ -352,7 +352,7 @@ test('a broken engineering file is refused, never read as the default, and a pro
 // 24 Dec 2026 (review, owner's answer to question 12): engineering requirements took Markdown headings collaboration
 // refused; both now refuse a heading line outside fenced code and keep a `#` line inside it.
 test('engineering requirements refuse Markdown headings outside fenced code and keep `#` lines inside it', () => {
-  const source = (requirements) => `# Engineering approach\n\n## Profile\n\n- \`focused.v1\`\n\n## Project requirements\n\n${requirements}\n`;
+  const source = (requirements) => engineeringFile({ requirements });
   for (const heading of ['# Injected title', '### Deeper section', '###### Deepest']) {
     assert.throws(
       () => parseEngineeringSource(source(`- Keep it small.\n${heading}\nDo something else.`)),
@@ -365,7 +365,7 @@ test('engineering requirements refuse Markdown headings outside fenced code and 
 
 // 24 Dec 2026 (test pass): no test held requirements to their 64 KiB cap, which engineering and collaboration share.
 test('engineering requirements are refused past 64 KiB and kept at it', () => {
-  const source = (requirements) => `# Engineering approach\n\n## Profile\n\n- \`focused.v1\`\n\n## Project requirements\n\n${requirements}\n`;
+  const source = (requirements) => engineeringFile({ requirements });
   const atCap = `- ${'a'.repeat(64 * 1024 - 2)}`;
   assert.equal(parseEngineeringSource(source(atCap)).requirements, atCap);
   assert.throws(
