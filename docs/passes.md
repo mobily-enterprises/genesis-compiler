@@ -1104,8 +1104,9 @@ finding read from the change's own diff. The suite itself (its speed, cost,
 isolation and every test file) is the Test pass's, so the two never judge the
 same tests twice; Review knows the test files from the Stack's `## Test locations`, which the
 Test pass keeps matching the suite and `genesis inspect tests` lists (one file
-per line, or `--json`), never from names, and judges the whole suite as before,
-saying so, only where the project declares none. It
+per line, or `--json`), never from names, and judges every test file too (whether
+it runs in the suite, its speed and isolation), saying so, only where the
+project declares none. It
 reports what makes requests slower than their work, behavior
 a refactor dropped, and protections nothing enforces, and runs the tests the
 scope needs, reporting what actually ran. It fixes what it finds: for each

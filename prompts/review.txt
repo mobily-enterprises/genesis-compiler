@@ -23,8 +23,8 @@ every test file) belongs to the Test pass:
   Genesis `inspect tests` operation lists from the Stack's `## Test locations`,
   never a guess from names. Open a test file only to write or check a finding's
   or a changed behavior's test. When the project declares no test locations,
-  judge the whole suite as part of the work as well, as before, and say so in
-  the report.
+  judge every test file too (whether it runs in the suite, its speed and its
+  isolation), and say so in the report.
 
 Report what makes requests slower than their work, citing a count or timing
 where one exists and the code path otherwise: a list or batch whose

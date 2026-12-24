@@ -2568,8 +2568,10 @@ test('review prompt compares intent, implementation, explanation, and tests, and
     'A change that deletes, skips or loosens a test, or raises a time limit, is a finding, reported like a product defect: read it from the change\'s own diff, never by judging the rest of the suite.',
     'Know which files are tests from what the project declares: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names.',
     'Open a test file only to write or check a finding\'s or a changed behavior\'s test.',
-    'When the project declares no test locations, judge the whole suite as part of the work as well, as before, and say so in the report.',
+    // 24 Dec 2026 (review): "as before" pointed at an earlier Genesis no agent saw; the prompt says what to judge.
+    'When the project declares no test locations, judge every test file too (whether it runs in the suite, its speed and its isolation), and say so in the report.',
   ]) assert.ok(prompt.includes(sentence), sentence);
+  assert.doesNotMatch(prompt, /, as before,/u);
   assert.doesNotMatch(prompt.split('USER REQUEST')[0], /Tests stay fast|where their time goes|never per-test budgets|replays the migration history|share drifting data|cannot run in parallel|time limit raised to absorb/u);
   assert.match(prompt, /Report what makes requests slower than their work/u);
   const testPass = flat(await readFile(path.join(root, '.agents/skills/genesis-test-pass/SKILL.md'), 'utf8'));
