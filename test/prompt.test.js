@@ -1105,6 +1105,8 @@ test('every pass run keeps a checklist and ticks it only with evidence a reader 
     assert.match(lens, /- the cross-subsystem item: /u, pass.id);
     assert.doesNotMatch(lens, /Tick an item only|Commit your own work/u, `${pass.id} does not copy the shared guidance`);
     assert.match(skill, new RegExp(`\`${deep.request.replace(/[.]/gu, '\\.')}\`, exactly;`, 'u'), pass.id);
+    // 24 Dec 2026 (review): the skills named only two of the runs that get PASS RUN and PASS LEDGER.
+    assert.ok(skill.replace(/\s+/gu, ' ').includes('the changes since a commit, judged against the whole app: since its last completed run, since the last completed Master pass, or since a commit the request names'), pass.id);
     // The pass request is its run over the whole app (21 Dec 2026: "deeply" left every request).
     assert.equal(deep.request, pass.request);
   }

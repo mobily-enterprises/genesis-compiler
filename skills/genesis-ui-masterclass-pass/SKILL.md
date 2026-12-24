@@ -56,11 +56,12 @@ A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard other people's changes.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since its last completed run judged
-against the whole app), and its scope is the one that section states,
-whatever the defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
-section; follow it with "Pass ledger" below. This pass has no run over a base
-commit a host chooses.
+runs (the whole app, or the changes since a commit, judged against the whole
+app: since its last completed run, since the last completed Master pass, or
+since a commit the request names), and its scope is the one that section
+states, whatever the defaults below say. Each of the pass's own runs also has a
+`PASS LEDGER` section; follow it with "Pass ledger" below. This pass has no run
+over a base commit a host chooses.
 
 - **The whole app (default).** Every screen of the project's own source: every
   route, every generated screen and each of its variants, the shell and
