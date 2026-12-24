@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { getContext, indexCodebase, initialize, validateCityDocument } from '../src/index.js';
 import { MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from '../src/index/code-index.js';
 import { stableJson, stableJsonParts } from '../src/index/utils.js';
-import { symbolStart, testProject, writeSubsystemMap } from './helpers.js';
+import { countedWork, symbolStart, testProject, writeSubsystemMap } from './helpers.js';
 
 const exec = promisify(execFile);
 const STACK = ['nodejs','python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'];
@@ -190,6 +190,39 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.deepEqual(second.changedFiles, []);
   assert.equal(second.machine.codeHash, first.machine.codeHash);
   assert.equal(second.program.programHash, first.program.programHash);
+});
+
+// 24 Dec 2026 (review): indexing's processes and reads at a few files and at a realistic number. Git lists and checks
+// the files in the same processes whatever their number, and extraction runs in one worker per batch of up to 2,000
+// files; each file is read the same number of times at either size, and an unchanged file is never extracted again.
+test('indexing starts the same processes at 3 files as at 300, and reads each file as often at either size', async (t) => {
+  const work = {};
+  for (const count of [3, 300]) {
+    const files = {};
+    for (let index = 0; index < count; index += 1) files[`src/parts/part${index}.js`] = `export function part${index}() { return ${index}; }\n`;
+    const root = await testProject(t, { stack: ['nodejs'], files });
+    const index = () => countedWork(() => indexCodebase({ projectRoot: root, callWeb: true }), { under: path.join(root, 'src/parts') });
+    const cold = await index();
+    const warm = await index();
+    assert.equal(cold.result.functionCount, warm.result.functionCount);
+    assert.ok(cold.result.functionCount >= count, `${count} files: ${cold.result.functionCount} functions`);
+    const perFile = ({ reads }) => [...new Set(Object.values(Object.groupBy(reads, (file) => file)).map((list) => list.length))];
+    work[count] = {
+      cold: cold.processes.length, warm: warm.processes.length, git: [cold.git, warm.git],
+      workers: [cold, warm].map(({ processes }) => processes.filter(({ command }) => command !== 'git').length),
+      filesRead: [new Set(cold.reads).size, new Set(warm.reads).size], readsPerFile: [perFile(cold), perFile(warm)],
+    };
+  }
+  t.diagnostic(`indexing work at 3 and 300 files: ${JSON.stringify(work)}`);
+  // The counter saw the Git processes and the extraction worker: equal counts of none would prove nothing.
+  assert.ok(work[3].git[0] > 0 && work[3].workers[0] > 0, JSON.stringify(work[3]));
+  assert.deepEqual([work[300].cold, work[300].warm, work[300].git, work[300].workers], [work[3].cold, work[3].warm, work[3].git, work[3].workers]);
+  // A warm index extracts nothing again: no worker.
+  assert.equal(work[300].workers[1], 0);
+  // Every file is read, each the same number of times at either size.
+  assert.deepEqual([work[3].filesRead, work[300].filesRead], [[3, 3], [300, 300]]);
+  assert.deepEqual(work[300].readsPerFile, work[3].readsPerFile);
+  assert.ok(work[3].readsPerFile.every((counts) => counts.length === 1), JSON.stringify(work[3].readsPerFile));
 });
 
 test('the saved Machine City keeps each function and declaration once, so its size follows the code', async (t) => {
