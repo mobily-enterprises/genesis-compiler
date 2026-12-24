@@ -657,10 +657,12 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
 
 /**
  * The copies genesis skills sync writes: the skills with their manifest and Claude links, and the OpenCode plugin.
- * Session start runs it too, for copies Git ignores.
+ * Session start runs it too, for copies Git ignores. Copies a newer Genesis wrote, the plugin among them, stay as
+ * they are.
  */
 export async function syncManagedCopies({ projectRoot, stack } = {}) {
   const skills = await syncProjectSkills({ projectRoot, stack });
+  if (skills.diagnostics.some(({ code }) => code === 'AGENT_SKILL_NEWER_GENESIS')) return skills;
   const plugin = await installOpenCodePlugin({ projectRoot, rootMode: 'directory' });
   const changedFiles = [...skills.changedFiles, ...plugin.changedFiles].sort();
   return { ...skills, status: changedFiles.length > 0 ? 'updated' : 'unchanged', changedFiles };
@@ -776,9 +778,10 @@ async function inspectNewerGenesisCopies({ projectRoot, manifest, written, runni
       ...(cached ? { ignored: true } : {}),
     });
   }
+  // The OpenCode plugin is that Genesis's too, so it is not compared with this Genesis's own.
   return {
     status: invalid ? 'invalid' : missing ? 'missing' : outdated ? 'outdated' : 'current',
-    ignored: stale || ignored.stalePlugin ? 'stale' : ignored.names.size > 0 ? 'current' : 'none',
+    ignored: stale ? 'stale' : ignored.names.size > 0 ? 'current' : 'none',
     diagnostics,
     skills,
   };

@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { initialize, projectSessionContext, syncSkills } from '../src/index.js';
+import { initialize, inspectSkills, projectSessionContext, syncSkills } from '../src/index.js';
 import { checkProject } from '../src/index/check.js';
 import { testProject } from './helpers.js';
 
@@ -207,6 +207,27 @@ test('session start regenerates ignored copies that are missing or outdated, wit
   assert.doesNotMatch(whole.stdout, /Agent Skill maintenance/u);
   await assertCopiesPresent(root);
   assert.equal(await status(root), '');
+});
+
+// A newer Genesis's OpenCode plugin is one of its copies: an older Genesis neither counts it stale nor rewrites it, so
+// two machines on different releases do not undo each other's plugin at every session start.
+test('an older Genesis leaves the OpenCode plugin a newer Genesis wrote, at session start and at sync', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n');
+  await syncSkills({ projectRoot: root });
+  const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, genesisVersion: '99.0.0' }));
+  const plugin = path.join(root, '.opencode/plugins/genesis-project-guidance.js');
+  const newer = `${await own('plugins/opencode/project-guidance.js')}\n// Only the newer Genesis has this.\n`;
+  await writeFile(plugin, newer);
+
+  assert.equal((await inspectSkills({ projectRoot: root })).ignored, 'current');
+  await projectSessionContext({ projectRoot: root });
+  assert.equal(await readFile(plugin, 'utf8'), newer);
+  const synced = await syncSkills({ projectRoot: root });
+  assert.deepEqual(synced.changedFiles, []);
+  assert.equal(await readFile(plugin, 'utf8'), newer);
 });
 
 // A manifest Git still tracks is source: session start regenerates no ignored copy while it would rewrite that file.
