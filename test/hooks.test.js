@@ -879,3 +879,32 @@ test('host hand-off rejects malformed responses and delivery outside session sco
     assert.match(result.stderr, /delivery result/u);
   }
 });
+
+// The resolver's JSON answer escapes the contribution, so its size limit follows the session bound: a contribution
+// within that bound arrives whole, and a larger one is cut at a line like any other, never failing the render.
+test('a resolver contribution up to the session bound arrives whole, and a larger one is cut', async (t) => {
+  const root = await testProject(t);
+  const textFile = path.join(root, 'host-text');
+  const resolver = path.join(root, 'sized-owner.mjs');
+  await writeFile(resolver, `#!${process.execPath}
+import { readFileSync } from 'node:fs';
+for await (const chunk of process.stdin) void chunk;
+process.stdout.write(JSON.stringify({ kind: 'contribution', text: readFileSync(${JSON.stringify(textFile)}, 'utf8') }));
+`, { mode: 0o700 });
+  const environment = { GENESIS_HOST_CONTEXT_RESOLVER: resolver };
+  const lines = (count) => Array.from({ length: count }, (_, index) => `Rule ${index}: "quoted"\tand\\escaped.`).join('\n');
+  for (const text of ['x'.repeat(64 * 1024), lines(2000)]) {
+    assert.ok(Buffer.byteLength(text, 'utf8') <= 64 * 1024);
+    await writeFile(textFile, text);
+    const result = await runCli(root, ['hook', 'session'], { environment, input: '{"session_id":"sized"}' });
+    assert.equal(result.code, 0, result.stderr);
+    assert.ok(result.stdout.endsWith(`HOST CONTEXT\n\n${text}\n`));
+    assert.doesNotMatch(result.stderr, /HOST_CONTEXT_TRUNCATED/u);
+  }
+  await writeFile(textFile, lines(4000));
+  const cut = await runCli(root, ['hook', 'session'], { environment, input: '{"session_id":"sized"}' });
+  assert.equal(cut.code, 0, cut.stderr);
+  assert.match(cut.stdout, /Rule 0: "quoted"/u);
+  assert.match(cut.stdout, /\[The host's guidance ends here: Genesis left out its last \d+ of \d+ bytes, over the 65536 a session takes\.\]\n$/u);
+  assert.match(cut.stderr, /WARNING: HOST_CONTEXT_TRUNCATED/u);
+});

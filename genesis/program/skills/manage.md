@@ -60,7 +60,7 @@ when it lacks any of its lines, recognising the one projects already carry:
 ```
 
 Session start runs the same synchronization when copies Git ignores are missing
-or outdated and no copy Git tracks needs one, so a fresh clone has its guidance
+or outdated and Git tracks no managed copy, so a fresh clone has its guidance
 at the first agent start. Each skill file and Claude link is written atomically
 (a temporary beside it, renamed into place), so Claude's four session hooks
 starting at once each leave whole files; there are no locks. Copies Git tracks
@@ -140,8 +140,9 @@ same relocatable Skill root.
 `inspectSkills()`, `genesis inspect skills`, and the skill portion of `genesis
 check` compare the project copy with both its recorded ownership and its
 currently selected source. A managed copy that differs, older or edited, is
-outdated, not current; unmanaged copies remain preserved. Outdated ownership
-metadata for an already-current copy is repaired without replacing its files.
+outdated, not current, and so is a managed copy whose skill is no longer
+selected, which synchronization removes; unmanaged copies remain preserved.
+Outdated ownership metadata for an already-current copy is repaired without replacing its files.
 Inspection returns per-skill status for valid copies and diagnostics for missing
 or invalid copies; its aggregate covers the copies Git does not ignore, with
 precedence invalid, missing, outdated, unmanaged, then current. Copies Git
@@ -157,12 +158,12 @@ The manifest also records, as `genesisVersion`, the `genesis-compiler` release
 of the Genesis that last synchronized the copies (the one that serves the
 project); a manifest written before that has none and is read as before.
 Genesis never downgrades: when the recorded release is newer than its own,
-synchronization installs, replaces and removes nothing (deselected skills and
-Claude links included) and leaves the manifest as it is, and inspection reads
-the copies against that manifest alone, without this Genesis's selection: each
+synchronization installs, replaces and removes nothing (deselected skills,
+Claude links and the OpenCode plugin included) and leaves the manifest as it is,
+and inspection reads the copies against that manifest alone, without this Genesis's selection: each
 is current while it is as recorded, outdated once changed, missing once gone
-(only that release or a newer one restores it), with an
-`AGENT_SKILL_NEWER_GENESIS` diagnostic naming both releases. So a machine still
+(only that release or a newer one restores it), and the OpenCode plugin is not
+compared with this Genesis's own; it adds an `AGENT_SKILL_NEWER_GENESIS` diagnostic naming both releases. So a machine still
 running an older Genesis, after a platform release pinned a newer one, never
 undoes the newer copies. A recorded release no newer than its own, or none, is
 synchronized as always, and the synchronization records its own release.

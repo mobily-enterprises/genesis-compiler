@@ -255,12 +255,16 @@ export async function inspectProjectEngineering({ projectRoot, rootMode = 'repos
 export async function selectEngineeringProfile({ profile, projectRoot, rootMode = 'repository' } = {}) {
   const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Engineering' });
   const selected = await engineeringProfile(profile);
-  const current = await readEngineering(root);
+  // Only the file's grammar is read, not its recorded profile, so selecting one repairs a profile this Genesis lacks.
+  let current = null;
+  try { current = parseEngineeringSource(await readFile(path.join(root, ENGINEERING_PATH), 'utf8')); } catch (error) {
+    if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+  }
   const rendered = renderEngineering({
     profileId: selected.id,
-    requirements: current.requirements,
+    requirements: current?.requirements,
   });
-  const changed = current.source !== rendered;
+  const changed = current?.source !== rendered;
   if (changed) await writeFileAtomic(path.join(root, ENGINEERING_PATH), rendered);
   return {
     contract: GENESIS_CONTRACTS.engineering,

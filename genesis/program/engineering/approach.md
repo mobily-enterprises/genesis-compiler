@@ -22,7 +22,8 @@ embedding that preference in a host or technology Stack.
 `setEngineeringProfile()`, and `genesis engineering list|show|set` expose one
 installed versioned catalog. `genesis/engineering.md` records exactly one
 profile and optional project requirements in portable source. Selection changes
-only the profile and preserves those requirements. Unknown or ambiguous
+only the profile and preserves those requirements, so it also repairs a file
+whose recorded profile this Genesis does not install. Unknown or ambiguous
 profiles are rejected.
 
 Every profile inherits a universal complexity gate: implementation remains easy
