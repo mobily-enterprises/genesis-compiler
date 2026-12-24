@@ -58,6 +58,18 @@ test('a deliberate break swaps one exact text, is registered, and is reverted by
   // The command line refuses a wrong shape or a break that is not one JSON object, naming the form.
   assert.match((await runCliInProcess(['break', 'apply', 'security-pass', '--project-root', root])).stderr, /CLI_BREAK_ACTION_REQUIRED/u);
   assert.match((await runCliInProcess(['break', 'apply', 'security-pass', 'not json', '--project-root', root])).stderr, /BREAK_INVALID/u);
+
+  // The command line applies, lists and reverts a break as the library does.
+  const cli = async (args) => {
+    const result = await runCliInProcess([...args, '--project-root', root, '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  await cli(['break', 'apply', 'security-pass', JSON.stringify(swap)]);
+  assert.deepEqual((await cli(['break', 'status'])).applied.map(({ id }) => id), ['owner-check']);
+  assert.equal((await cli(['break', 'revert', 'owner-check'])).action, 'reverted');
+  assert.equal(await readFile(file, 'utf8'), before);
+  assert.deepEqual((await cli(['break', 'status'])).applied, []);
 });
 
 // 20 Dec 2026 (review): the break lock was created but never checked, so breaks made at once by a pass's helper agents

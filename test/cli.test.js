@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -480,4 +480,50 @@ test('CLI writes a refusal of its own arguments as one JSON result with --json',
     assert.equal(result.code, 1, args.join(' '));
     assert.equal(JSON.parse(result.stderr).code, code, result.stderr);
   }
+});
+
+// The help's task list is the prompt's own: a task added to the prompt and missing from the help is never found.
+test('CLI help names exactly the prompt tasks', async () => {
+  const { PROMPT_TASKS } = await import('../src/index.js');
+  const { stdout } = await succeeds(['--help']);
+  const tasks = stdout.match(/genesis prompt --task <([^>]+)>/u)?.[1].split('|');
+  assert.deepEqual(tasks?.toSorted(), [...PROMPT_TASKS].sort());
+});
+
+// Each refusal of the command line itself names its own code, before anything runs.
+test('CLI refuses extra arguments, a template source without a namespace and an unknown or inapplicable root mode', async (t) => {
+  // A folder of no project: a command line wrongly accepted fails there too, and changes nothing anywhere.
+  const empty = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
+  t.after(() => rm(empty, { recursive: true, force: true }));
+  const cases = [
+    [['init', 'extra'], 'CLI_EXTRA_ARGUMENT'],
+    [['verify', 'extra'], 'CLI_EXTRA_ARGUMENT'],
+    [['stack', 'list', 'extra'], 'CLI_EXTRA_ARGUMENT'],
+    [['engineering', 'list', 'extra'], 'CLI_EXTRA_ARGUMENT'],
+    [['collaboration', 'show', 'extra'], 'CLI_EXTRA_ARGUMENT'],
+    [['templates', 'list', '--template-source', 'repository-only'], 'CLI_TEMPLATE_SOURCE_INVALID'],
+    [['templates', 'list', '--template-source', '=repository'], 'CLI_TEMPLATE_SOURCE_INVALID'],
+    [['check', '--root-mode', 'nested'], 'CLI_ARGUMENT_INVALID'],
+    [['parsers', 'list', '--root-mode', 'directory'], 'CLI_OPTION_NOT_APPLICABLE'],
+  ];
+  const refused = [];
+  for (const [args] of cases) {
+    const result = await runCliInProcess([...args, '--project-root', empty, '--json']);
+    let code;
+    try { code = JSON.parse(result.stderr).code; } catch { code = `exit ${result.code}: ${result.stderr.slice(0, 200)}`; }
+    refused.push([args.join(' '), result.code === 1 ? code : `exit ${result.code}`]);
+  }
+  assert.deepEqual(refused, cases.map(([args, code]) => [args.join(' '), code]));
+});
+
+// `genesis ... | head` closes the reading end early: the CLI ends quietly with 0, never with a write error.
+test('the genesis binary exits 0 when its standard output is closed before it writes', async () => {
+  const child = spawn(process.execPath, [cli, '--help'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  child.stdout.destroy();
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const code = await new Promise((resolve) => child.on('close', resolve));
+  assert.equal(code, 0, stderr);
+  assert.equal(stderr, '');
 });

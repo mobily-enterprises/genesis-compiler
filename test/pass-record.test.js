@@ -412,3 +412,15 @@ test('passes done --commit whose commit Git refuses fails with its own code, and
   await assert.rejects(recordPassDone({ projectRoot: root, passes: ['test-pass'], commitRecord: true }), { code: 'PASS_RECORD_COMMIT_FAILED' });
   assert.equal(await git(root, ['rev-parse', 'HEAD']), head);
 });
+
+// The passes are named, or recognised from the run's request, never both: both at once would leave one ignored.
+test('recordPassDone refuses named passes or a Master pass together with a request', async (t) => {
+  const root = await testProject(t);
+  const status = () => git(root, ['status', '--porcelain', '--untracked-files=all']);
+  const before = await status();
+  for (const named of [{ passes: ['review'] }, { master: true, passes: ['deslop'] }]) {
+    await assert.rejects(recordPassDone({ projectRoot: root, ...named, request: 'Run a review of the whole app.' }),
+      { name: 'TypeError', message: 'recordPassDone takes passes or a request, not both.' }, JSON.stringify(named));
+  }
+  assert.equal(await status(), before, 'nothing recorded');
+});
