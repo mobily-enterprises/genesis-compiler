@@ -155,7 +155,12 @@ function moduleSources(lines, sections, programPath) {
           + `in the Public contract or an \`## Implementation map\`. ${SOURCE_FORM}`,
       { observed: text });
     }
-    entries.push({ main: Boolean(match[1]), sourcePath: match[2], line });
+    let sourcePath;
+    try { sourcePath = normalizeRelative(match[2]); } catch {
+      refuse('PROGRAM_INVALID', programPath, line, `cites \`${match[2]}\`, which is outside the project; cite a source by `
+        + `its path from the project root. ${SOURCE_FORM}`, { observed: text });
+    }
+    entries.push({ main: Boolean(match[1]), sourcePath, line });
   }
   const mains = entries.filter(({ main }) => main);
   if (mains.length !== 1) {
@@ -223,9 +228,9 @@ function moduleContents(lines, structural, titleIndex, programPath) {
   return {
     title,
     description,
-    sources: entries.map(({ sourcePath }) => normalizeRelative(sourcePath)),
+    sources: entries.map(({ sourcePath }) => sourcePath),
     sourceLines: entries.map(({ line }) => line),
-    mainSource: normalizeRelative(main.sourcePath),
+    mainSource: main.sourcePath,
     mainLine: main.line,
     publicContract: contractLines.join('\n').trim(),
     implementationMap,
@@ -246,10 +251,10 @@ function parseModule(source, programPath) {
   return { identity: moduleIdentity(programPath), contents: moduleContents(lines, structural, titleLines[0] - 1, programPath) };
 }
 
-export async function inspectProgram(projectRoot) {
+export async function inspectProgram(projectRoot, { stackPackages = [] } = {}) {
   const { files, found } = await markdownFiles(projectRoot);
   // Every caller passes the project root it resolved: the map is read there, never discovered again.
-  const subsystemMap = await inspectSubsystemsAtRoot(projectRoot);
+  const subsystemMap = await inspectSubsystemsAtRoot(projectRoot, { stackPackages });
   const assignments = new Map(subsystemMap.subsystems.flatMap((entry) => entry.program.map((file) => [file, entry.id])));
   for (const [file, subsystem] of assignments) {
     if (!files.includes(file)) {

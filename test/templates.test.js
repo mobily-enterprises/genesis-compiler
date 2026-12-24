@@ -267,3 +267,34 @@ test('generated-looking links with another destination remain rejected in source
     assert.equal(await readlink(location), '/tmp');
   }
 });
+
+// Listing reads the one catalogue file, so an unrelated link elsewhere in the catalogue repository cannot refuse it.
+test('a remote catalogue lists its templates whatever else its branch holds', async (t) => {
+  const { source, target, catalog } = await fixture(t);
+  await writeFile(path.join(source, 'genesis.templates.json'), JSON.stringify(catalog));
+  await symlink('/tmp', path.join(source, 'escape'));
+  await commit(source);
+  const { templates } = await listTemplates({ projectRoot: target, templateSources: [{ namespace: 'remote', repository: source, branch: 'public' }] });
+  assert.deepEqual(templates.map(({ id }) => id), ['remote:nodejs/public']);
+});
+
+test('an installed package whose template catalogue is not valid JSON is refused as a template catalogue', async (t) => {
+  const { target } = await fixture(t);
+  const directory = path.join(target, 'node_modules/broken-stack');
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, 'package.json'), JSON.stringify({
+    name: 'broken-stack', genesis: { templates: { namespace: 'broken', path: 'genesis.templates.json' } },
+  }));
+  await writeFile(path.join(directory, 'genesis.templates.json'), '{ "schemaVersion": 1, ');
+  await assert.rejects(listTemplates({ projectRoot: target, stackPackages: ['broken-stack'] }),
+    (error) => error.code === 'TEMPLATE_CATALOG_INVALID' && error.message.includes('broken-stack'));
+});
+
+// A lock a killed process left behind is named, with when it may be removed, so the person is never stuck.
+test('a held template lock names its path and when it may be removed', async (t) => {
+  const { target, options } = await fixture(t);
+  const lockPath = path.join(await realpath(target), '.git/genesis-template.lock');
+  await mkdir(lockPath);
+  await assert.rejects(applyTemplate(options), (error) => error.code === 'TEMPLATE_PROJECT_BUSY'
+    && error.details.lockPath === lockPath && error.message.includes(lockPath) && /no template operation is running/u.test(error.message));
+});

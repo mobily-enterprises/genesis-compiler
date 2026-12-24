@@ -21,7 +21,10 @@ passed.
 reports missing Stack-declared inputs, then runs every Genesis-owned
 Verification command directly without a shell. Only a complete successful run
 writes `.genesis/verification.json` for the exact code, Stack, and commands; a
-failed run clears prior passing evidence. The Stack identity covers selected
+failed run clears prior passing evidence. The code is identified before the
+first command and again after the last: when it changed meanwhile (another
+agent's edit, or a command writing files Git sees), the run passes but records
+no evidence and reports `VERIFICATION_CODE_CHANGED`. The Stack identity covers selected
 components, declarations, Verification commands, and opaque consumer sections,
 not Description, Guidance, Adoption, Post-change, Deslop, or Agent Skill prose.
 The code identity names each of the project's own Git-visible files by its Git

@@ -45,7 +45,7 @@ import { sha256, stableJson, writeFileAtomic } from './utils.js';
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
 const STACK_PACKAGE_LINE = /^- `((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)`$/u;
 export const EMPTY_STACK_SOURCE = '# Stack\n\n## Components\n';
-const STACK_SECTIONS = new Set([
+export const STACK_SECTIONS = new Set([
   'Stack packages',
   'Components',
   'Resources',
@@ -209,11 +209,14 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
     sections,
   });
   const { addedResources, keptResources } = projectContracts;
-  const verificationLines = projectContracts.verificationLines === null ? null : parseStackVerificationLines(
+  const verificationCommands = projectContracts.verificationLines === null ? null : parseStackVerificationLines(
     projectContracts.verificationLines,
     { path: STACK_PATH },
-  )
-    .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
+  );
+  // A Verification that declares none (empty, or `- Nothing.`) stays as the project wrote it.
+  const verificationLines = verificationCommands === null ? null : verificationCommands.length === 0
+    ? projectContracts.verificationLines
+    : verificationCommands.map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
   const resourceLines = projectContracts.resourceLines;
   parseStackResourceLines(resourceLines === null ? undefined : resourceLines, { path: STACK_PATH });
   const environmentDefaultLines = projectContracts.environmentDefaultLines;
@@ -254,7 +257,7 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
     status: changedFiles.length > 0 ? 'updated' : 'unchanged',
     summary: stackChanged
       ? `Selected Stack components: ${selected.join(', ')}.${addedResourcesSummary(addedResources)}`
-      : 'Every requested Stack component and Agent Skill is already selected.',
+      : unchangedSelectionSummary(skills.changedFiles),
     components: selected,
     addedResources,
     changedFiles,
@@ -274,6 +277,13 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
       unresolvedSections,
     }),
   };
+}
+
+function unchangedSelectionSummary(skillFiles) {
+  if (skillFiles.length === 0) return 'Every requested Stack component and Agent Skill is already selected.';
+  const names = [...new Set(skillFiles.map((file) => file.match(/^\.agents\/skills\/([^/]+)\//u)?.[1]).filter(Boolean))];
+  return `Every requested Stack component is already selected. Refreshed Agent Skill copies: ${
+    names.length > 0 ? names.join(', ') : skillFiles.join(', ')}.`;
 }
 
 function addedResourcesSummary(addedResources) {

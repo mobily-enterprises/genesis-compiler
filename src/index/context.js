@@ -71,7 +71,7 @@ export async function contextForProjectPaths({ paths, projectRoot, rootMode = 'r
   const root = location.repositoryRoot;
   const targets = [...new Set(paths.map((value) => projectPath(root, location.workingDirectory ?? root, value)))];
   const [program, stack, engineering] = await Promise.all([
-    inspectProgram(root).catch((error) => ({
+    inspectProgram(root, { stackPackages }).catch((error) => ({
       status: 'invalid',
       modules: [],
       diagnostic: asDiagnostic(error),

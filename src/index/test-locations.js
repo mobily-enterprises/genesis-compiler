@@ -2,8 +2,13 @@ import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { visiblePaths } from './project-files.js';
 import { readStack } from './stack.js';
+import { normalizeRelative } from './utils.js';
 
 const LOCATION_LINE = /^- `([^`]+)`$/u;
+
+function canonical(location) {
+  try { return normalizeRelative(location); } catch { return null; }
+}
 
 // The project's declared test locations: `## Test locations` in genesis/stack.md, each a backticked project-relative
 // file or folder (ending in `/`), or `- Nothing.`. Null when the section is absent.
@@ -14,7 +19,9 @@ function testLocations(stack) {
   if (lines.length === 1 && lines[0] === '- Nothing.') return [];
   return lines.map((line) => {
     const location = LOCATION_LINE.exec(line)?.[1];
-    if (!location || location.startsWith('/') || location.split('/').includes('..') || location === '.') {
+    // Only a canonical path can match the paths Git lists: no `./`, `//`, `.` or `..` segment, nothing absolute.
+    if (!location || location.startsWith('/') || location.split('/').includes('..') || location === '.'
+      || canonical(location.replace(/\/$/u, '')) !== location.replace(/\/$/u, '')) {
       throw new GenesisError('TEST_LOCATIONS_INVALID', `genesis/stack.md \`## Test locations\`: "${line}" is not an entry; write each as - \`path/to/file\` or - \`path/to/folder/\`, or the one line - Nothing.`);
     }
     return location;
@@ -32,5 +39,13 @@ export async function inspectProjectTests({ projectRoot, rootMode = 'repository'
   const locations = testLocations(await readStack(root, { stackPackages }));
   if (locations === null) return { declared: false, locations: [], files: [] };
   const covers = (file) => locations.some((location) => (location.endsWith('/') ? file.startsWith(location) : file === location));
-  return { declared: true, locations, files: (await visiblePaths(root)).filter(covers) };
+  const visible = await visiblePaths(root);
+  // A folder written without its `/` would be read as a file and match nothing.
+  for (const location of locations) {
+    if (!location.endsWith('/') && !visible.includes(location) && visible.some((file) => file.startsWith(`${location}/`))) {
+      throw new GenesisError('TEST_LOCATIONS_INVALID', `genesis/stack.md \`## Test locations\`: \`${location}\` is a folder; `
+        + `add its trailing \`/\`: - \`${location}/\`.`);
+    }
+  }
+  return { declared: true, locations, files: visible.filter(covers) };
 }

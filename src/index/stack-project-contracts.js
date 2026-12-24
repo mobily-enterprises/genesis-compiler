@@ -92,14 +92,43 @@ function adoptNewResources(lines, newComponents) {
   return { lines: [...ownLines, ...resourceLines(added)], added, kept };
 }
 
+/**
+ * The selected components' resources for a Stack that declares none yet, by the rule a later selection follows: the
+ * first declaration of an id is written once, another of the same kind adds nothing, and another kind refuses the
+ * selection naming both. A read only lists the proposal, so it keeps the first and never refuses.
+ */
+function composedComponentResources(components, adopt) {
+  const declared = new Map();
+  const composed = [];
+  for (const entry of componentResources(components)) {
+    const previous = declared.get(entry.resource.id);
+    if (!previous) {
+      declared.set(entry.resource.id, { source: entry.component, kind: entry.resource.kind });
+      composed.push(entry);
+    } else if (previous.kind !== entry.resource.kind && adopt) {
+      throw resourceConflict(entry, previous);
+    }
+  }
+  return composed;
+}
+
 function resourceEntry({ component, resource }) {
   return { component, ...stackResourceDeclaration(resource) };
 }
 
-function environmentDefaultLines(components) {
-  const defaults = composeStackEnvironmentDefaults(components);
+const defaultLine = ({ name, value }) => `- Default \`${name}\`: \`${value}\``;
+
+// Conflicting defaults refuse a selection; a read, which adopts nothing, lists every one as the pending proposal.
+function environmentDefaultLines(components, adopt) {
+  let defaults;
+  try {
+    defaults = composeStackEnvironmentDefaults(components);
+  } catch (error) {
+    if (adopt || error?.code !== 'STACK_ENVIRONMENT_DEFAULTS_INVALID') throw error;
+    return [...new Set(components.flatMap(({ environmentDefaults }) => environmentDefaults.map(defaultLine)))];
+  }
   if (defaults.length === 0) return null;
-  return defaults.map(({ name, value }) => `- Default \`${name}\`: \`${value}\``);
+  return defaults.map(defaultLine);
 }
 
 function environmentFileLines(components) {
@@ -116,12 +145,12 @@ function verificationLines(components) {
   ));
 }
 
-function componentGenesisContracts(components, sections) {
+function componentGenesisContracts(components, sections, adopt) {
   return new Map([
-    ['Resources', sections.has('Resources') ? null : resourceLines(componentResources(components))],
+    ['Resources', sections.has('Resources') ? null : resourceLines(composedComponentResources(components, adopt))],
     ['Environment defaults', sections.has('Environment defaults')
       ? null
-      : environmentDefaultLines(components)],
+      : environmentDefaultLines(components, adopt)],
     ['Environment files', sections.has('Environment files')
       ? null
       : environmentFileLines(components)],
@@ -146,7 +175,7 @@ function contractSections({
   newComponents = [],
   sections,
 }) {
-  const genesisContracts = componentGenesisContracts(components, sections);
+  const genesisContracts = componentGenesisContracts(components, sections, adoptProposals);
   const materializedSections = [];
   const pendingSections = [];
   const projectLines = new Map();
@@ -173,7 +202,7 @@ function contractSections({
     resources = adoptNewResources(projectLines.get('Resources'), newComponents);
     projectLines.set('Resources', resources.lines);
   } else if (materializedSections.includes('Resources')) {
-    resources = { added: componentResources(components), kept: [] };
+    resources = { added: composedComponentResources(components, true), kept: [] };
   }
 
   const extensions = composeStackSections(
@@ -314,10 +343,15 @@ export function renderStackPreparationPrompt({
     'Run `genesis check`, resolve structural or incomplete-contract diagnostics, and run `genesis verify` only after the declared verification commands exist. Passing verification is evidence for those commands, not proof of every consumer operation.',
   ];
   const selected = components.map(({ id }) => `\`${id}\``).join(', ');
+  // Only a selection that chose or wrote something says it did; a read that found decisions (init, migration) opens
+  // with them.
+  const changed = newlySelected.length > 0 || materializedSections.length > 0;
   return [
     '# Prepare the selected Stack',
     '',
-    `Genesis selected ${selected} and made its concrete operation proposals project-owned in \`genesis/stack.md\`. That file is now the durable contract for this application; future catalog releases must not silently change it.`,
+    changed
+      ? `Genesis selected ${selected} and made their concrete operation proposals project-owned in \`genesis/stack.md\`. That file is now the durable contract for this application; future catalog releases must not silently change it.`
+      : `The selected Stack (${selected}) needs a project decision in \`genesis/stack.md\`, the durable contract for this application: its components propose competing sections Genesis will not choose between.`,
     ...(materializedSections.length > 0 ? [
       '',
       `Materialized contract headings: ${materializedSections.map((name) => `\`## ${name}\``).join(', ')}.`,

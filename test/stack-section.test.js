@@ -287,3 +287,15 @@ test('a project section chooses between component proposals without inspecting c
     diagnostics: [],
   }]);
 });
+
+// Genesis reads its own sections itself; calling a declared one unconfigured would tell a host the project has none.
+test('section inspection refuses a Genesis-owned section name instead of calling it unconfigured', async (t) => {
+  const projectRoot = await testProject(t, {
+    stack: ['nodejs'], materializeContracts: false, syncSkills: false,
+    commands: ['- Verify `tests`: `npm` `test`'],
+  });
+  for (const name of ['Verification', 'Resources', 'Components', 'Environment defaults', 'Environment files', 'Stack packages']) {
+    await assert.rejects(inspectStackSection({ name, projectRoot }), (error) => error.code === 'STACK_SECTION_INVALID'
+      && error.message.includes(`\`## ${name}\``) && /Genesis-owned/u.test(error.message), name);
+  }
+});

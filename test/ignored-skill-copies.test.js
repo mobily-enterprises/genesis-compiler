@@ -122,6 +122,9 @@ test('copies Git tracks behave as before, plus one message naming the fix', asyn
   const stale = await checkProject({ projectRoot: root });
   assert.equal(stale.skills, 'outdated');
   assert.equal(stale.status, 'failed');
+  // Genesis's own copies are never committed: the guidance sends the person to untrack them, as the message does.
+  assert.doesNotMatch(stale.guidance, /commit the refreshed/u);
+  assert.match(stale.guidance, /untrack Genesis's own copies as AGENT_SKILL_COPIES_TRACKED says/u);
   const session = await projectSessionContext({ projectRoot: root });
   assert.match(session.output, /Agent Skill maintenance: .*genesis-deslop is outdated/u);
   assert.equal(session.output.includes(message), true);
