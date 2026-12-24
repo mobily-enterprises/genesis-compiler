@@ -430,7 +430,6 @@ test('a logged step measures behindBy only on settled, pass-end and end, and ins
   assert.equal(work[5], work[1], JSON.stringify(work));
 });
 
-
 // 24 Dec 2026 (test pass): no test refused a run Genesis does not know, an event before the run's start or a message
 // that is not text, or proved that a run's fixes add up per file and that a new start begins the run's files afresh.
 // Each step is a subtest, so a break of one fails that step and the rest still run.
