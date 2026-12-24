@@ -230,17 +230,17 @@ function cleanGitEnvironment(overrides = {}) {
 
 /**
  * Runs a command through the process starter, passing its output on to this process's as it comes, and resolves to its
- * exit status (1 when a signal ended it). An interrupt or termination of this process is passed on to what the command
+ * exit status (1 when a signal ended it). Its standard output goes to `stdout`, this process's by default. An interrupt or termination of this process is passed on to what the command
  * started, so the caller's own cleanup still runs once the command ends.
  */
-export function runPassingOutput(command, args, { cwd, env = process.env } = {}) {
+export function runPassingOutput(command, args, { cwd, env = process.env, stdout = process.stdout } = {}) {
   return new Promise((resolve, reject) => {
     const child = startProcess(command, [...args], { cwd: path.resolve(cwd ?? process.cwd()), env, stdio: ['ignore', 'pipe', 'pipe'] });
     const forward = (signal) => signalCommand(child, signal);
     process.on('SIGINT', forward);
     process.on('SIGTERM', forward);
     let spawnError = null;
-    child.on('stdout', (chunk) => process.stdout.write(chunk));
+    child.on('stdout', (chunk) => stdout.write(chunk));
     child.on('stderr', (chunk) => process.stderr.write(chunk));
     child.on('error', (error) => { spawnError ??= error; });
     child.once('close', (status, signal) => {

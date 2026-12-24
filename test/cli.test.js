@@ -419,3 +419,25 @@ test('CLI resolves a relative --project-root against the current directory', asy
     assert.equal(result.code, 0, `${args.join(' ')}\n${result.stdout}\n${result.stderr}`);
   }
 });
+
+// 24 Dec 2026: the CLI took -h or --help anywhere for the help, even among the words after --.
+test('CLI help is an option before --, never a word after it', async (t) => {
+  const root = await testProject(t);
+  const result = await succeeds(['prompt', '--project-root', root, '--json', '--', 'what', 'does', '-h', 'do']);
+  assert.doesNotMatch(result.stdout, /^Usage:/u);
+  assert.match(JSON.parse(result.stdout).prompt, /what does -h do/u);
+  assert.match((await succeeds(['check', '-h'])).stdout, /^Usage:/u);
+});
+
+// 24 Dec 2026: a refusal of the command line itself was written as text even with --json.
+test('CLI writes a refusal of its own arguments as one JSON result with --json', async () => {
+  for (const [args, code] of [
+    [['check', '--since', 'abc', '--json'], 'CLI_OPTION_NOT_APPLICABLE'],
+    [['nothing', '--json'], 'CLI_UNKNOWN_COMMAND'],
+    [['check', '--no-such-option', '--json'], 'CLI_ARGUMENT_INVALID'],
+  ]) {
+    const result = await runCliInProcess(args);
+    assert.equal(result.code, 1, args.join(' '));
+    assert.equal(JSON.parse(result.stderr).code, code, result.stderr);
+  }
+});

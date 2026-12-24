@@ -105,7 +105,9 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     if (operands[0] === 'revert') return { action: 'reverted', entry: await revertBreak({ projectRoot, rootMode, id: operands[1] }) };
     if (operands[0] === 'apply') return { action: 'applied', entry: await applyBreak({ projectRoot, rootMode, pass: operands[1], ...parsedBreak(operands[2]) }) };
     const breaks = [parsedBreak(operands[2])].flat();
-    return { commandStatus: await runWithBreak({ projectRoot, rootMode, pass: operands[1], breaks, command: operands.slice(3) }) };
+    // With --json, standard output carries the one result, so the command's own output goes to standard error.
+    const stdout = options.json ? { stdout: process.stderr } : {};
+    return { commandStatus: await runWithBreak({ projectRoot, rootMode, pass: operands[1], breaks, command: operands.slice(3), ...stdout }) };
   }
   if (command === 'shots') {
     if (operands[0] === 'path') {

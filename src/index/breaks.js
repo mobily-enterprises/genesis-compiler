@@ -187,9 +187,10 @@ async function privateCopy(root) {
  * Applies one break, or each of an array (`breaks`), in a copy of the working tree of its own, runs `command` (an argv
  * array) there with its output passed on, and deletes the copy whatever happens: when the command fails, and when this
  * process is interrupted or terminated. The working tree, where other agents read and test, never holds the break.
- * Returns the command's exit status.
+ * `stdout`, a writable stream, takes the command's standard output instead of this process's. Returns the command's
+ * exit status.
  */
-export async function runWithBreak({ projectRoot, rootMode = 'repository', pass, command, breaks, ...swap } = {}) {
+export async function runWithBreak({ projectRoot, rootMode = 'repository', pass, command, breaks, stdout, ...swap } = {}) {
   if (!Array.isArray(command) || command.length === 0) fail('BREAK_INVALID', 'Give the command to run after --.');
   const swaps = breaks ?? [swap];
   if (!Array.isArray(swaps) || swaps.length === 0) fail('BREAK_INVALID', 'Give one break, or an array of breaks.');
@@ -200,7 +201,7 @@ export async function runWithBreak({ projectRoot, rootMode = 'repository', pass,
     // The command runs where it was asked to, in the copy: the same folder relative to the repository.
     const asked = await realpath(path.resolve(projectRoot ?? process.cwd()));
     const cwd = within(top, asked) ? path.join(copy, path.relative(top, asked)) : copyRoot;
-    return await runPassingOutput(command[0], command.slice(1), { cwd });
+    return await runPassingOutput(command[0], command.slice(1), { cwd, ...(stdout ? { stdout } : {}) });
   } finally {
     await remove();
   }

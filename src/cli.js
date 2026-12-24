@@ -146,8 +146,15 @@ diff, then run genesis verify for the Stack's concrete checks.
 
 const COMMANDS = new Set(['adopt', 'break', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'passes', 'prompt', 'shots', 'skills', 'stack', 'templates', 'verify']);
 
+// The words after the first `--` belong to the command Genesis runs, or to a request, never to Genesis itself.
+function ownArguments(argv) {
+  const separator = argv.indexOf('--');
+  return separator < 0 ? argv : argv.slice(0, separator);
+}
+
 function parseCommand(argv) {
-  if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
+  const own = ownArguments(argv);
+  if (argv.length === 0 || own.includes('--help') || own.includes('-h') || argv[0] === 'help') {
     return { command: 'help', operands: [], options: {} };
   }
   const [command, ...rest] = argv;
@@ -752,7 +759,8 @@ function withProjectFormatWarning(result, projectFormat, diagnostic) {
 }
 
 export async function runCli(argv = process.argv.slice(2)) {
-  let options = {};
+  // A refusal of the arguments themselves is written as JSON too when --json asks for one result.
+  let options = { json: ownArguments(argv).includes('--json') };
   const controller = new AbortController();
   const abort = () => controller.abort();
   try {
