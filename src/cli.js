@@ -65,6 +65,8 @@ const USAGE = `Usage:
   genesis inspect section <name>
   genesis prompt [request...]
   genesis prompt --task <start|adopt|work|deslop|ui-pass|identity-pass|quality-pass|data-pass|security-pass|ux-pass|speed-pass|test-pass|ui-masterclass-pass|master-pass|program|blueprint|describe|review> [request...]
+  genesis prompt --task <pass|master-pass> [request...] --connected-root <path>...
+                             A pass over the repositories the app is built from too
   genesis verify
   genesis check
 
@@ -76,6 +78,8 @@ Options:
   --stack-package <name> Add an installed external Stack package (repeatable)
   --template-source <namespace=repository[#branch]> Add a template catalogue (repeatable)
   --task <task>          Select the prompt task (default: work)
+  --connected-root <path> The absolute root of a repository the app is built
+                         from beside the project (prompt only; repeatable)
   --directory <path>     Parser cache directory (parsers commands only)
   --all                  Select every parser (parsers install/verify only), or
                          remove every screenshot (shots prune only)
@@ -177,6 +181,7 @@ function parseCommand(argv) {
         at: { type: 'string' },
         commit: { type: 'boolean', default: false },
         'call-web': { type: 'boolean', default: false },
+        'connected-root': { type: 'string', multiple: true, default: [] },
         directory: { type: 'string' },
         'project-root': { type: 'string' },
         since: { type: 'string' },
@@ -206,6 +211,7 @@ function parseCommand(argv) {
     at: parsed.values.at,
     commit: parsed.values.commit,
     callWeb: parsed.values['call-web'],
+    connectedRoots: parsed.values['connected-root'],
     directory: parsed.values.directory,
     projectRoot: parsed.values['project-root'],
     rootMode: parsed.values['root-mode'],
@@ -283,6 +289,12 @@ function parseCommand(argv) {
   }
   if (options.task !== undefined && command !== 'prompt') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --task is not applicable to ${command}.`);
+  }
+  if (options.connectedRoots.length && command !== 'prompt') {
+    fail('CLI_OPTION_NOT_APPLICABLE', `Option --connected-root is not applicable to ${command}.`);
+  }
+  if (options.connectedRoots.some((entry) => !path.isAbsolute(entry))) {
+    fail('CLI_ARGUMENT_INVALID', 'Use --connected-root <absolute path>, the root of a repository the app is built from.');
   }
   if ((options.at !== undefined || options.commit || options.request !== undefined) && !(command === 'passes' && operands[0] === 'done')) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Options --at, --commit and --request apply only to passes done.');

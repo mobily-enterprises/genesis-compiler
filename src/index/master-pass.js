@@ -47,10 +47,11 @@ export function masterSelection(request, runs, offered) {
 /**
  * The prompt's MASTER PASS section: the run's scope, the passes to run in order, each with the request of its own
  * run, the passes it leaves out because they run only when a request names them, and where the Master ledger
- * lives. The Master pass adds only this sequence: each pass's own run says how that pass works, from that pass's own
- * prompt, and is never copied here.
+ * lives. Each pass's line carries `--connected-root` for each of `connectedRoots`, the repositories the app is built
+ * from that the Master prompt was given, so each pass's own run covers them too. The Master pass adds only this
+ * sequence: each pass's own run says how that pass works, from that pass's own prompt, and is never copied here.
  */
-export function masterPassSection({ run, passes, left = [], named = [], ledger, since = new Map() }) {
+export function masterPassSection({ run, passes, left = [], named = [], ledger, since = new Map(), connectedRoots = [] }) {
   const folder = ledger.replace(/\.md$/u, '');
   const reordered = named.length && named.some((pass, index) => pass !== passes[index]);
   const scope = run.commit
@@ -61,13 +62,14 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger, 
   const sinceOf = (pass) => (run.commit ? since.get(pass.task) ?? null : null);
   const whole = run.commit ? passes.filter((pass) => !sinceOf(pass)) : [];
   const one = whole.length === 1;
+  const connected = connectedRoots.map((entry) => ` --connected-root ${shellWord(entry)}`).join('');
   return [
     `This request is a ${MASTER_PASS.title} ${scope}. It runs these passes one after another, in this`,
     'order, each as that pass\'s own run: generate its prompt with the Genesis `prompt` operation and the exact',
     `request below, as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\` says, and follow it in full before the`,
     'next pass starts.',
     '',
-    ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${runRequest(pass, sinceOf(pass))}"\``),
+    ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${runRequest(pass, sinceOf(pass))}"${connected}\``),
     '',
     ...(whole.length ? [
       `${spokenList(whole.map(({ title }) => title))} ${one ? 'has' : 'have'} no completed run of ${one ? 'its' : 'their'} own in this history to`,
@@ -100,4 +102,9 @@ export function masterPassSection({ run, passes, left = [], named = [], ledger, 
     `Everything the Master pass and its helper agents write and read again stays in \`${folder}\`, and each pass's`,
     'files in that pass\'s own folder: never `/tmp`, `$TMPDIR` or another folder.',
   ].join('\n');
+}
+
+// A path as a shell word: as it is where it holds only characters no shell treats specially, single-quoted otherwise.
+function shellWord(text) {
+  return /^[\w@%+=:,./-]+$/u.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 }

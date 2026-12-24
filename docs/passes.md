@@ -509,9 +509,12 @@ which the listing reads once each.
 
 A host whose app is built from other repositories beside the project, such as
 its copies of connected repositories, passes their absolute roots as
-`connectedRoots`, to `inspectPasses` and to `generatePrompt` alike. A run
+`connectedRoots`, to `inspectPasses` and to `generatePrompt` alike, or as
+`genesis prompt --connected-root <absolute path>` (repeatable). A run
 over the whole app names them in its PASS RUN scope (from the project's root,
-`../connected/<name>`), so its ledger lists their files too.
+`../connected/<name>`), so its ledger lists their files too. A Master prompt
+given them adds `--connected-root <path>` for each to every pass's `prompt
+--task` line in its `MASTER PASS` section, so each pass's own run covers them.
 
 - `warnings` are what a host shows about the pass record: `PASS_RECORD_OLD`
   for entries that are a bare time, with their fix (see [Entries that are a

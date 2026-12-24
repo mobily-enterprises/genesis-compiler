@@ -494,9 +494,11 @@ function masterOffered(support) {
 }
 
 // A Master pass's prompt: the passes its request selects, in order, each with its own run's request, and the ledger
-// that lets an interrupted Master pass continue. A request that is not one of its runs, or names a pass the project
-// does not offer, is refused here, before anything else is read.
-async function masterPromptGuidance({ root, request, support }) {
+// that lets an interrupted Master pass continue; `connectedRoots`, checked as a pass's prompt checks them and given to
+// each pass's line, reach each pass's own run. A request that is not one of its runs, or names a pass the project does
+// not offer, is refused here, before anything else is read.
+async function masterPromptGuidance({ root, request, support, connectedRoots = [] }) {
+  connectedSourceNames(root, connectedRoots);
   const inspected = await inspectPassRecord(root);
   const offered = masterOffered(support);
   const runs = masterRuns(await masterSince(root, inspected.record));
@@ -511,7 +513,7 @@ async function masterPromptGuidance({ root, request, support }) {
   const since = new Map([...starts].filter(([, start]) => start).map(([task, start]) => [task, start.commit]));
   return {
     commit: run.commit ?? null,
-    master: masterPassSection({ run, passes, left, named, since, ledger: `${await passPath(root, MASTER_PASS.task)}.md` }),
+    master: masterPassSection({ run, passes, left, named, since, connectedRoots, ledger: `${await passPath(root, MASTER_PASS.task)}.md` }),
     warnings: recordWarnings(inspected),
   };
 }
@@ -942,7 +944,7 @@ export async function generateProjectPrompt({
     ? requestedRun(runs, await shortCommitRequest(root, pass, userRequest), pass) ?? await sinceCommitRun(root, pass, userRequest, ownRuns)
     : null;
   const masterGuidance = master
-    ? await masterPromptGuidance({ root, request: userRequest, support: passSupport })
+    ? await masterPromptGuidance({ root, request: userRequest, support: passSupport, connectedRoots })
     : null;
   const openingInspection = task === 'start' ? await inspectProject({ projectRoot: root, rootMode: 'directory', stackPackages }) : null;
   if (openingInspection) {

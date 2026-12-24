@@ -13,7 +13,7 @@ import { readInstalledAsset } from '../src/index/assets.js';
 import { masterSelection } from '../src/index/master-pass.js';
 import { MASTER_PASS, PASSES } from '../src/index/passes.js';
 import { stableJson } from '../src/index/utils.js';
-import { initGitRepository, testProject, writeSubsystemMap } from './helpers.js';
+import { initGitRepository, runCliInProcess, testProject, writeSubsystemMap } from './helpers.js';
 
 const execFileAsync = promisify(execFile);
 // The GENESIS CONTEXT JSON a prompt carries.
@@ -1670,8 +1670,9 @@ const MASTER_UNNAMED = MASTER_ORDER.filter((id) => !ONLY_WHEN_NAMED.includes(id)
 const masterOf = async (root) => (await inspectPasses({ projectRoot: root })).master;
 const masterPrompt = async (root, request) => (await generatePrompt({ projectRoot: root, task: 'master-pass', request })).prompt;
 // The `MASTER PASS` section's numbered passes: each pass's title and the request of its own run.
-const masterList = (prompt) => [...prompt.matchAll(/^\d+\. (.+): `prompt --task (\S+) "(.+)"`$/gmu)]
-  .map(([, title, task, request]) => ({ title, task, request }));
+// 24 Dec 2026 (review, question 6): a line may end with the `--connected-root` options the Master prompt was given.
+const masterList = (prompt) => [...prompt.matchAll(/^\d+\. (.+): `prompt --task (\S+) "([^"]+)"((?: --connected-root \S+)*)`$/gmu)]
+  .map(([, title, task, request, options]) => ({ title, task, request, ...(options ? { options: options.trim() } : {}) }));
 
 test('a Master pass request names each pass by its id or its title, with or without "pass", in any case', () => {
   const runs = [{ request: 'Master pass the whole app.' }];
@@ -1768,6 +1769,45 @@ test('the repositories the app is built from are in the whole app: the scope nam
   const { prompt: linkedPrompt } = await generatePrompt({ projectRoot: path.join(linked, path.basename(root)), task: own.id, request: deep(own).request, connectedRoots: [path.join(linked, path.basename(copies), 'kit')] });
   assert.ok(linkedPrompt.includes(`the source of the repository it is built from, \`${name}\`, every file`), 'named from the resolved root');
   await assert.rejects(inspectPasses({ projectRoot: root, connectedRoots: ['connected/kit'] }), TypeError);
+});
+
+// 24 Dec 2026 (review, the owner's answer to question 5): a Master pass has the agent generate each pass's prompt with
+// the `prompt` operation, which had no way to take the repositories the app is built from, so each pass's whole run
+// covered the project's own source only, even when the host gave the Master prompt `connectedRoots`. `genesis prompt`
+// takes `--connected-root <absolute path>`, repeatable, and the MASTER PASS section adds them to each pass's line.
+test('genesis prompt takes connected roots, and a Master pass gives them to each pass it runs', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const copies = path.join(path.dirname(root), `${path.basename(root)}-connected`);
+  t.after(() => rm(copies, { recursive: true, force: true }));
+  const [kit, theme] = ['kit', 'theme'].map((name) => path.join(copies, name));
+  for (const repository of [kit, theme]) {
+    await mkdir(path.join(repository, 'src'), { recursive: true });
+    await initGitRepository(repository);
+  }
+  const names = ['kit', 'theme'].map((name) => `\`../${path.basename(copies)}/${name}\``);
+  const own = PASSES.find(({ task }) => task === MASTER_UNNAMED[0]);
+  const cli = (...args) => runCliInProcess(['prompt', ...args, '--project-root', root]);
+
+  const pass = await cli('--task', own.task, own.request, '--connected-root', kit, '--connected-root', theme);
+  assert.equal(pass.code, 0, pass.stderr);
+  assert.ok(pass.stdout.includes(`and the source of the repositories it is built from, ${names[0]} and ${names[1]}, every file of it the app takes`), pass.stdout);
+  // A relative root is refused, and so is the option on any other command.
+  const relative = await cli('--task', own.task, own.request, '--connected-root', 'connected/kit');
+  assert.notEqual(relative.code, 0);
+  assert.match(relative.stderr, /CLI_ARGUMENT_INVALID/u);
+  const elsewhere = await runCliInProcess(['inspect', 'passes', '--project-root', root, '--connected-root', kit]);
+  assert.notEqual(elsewhere.code, 0);
+  assert.match(elsewhere.stderr, /CLI_OPTION_NOT_APPLICABLE/u);
+
+  // The Master pass's line for each pass carries them, so each pass's own run covers them too; without them, none.
+  const request = (await masterOf(root)).runs[0].request;
+  const listed = masterList((await generatePrompt({ projectRoot: root, task: 'master-pass', request, connectedRoots: [kit, theme] })).prompt);
+  assert.deepEqual(listed.map(({ task }) => task), MASTER_UNNAMED);
+  for (const { task, options } of listed) assert.equal(options, `--connected-root ${kit} --connected-root ${theme}`, task);
+  assert.ok(masterList(await masterPrompt(root, request)).every(({ options }) => options === undefined));
+  const master = await cli('--task', 'master-pass', request, '--connected-root', kit);
+  assert.equal(master.code, 0, master.stderr);
+  assert.ok(masterList(master.stdout).every(({ options }) => options === `--connected-root ${kit}`));
 });
 
 test('the passes listing offers the Master pass with the passes it runs in its order, and its runs', async (t) => {

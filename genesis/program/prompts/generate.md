@@ -297,9 +297,11 @@ the untracked ones that are the project's own source (outside Genesis's own
 files, the Stack's package folders from `stackPackageRoots()` and lockfiles). A
 host whose app is built from other repositories (its copies of connected
 repositories) passes their absolute roots as `connectedRoots` to the listing and
-the prompt alike, checked by `connectedSourceNames()`, and `passRunScope()` names
+the prompt alike (`genesis prompt --connected-root <absolute path>`, repeatable),
+checked by `connectedSourceNames()`, and `passRunScope()` names
 them in a whole run's scope (`../connected/<name>`), so its ledger lists their
-files. `projectSourceLines()` still walks the whole source for `inspect changes`,
+files; `masterPassSection()` adds `--connected-root` for each to every pass's
+`prompt --task` line, so a Master pass's passes cover them too. `projectSourceLines()` still walks the whole source for `inspect changes`,
 whose fallback share needs it, counting a file Git's status shows unchanged by
 its blob id from line counts kept in the repository's Genesis cache
 (`<git-common-dir>/genesis-cache/source-lines/`), so its content is read only
