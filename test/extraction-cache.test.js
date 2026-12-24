@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { indexCodebase } from '../src/index.js';
-import { extractCodeIndexes, extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
+import { astGrepCodeIndexers, extractCodeIndexes, extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
 import { EXTRACTION_CACHE_RETENTION_MS, EXTRACTION_PRUNE_INTERVAL_MS, extractionCachePath, extractionCacheRoot, extractionPruneMarker, loadExtractions, pruneExtractions } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
 import { usageWebProject, withoutParsers } from './helpers.js';
@@ -195,4 +195,53 @@ test('extraction runs in bounded worker batches, and a failed batch loses only i
   assert.match(failed.diagnostics[0].message, /This file was not indexed\./u);
   assert.equal(await cached('c.js'), false);
   assert.deepEqual(indexed(await extract(['a.js', 'b.js', 'c.js'])), ['a.js', 'b.js', 'c.js']);
+});
+
+test('a failed read, a changed source or an unavailable parser is not cached and is tried again', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-retry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cacheRoot = path.join(root, '.cache');
+  const sources = { 'gone.js': 'export function gone() {}\n', 'moving.js': 'export function moving() {}\n', 'tool.py': 'def tool():\n    return 1\n' };
+  const files = Object.entries(sources).map(([name, source]) => ({ path: name, hash: sha256(source), mode: 0o100644 }));
+  // gone.js is not there to read, and moving.js no longer has the content its hash was taken from.
+  await writeFile(path.join(root, 'moving.js'), 'export function moved() {}\n');
+  await writeFile(path.join(root, 'tool.py'), sources['tool.py']);
+  const extract = () => extractCodeIndexes({ indexers: ['javascript', 'python', 'cobol'], files, projectRoot: root, cacheRoot });
+  const outcomes = result => result.diagnostics.map(entry => `${entry.code} ${entry.path ?? ''}`.trim()).sort();
+  const stored = async () => (await readdir(cacheRoot, { recursive: true }).catch(() => [])).filter(name => name.endsWith('.json')).length;
+
+  const first = await withoutParsers(t, extract);
+  assert.deepEqual(outcomes(first), ['CODE_INDEXER_UNAVAILABLE', 'CODE_INDEX_FILE_READ_FAILED gone.js', 'CODE_INDEX_SOURCE_CHANGED moving.js', 'PARSER_NOT_INSTALLED tool.py']);
+  assert.match(first.diagnostics.find(entry => entry.code === 'CODE_INDEXER_UNAVAILABLE').message, /cobol/u);
+  assert.equal(await stored(), 0, 'none of these outcomes is cached');
+
+  // Once each cause is gone, the next run extracts all three files and caches them.
+  await writeFile(path.join(root, 'gone.js'), sources['gone.js']);
+  await writeFile(path.join(root, 'moving.js'), sources['moving.js']);
+  const second = await extract();
+  assert.deepEqual(outcomes(second), ['CODE_INDEXER_UNAVAILABLE']);
+  assert.deepEqual(second.contributions.flatMap(contribution => contribution.files.flatMap(file => file.functions.map(entry => entry.name))).sort(), ['gone', 'moving', 'tool']);
+  assert.equal(await stored(), 3);
+});
+
+test('a worker collects garbage after each 512 Ki characters of source it reads', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-collect-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  // Three of these pass 512 Ki characters; two do not.
+  const source = `// ${'x'.repeat(200 * 1024)}\n`;
+  const names = Array.from({ length: 7 }, (_, index) => `f${index}.js`);
+  for (const name of names) await writeFile(path.join(root, name), source);
+  const files = names.map(name => ({ path: name, hash: sha256(source), mode: 0o100644 }));
+  const parsedFiles = [];
+  const collections = [];
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'gc');
+  globalThis.gc = () => collections.push(parsedFiles.length);
+  try {
+    // A stub parser: what is counted is the source read, whatever its parse gives.
+    await astGrepCodeIndexers.get('javascript').extract({ files, projectRoot: root, parse: (_parser, text) => { parsedFiles.push(text.length); throw new Error('Not parsed in this test.'); } });
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'gc', saved); else delete globalThis.gc;
+  }
+  assert.equal(parsedFiles.length, 7);
+  assert.deepEqual(collections, [3, 6]);
 });
