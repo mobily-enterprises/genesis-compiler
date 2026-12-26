@@ -117,6 +117,14 @@ test("django readies on a dedicated health view and exempts only it from the HTT
   }
 });
 
+// 26 Dec 2026 (review): with `*` gone, development was told to list the browser-facing host in DJANGO_ALLOWED_HOSTS,
+// which replaces the loopback default; the readiness probe (Host 127.0.0.1:<port>) then got DisallowedHost and the
+// target never became ready. Only production was told to keep 127.0.0.1.
+test("django keeps the loopback hosts in ALLOWED_HOSTS in every environment", async () => {
+  const guidance = section(await read("django"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /Every environment keeps `127\.0\.0\.1` and `localhost` beside its own hosts, so the loopback readiness probe is admitted/u);
+});
+
 const databasePieces = {
   "django-postgresql": { kind: "postgresql", port: "5432", user: "postgres", url: true },
   "django-mysql": { kind: "mysql", port: "3306", user: "root", url: true },
