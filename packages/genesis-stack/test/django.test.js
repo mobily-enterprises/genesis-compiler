@@ -153,6 +153,12 @@ test("django database pieces declare framework names without password defaults",
   }
 });
 
+// MySQL reads `_` and `%` in a GRANT's database name as wildcards, so an unescaped `app_test` also grants `app1test`.
+test("django-mysql escapes the test database name in its grant", async () => {
+  const guidance = section(await read("django-mysql"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /a grant on `<name>` and `<name>\\_%`, with each `_` and `%` in the name escaped as `\\_` and `\\%` too/u);
+});
+
 // `--parallel` clones the supplied test database once per process, so it does not spare the permission to create
 // databases; and `--keepdb` keeps those clones as first copied, so a parallel Verification with it tests a stale schema
 // after every new migration.

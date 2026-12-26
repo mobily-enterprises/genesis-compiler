@@ -72,8 +72,9 @@ https://docs.djangoproject.com/en/stable/ref/databases/
   (`<name>_1`, `<name>_2`, ...), and the proposed Verification runs it without
   `--keepdb`, which would reuse stale clones, so Django recreates the database
   each run: a parallel run needs `CREATE` and `DROP` on `<name>` and those
-  names (a grant on `<name>` and `<name>\_%`, since a grant reads an unescaped
-  `_` as any character), and Django copies each clone with the `mysqldump` and
+  names (a grant on `<name>` and `<name>\_%`, with each `_` and `%` in the
+  name escaped as `\_` and `\%` too, since a grant reads an unescaped `_` as
+  any one character and `%` as any characters), and Django copies each clone with the `mysqldump` and
   `mysql` clients, which must be installed where the tests run. Without
   `TEST_DB_NAME`, the user needs permission to create `test_<NAME>` and its
   clones.
