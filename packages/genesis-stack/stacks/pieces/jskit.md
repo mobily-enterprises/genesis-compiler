@@ -130,7 +130,9 @@ https://mobily-enterprises.github.io/jskit-ai/
   copy, and `browserTestConfig()` builds the production frontend once per run,
   reused while the files it read are unchanged. So the database user creates,
   uses and drops `<name>_N`: on MySQL or MariaDB grant it `<name>` and
-  `<name>\_%` (a grant reads an unescaped `_` as any character), on
+  `<name>\_%`, with each `_` and `%` in the name escaped as `\_` and `\%` too
+  (`app\_test` and `app\_test\_%` for `app_test`), since a grant reads an
+  unescaped `_` as any one character and `%` as any characters; on
   PostgreSQL `CREATEDB`. A run that cannot make its copies says why at its
   start and end, and fails. Never reset `DB_NAME`, share these names, or point
   a test runner's `DB_NAME` elsewhere to pass safety checks. Only the
