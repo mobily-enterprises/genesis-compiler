@@ -5,7 +5,7 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { COLLABORATION_PATH } from './paths.js';
-import { normalizeRequirements, normalizeSource, outsideFences, writeFileAtomic } from './utils.js';
+import { markdownHeading, normalizeRequirements, normalizeSource, outsideFences, writeFileAtomic } from './utils.js';
 
 const DIMENSIONS = {
   tone: {
@@ -145,17 +145,17 @@ function sections(source) {
   const result = new Map();
   let current = null;
   for (const [index, line] of lines.entries()) {
-    const heading = structural[index] && line.match(/^##\s+(.+?)\s*$/u);
+    const heading = structural[index] && markdownHeading(line, 2);
     if (heading) {
-      if (result.has(heading[1])) {
+      if (result.has(heading)) {
         throw new GenesisError(
           'COLLABORATION_INVALID',
-          `Duplicate collaboration section: ${heading[1]}.`,
+          `Duplicate collaboration section: ${heading}.`,
           { path: COLLABORATION_PATH },
         );
       }
       current = [];
-      result.set(heading[1], current);
+      result.set(heading, current);
     } else if (current) {
       current.push(line);
     } else if (line.trim() && line.trim() !== title) {

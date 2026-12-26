@@ -5,6 +5,25 @@ import path from 'node:path';
 
 import { fail, GenesisError } from './errors.js';
 
+const LINE_BREAK = /[\n\r\u2028\u2029]/u;
+
+// A Markdown heading of exactly `level` `#`s, whitespace and a title: the
+// title without the whitespace around it, or null for any other line. By
+// hand: `^##\s+(.+?)\s*$` retries its trailing `\s*` at every character of a
+// long run of spaces, quadratic in the line.
+export function markdownHeading(line, level) {
+  if (!line.startsWith('#'.repeat(level)) || !/\s/u.test(line[level] ?? '')) return null;
+  const rest = line.slice(level);
+  const title = rest.trim();
+  if (title) return LINE_BREAK.test(title) ? null : title;
+  // A title of whitespace only is its last character past the first that is
+  // no line break, as the expression read it.
+  for (let index = rest.length - 1; index >= 1; index -= 1) {
+    if (!LINE_BREAK.test(rest[index])) return rest[index];
+  }
+  return null;
+}
+
 export function normalizeSource(source) {
   return String(source).replace(/\r\n?/gu, '\n');
 }
