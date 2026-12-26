@@ -4,7 +4,7 @@ import path from 'node:path';
 import { inspectProjectChanges } from './changes.js';
 import {
   PASS_SCHEMA, appendLedger, appendStep, cleanTree, headCommit, historyCommit, passById, passCommandName, passContext,
-  readRun, refuse, runFolder, writeJson,
+  readRun, refuse, refuseLinkedRun, runFolder, writeJson,
 } from './pass-state.js';
 import { runRequest } from './passes.js';
 import { runGit } from './process.js';
@@ -109,14 +109,7 @@ export async function startPass({
   const { root, stateRoot } = await passContext({ projectRoot, rootMode, stateDir });
   // Start removes and writes the run's folder inside the pass's folder: one that is a link would have it remove and
   // write wherever the link points.
-  const passFolder = path.dirname(runFolder(stateRoot, pass));
-  const passFolderInfo = await lstat(passFolder).catch((error) => {
-    if (error?.code === 'ENOENT') return null;
-    throw error;
-  });
-  if (passFolderInfo?.isSymbolicLink()) {
-    refuse('PASS_STATE_INVALID', `${passFolder} is a link; Genesis keeps a pass's runs only in a folder of its own. Replace it with a folder.`);
-  }
+  await refuseLinkedRun(stateRoot, pass);
   if (await readRun(stateRoot, pass)) {
     refuse('PASS_RUN_OPEN', `The ${pass} pass has an open run; see it with \`${passCommandName()} status\`, or end it with \`${passCommandName()} abandon ${pass} --reason "<why>"\`.`);
   }

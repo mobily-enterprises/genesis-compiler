@@ -140,7 +140,7 @@ test('abandon needs a pass, a reason and an open run, and moves the run aside wi
 test('a run.json naming another pass, or an id start never writes, is refused before anything moves', async (t) => {
   const { root, stateDir, at } = await passProject(t);
   const { run, folder } = await openRunOf(stateDir, root);
-  for (const changed of [{ pass: 'review' }, { pass: 'nonsense' }, { runId: '../../../outside' }, { runId: 'deslop-x' }, { runId: 7 }]) {
+  for (const changed of [{ pass: 'review' }, { pass: 'nonsense' }, { runId: '../../../outside' }, { runId: 'deslop-x' }, { runId: 7 }, { runId: 'review-20261226T050000Z' }]) {
     await writeJson(path.join(folder, 'run.json'), { ...run, ...changed });
     await assert.rejects(abandonPass({ ...at, pass: 'deslop', reason: 'Testing.' }), refused('PASS_STATE_INVALID'), JSON.stringify(changed));
     await assert.rejects(passStatus(at), refused('PASS_STATE_INVALID'), JSON.stringify(changed));
