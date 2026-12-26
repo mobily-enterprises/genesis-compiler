@@ -4,7 +4,7 @@ generate another UI masterclass pass prompt. Read and follow
 
 This is a UI masterclass pass a person asked for by name: a rare, long and
 costly rebuild of the UI and UX to the design system's own standard, run as
-one plan to completion. With no stated scope it covers the whole app. A named
+the pass's own run, through its every step, to completion. With no stated scope it covers the whole app. A named
 section, your own changes, or an explicit commit, first-parent count, or range
 in USER REQUEST narrows it. Establish ownership of your own changes from task
 and edit history; the entire dirty diff is not automatically yours. A dirty

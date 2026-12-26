@@ -69,13 +69,24 @@ pass never restates, shortens or loosens that guidance; it adds only the order,
 the checkpoint between passes, the ledger, the one whole-suite question at its
 end and the combined report.
 
+## Queue the passes
+
+Each pass runs as its own procedure, with its own steps, as its `PASS LEDGER`
+says. The `MASTER PASS` section says how to queue them: the Genesis `pass queue
+add <passes...> (--whole | --since-last) --verify end` operation, then `pass
+queue next`, which starts the first. Genesis keeps the queue in the order
+above, merged with what it already holds, never with a pass twice, and each
+pass's last step, `pass finish`, starts the next one it holds. `pass queue`
+shows it; `--verify end` keeps the Stack's Verification for the one
+whole-suite run at the end.
+
 ## Keep the Master ledger
 
 Before the first pass, write the Master ledger at the path the `MASTER PASS`
 section names. It lives in Git's own directory, outside the project's tracked
 files, so an interrupted Master pass finds it again. It is the Master pass's
-own resume state, not a plan, so it stays there even when the host keeps a
-plan the person sees. Record the request, the commit it starts from, and each
+own resume state, beside the queue Genesis keeps, whatever plan a host keeps.
+Record the request, the commit it starts from, and each
 listed pass with its status (to do, running, questions, done or skipped),
 where its checklist and ledger are (as its `PASS LEDGER` says), its commits and
 its checklist count, and, at the end, the whole-suite question, the person's answer and the
@@ -108,9 +119,11 @@ every step is done. Mark a step `[x]` when its done equals its total, the
 current step `[~]`, and later steps `[ ]`; the numbers decide, the marks only
 show them. Rewrite the section when the pass starts (its first step's total
 from its checklist's parts), as each step starts and ends, and whenever a done
-or total changes; it ends at the next heading. The Record step is the Master
-ledger updated with the pass's commits and checklist count and the pass marked
-done there; it never records the pass in `genesis/passes.json`.
+or total changes; it ends at the next heading. The Record step is the pass's
+own last step, the Genesis `pass finish` operation, which records the pass once
+every step its `PASS LEDGER` names holds and starts the next pass the queue
+holds, then the Master ledger updated with the pass's commits and checklist
+count and the pass marked done there.
 
 Everything the Master pass writes and reads again lives in the ledger's folder
 (`git rev-parse --git-path genesis/passes/master-pass`), and each pass's files
@@ -220,10 +233,9 @@ slow: a slow check is a defect to fix first, as the engineering approach says.
 Before the report, delete every screenshot with the Genesis `shots prune --all`
 operation. Once every listed pass is done or skipped, ask the person about one whole-suite
 run on the committed tree, as `PASS REPORT` says, and note the question and the
-answer in the ledger. Neither the Master pass nor its passes record themselves:
-it ends with its report, and it is finished only when the person, or the host on
-their behalf, declares it finished, which records the Master pass and each pass
-it ran.
+answer in the ledger. Each pass records itself with its own `pass finish`; the
+Master pass ends with its report, and it is finished only when the person, or
+the host on their behalf, declares it finished, which records the Master pass.
 
 End with one combined report. Open with the ending reached (finished, or the
 questions of the pass where it stopped), the passes run and skipped, and how the

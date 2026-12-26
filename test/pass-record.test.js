@@ -53,7 +53,7 @@ async function committedProject(t) {
   return { root, first, head };
 }
 
-test('a pass run ends with its report: no PASS RECORD step, and the person or the host declares it finished', async (t) => {
+test('a pass run ends with its report: no PASS RECORD step, and only its own last step, pass finish, records it', async (t) => {
   const { root, head } = await committedProject(t);
   // Every pass, and the Master pass, completed once, so each offers its run since then beside its whole run.
   const files = {};
@@ -76,8 +76,10 @@ test('a pass run ends with its report: no PASS RECORD step, and the person or th
     const name = `${task} ${run.id}`;
     assert.match(prompt, /\nPASS REPORT\n/u, name);
     assert.doesNotMatch(prompt, /PASS RECORD|passes done/u, name);
-    assert.ok(flat(prompt).includes('You never record the pass: the run ends with its report, and the pass is finished '
-      + 'only when the person, or the host on their behalf, declares it finished, which records it.'), name);
+    // Until prompt.js substitutes the host's pass command, the prompt names it by its placeholder.
+    assert.ok(flat(prompt).replaceAll('{passCommand}', 'genesis pass').includes('The report records nothing: a pass\'s '
+      + 'own run is recorded only by its last step, `genesis pass finish`, once every step of that run holds, '
+      + 'and no other run is recorded.'), name);
   }
 });
 

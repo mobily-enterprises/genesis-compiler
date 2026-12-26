@@ -2,7 +2,7 @@
 
 The UI masterclass pass is the UI pass's deep, expensive big brother: a
 whole-app rebuild of the UI and UX to the design system's own standard, run as
-one plan to completion. Every screen, including every screen generated or
+the pass's own run, through its every step to completion. Every screen, including every screen generated or
 assembled from shared parts, whatever content it shows, is reviewed by two
 fresh expert agents, round after round, until both find nothing. It is rare,
 long and costly, so it runs only when a person asks for it by name.
@@ -69,13 +69,14 @@ skill `genesis-ui-masterclass-pass` and the prompt
   compliance, so a screen that keeps every rule but looks flat, lifeless or
   text-only is a finding, a rubric check of its own; a screen's tick is a
   brand-new pair finding zero;
-- one plan: set-up, shared parts first (the shell, shared and generated
+- one run: set-up, shared parts first (the shell, shared and generated
   screens, shared building blocks), then bespoke pages, then every variant,
   then a closing consistency sweep, the decision ledger and removing the
   development data; shared parts fixed once, for everyone, with differences
-  declared in each variant's own configuration. When the host keeps a plan of
-  its own that the person sees, that is the plan, with no second copy;
-  otherwise it is a file in Git's own directory. Its working files (the
+  declared in each variant's own configuration. Its checklist is a file in
+  Git's own directory, with no second copy in a host's plan, and its ledger,
+  findings and steps stay in the pass's own state (see [The pass
+  procedure](passes.md#the-pass-procedure)). Its working files (the
   rubric, the briefs, the experts' outputs and the screenshots) always stay in
   the folder beside that file;
 - the theming and visual rules every design system shares, and how it is

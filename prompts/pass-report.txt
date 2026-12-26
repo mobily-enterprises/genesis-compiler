@@ -24,10 +24,10 @@ work is part of the pass the person asked for.
 Explain every failure; never call one
 pre-existing or environmental: a missing tool or an environment's refusal is
 a defect to fix, reported with what is missing. The report states whether that
-run passed or the person explicitly accepted finishing without it. You never
-record the pass: the run ends with its report, and the pass is finished only
-when the person, or the host on their behalf, declares it finished, which
-records it.
+run passed or the person explicitly accepted ending without it, which leaves a
+pass's own run open at its verified step. The report records nothing: a pass's
+own run is recorded only by its last step, `{passCommand} finish`, once every
+step of that run holds, and no other run is recorded.
 
 A new test is seen to fail once before it proves anything. A test that locks
 in a protection which already held, the usual result of a security or data

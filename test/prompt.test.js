@@ -947,9 +947,9 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     } else {
       assert.ok(skill.replace(/\s+/gu, ' ').includes('or a run over the changes since a base commit the request names'), pass.id);
     }
-    // Its skill never has the pass record itself: the person, or the host on their behalf, declares it finished.
+    // Its skill has the pass record itself only with its own last step, `pass finish`, once every step holds.
     assert.doesNotMatch(skill, /PASS RECORD|passes done/u, pass.id);
-    assert.ok(skill.replace(/\s+/gu, ' ').includes(`${pass.id === 'review' ? 'The review' : 'The pass'} never records itself: it ends with its report. It is finished only when the person, or the host on their behalf, declares it finished, which records it.`), pass.id);
+    assert.ok(skill.replace(/\s+/gu, ' ').includes(`${pass.id === 'review' ? 'The review' : 'The pass'} records itself only with its own last step: it ends with its report, and it is finished once the Genesis \`pass finish\` operation records it, when every step its \`PASS LEDGER\` names holds; a run without that section is never recorded.`), pass.id);
     // The whole suite runs once, at the end, only with the person's OK.
     assert.ok(skill.replace(/\s+/gu, ' ').includes("The whole suite runs once, at the end, only with the person's OK, as `PASS REPORT` says; until the end, run focused checks only."), pass.id);
     // Its report ends with what its own test loop cost, so an agent that reruns after every edit shows it.
@@ -1026,7 +1026,8 @@ const PASS_REPORT = [
   /The whole test suite runs once, at the end, and only with the person's OK\.\s+Run focused checks during the pass\. Once the work is complete, run lint and the\s+tests covering what it changed in one run, as the engineering approach's "Your\s+own test loop" says after each pass\. Once they pass, ask the person whether to\s+run the whole suite, saying what will run and roughly how long; run it only on\s+their explicit OK, never detached without a way to follow and stop\s+it\./u,
   /That question is the person's alone: picking the\s+recommendation never answers it\./u,
   /Explain every failure; never call one\s+pre-existing or environmental: a missing tool or an environment's refusal is\s+a defect to fix, reported with what is missing\./u,
-  /The report states whether that\s+run passed or the person explicitly accepted finishing without it\. You never\s+record the pass: the run ends with its report, and the pass is finished only\s+when the person, or the host on their behalf, declares it finished, which\s+records it\./u,
+  // Until prompt.js substitutes the host's pass command, the prompt names it by its placeholder.
+  /The report states whether that\s+run passed or the person explicitly accepted ending without it, which leaves a\s+pass's own run open at its verified step\. The report records nothing: a pass's\s+own run is recorded only by its last step, `(?:genesis pass|\{passCommand\}) finish`, once every\s+step of that run holds, and no other run is recorded\./u,
   // Fix what it finds within the scope; list only what lies outside it.
   /The pass decides what it looks for, not what it may fix: fix what you find\s+within the scope\. In a run over the whole app, almost everything is in scope\./u,
   /Only what lies outside it is left unchanged: in a run over\s+changes, what those changes neither touch nor cause; another repository; a\s+setting only the person can change\./u,
@@ -1103,13 +1104,13 @@ test('every pass run keeps a checklist and ticks it only with evidence a reader 
     assert.equal(deep.request, pass.request);
     assert.equal(requestOf(prompt), deep.request);
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source in every subsystem, whoever changed it and whenever, worked through item by item as PASS LEDGER says\\.`, 'u'));
-    // The ledger comes first, written where PASS LEDGER opens by saying it lives, so an interrupted run finds it again.
-    assert.match(prompt, /Otherwise, before changing anything, write the ledger\s+yourself in the file named above, outside the project's tracked files, so an\s+interrupted run finds it again/u);
+    // The ledger comes first, kept in the pass's own state, so an interrupted run finds it again.
+    assert.match(prompt, /which keeps the\s+ledger, the findings and the steps in the pass's own state, outside the\s+project's tracked files, so an interrupted run finds them again\. Before\s+changing anything, start the pass with/u);
     // Ticks point to evidence someone else can verify; prose alone never ticks what the pass asks to prove.
     assert.match(prompt, /Tick an item only when it says what was read and checked and points to\s+evidence someone else can verify: a test, by its file and name, that exists,\s+is part of the whole suite and passed; a measurement or output file the run\s+kept; a commit; or the command run and the refusal it saw\./u);
     assert.match(prompt, /Prose alone, such as "checked, looks fine", never ticks an item the pass asks\s+to prove\./u);
     assert.match(prompt, /An item not done stays unticked, with its reason: work the run carries on\s+with in its next turn, or a question for the person\. Never tick an item to\s+finish the run\./u);
-    assert.match(prompt, /Open with the files read in full out of the ledger, for example "196 of 196\s+files read in full", and the checklist count, for example "24 of 24 items\s+ticked with evidence", then how many ticks rest on each kind of evidence/u);
+    assert.match(prompt, /then the files read in full out of the ledger, for example "196 of 196\s+files read in full", and the checklist count, for example "24 of 24 items\s+ticked with evidence", then how many ticks rest on each kind of evidence/u);
     assert.match(prompt, /List every unticked item with its reason/u);
     // The refactor rule is referred to, not restated, and the pass keeps its own limits.
     assert.match(prompt, /The engineering approach's refactor rule, and the "Refactors keep behavior"\s+section of the sanity checks guide, apply to every change\. The pass keeps its\s+own limits on what it may change\./u);
@@ -1138,14 +1139,20 @@ test('a pass keeps a ledger of every file it reads, counts a file read only when
   for (const { pass, deep, prompt } of runs) {
     const section = prompt.split('\nPASS LEDGER\n\n')[1];
     assert.ok(section, pass.id);
-    const text = flat(section.split('\nPASS REPORT\n')[0].split('\nSCREENSHOTS\n')[0]);
-    const order = ['The ledger', 'What counts as read', 'The checklist and its evidence', 'Several agents', 'Changes and commits', 'Report']
+    // Until prompt.js substitutes the host's pass command and the pass's id, the prompt names them by placeholder.
+    const text = flat(section.split('\nPASS REPORT\n')[0].split('\nSCREENSHOTS\n')[0])
+      .replaceAll('{passCommand}', 'genesis pass').replaceAll('{pass}', pass.id);
+    const order = ['The ledger', 'What counts as read', 'The checklist and its evidence', 'Several agents', 'Changes and commits', 'The steps', 'Report']
       .map((heading) => text.indexOf(` ${heading} - `));
     assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), `${pass.id}: ${order}`);
     for (const sentence of [
       'The ledger lists what this run reads. For a run over the whole app, that is every file of the project\'s own source in the scope that PASS RUN states, each named by its path from the project\'s root: never Genesis\'s own files, lockfiles, links or binary files.',
-      'Where the host provides ledger commands, start the pass with them: the host writes the ledger and ticks each read from its own record of what was read. That ledger is the only one; never keep a second, and never write the files into the checklist.',
-      `its first line is the run's request word for word, \`Request: ${deep.request}\`, then the commit the run starts from, then one \`- [ ]\` line per file or range, ticked only once it was read in full.`,
+      // 26 Dec 2026: passes come out of host plans; the pass runs as its own procedure, which keeps its ledger.
+      'The pass runs as its own procedure, with `genesis pass`, which keeps the ledger, the findings and the steps in the pass\'s own state, outside the project\'s tracked files, so an interrupted run finds them again.',
+      `Before changing anything, start the pass with \`genesis pass start ${pass.id} --whole\` for a run over the whole app, or \`genesis pass start ${pass.id} --since <commit>\` for a run since the commit PASS RUN names, adding \`--request "${deep.request}"\`, the run's request word for word.`,
+      'Genesis writes the ledger then, leaving out by rule what no one asked to read: Genesis\'s own files, lockfiles, links, binary or empty files, files Git marks generated or vendored, the Stack\'s package folders and, for the review, the declared test files. That ledger is the only one; never keep a second, never write the files into the checklist, and never edit the pass\'s state by hand.',
+      'Tick each file with `genesis pass tick <file>...` only once it, or for a run since a commit every range of it, was read in full.',
+      'Genesis marks the reading done once every file of the ledger is ticked or left out and none waits.',
       'A tick is never undone. A file read in full stays read, also after the run\'s own commits change it: the review of the run\'s changes, below, checks those, and reading the file again only starts more reading.',
       'Only a change from outside the run (another session\'s or a person\'s edit, commits an update brings in), one after that review, or one not committed means the file is read again.',
       'Every file is read in full, every line, under this pass\'s own lens, once per pass. One reading never serves several passes\' lenses at once: each pass reads the file again under its own.',
@@ -1154,14 +1161,22 @@ test('a pass keeps a ledger of every file it reads, counts a file read only when
       'Output saved elsewhere because it was too long counts once that saved output is read to its end.',
       'A file too big to read at once is read in ranges that join up to its last line, never searched instead.',
       'The checklist holds the pass\'s own items: its lens items, its cross-subsystem item, and each finding as an ordinary fix item, with the test that proves it. It never lists the files; the ledger does.',
-      'The run\'s own changes are checked by one review: every change since the commit the run started from, diff by diff. Where the host reviews the run\'s changes after it, such as a plan\'s Review and Deslop, that is this review; otherwise the run makes it before its final lint and tests.',
+      'The run\'s own changes are checked by one review: every change since the commit the run started from, diff by diff. That review is the pass\'s own reviewed step, a Review and Deslop of those changes, made before its final lint and tests.',
+      'Add each finding to the pass\'s state too, as you find it, with `genesis pass fix add "<summary>" --test <file>... [--file <file>...]`',
+      'prove it with `genesis pass fix check <n> --commit <sha>`: Genesis runs the test',
+      'The pass\'s run has six steps, in this order, and Genesis records each only once the one before it holds: started, read, fixed, reviewed, verified and finished.',
+      'record it with `genesis pass step reviewed --through <HEAD>`, the commit it reviewed through.',
+      '`genesis pass verify` runs the Stack\'s Verification on the committed tree and records it.',
+      'A commit after the reviewed or verified step makes that step missing again',
+      `It refuses until every step before it holds, nothing waits, no finding is open, no break is applied, the tree is clean and it is the tree verified, whatever the run's size: a run of one file or with no findings is no exception. Never record the pass any other way.`,
       // 24 Dec 2026: a Master pass has no catch-ups (the owner's decision); a later run starts after the run's own commits.
       'No later run reads them again: the pass\'s next run over the changes starts from the commit this run is recorded at, after its own commits.',
       'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, listing each file it read in full and what it found; the coordinator reads those files, never waiting for a message a tool may not deliver.',
       'Where the host offers a read-coverage check, its report outranks any agent\'s account of what it read: a file it reports missing is read in full.',
-      'Open with the files read in full out of the ledger, for example "196 of 196 files read in full", and the checklist count',
+      `Open with the steps that hold, as \`genesis pass status ${pass.id}\` shows them, then the files read in full out of the ledger, for example "196 of 196 files read in full", and the checklist count`,
     ]) assert.ok(text.includes(sentence), `${pass.id} lacks: ${sentence}`);
     assert.doesNotMatch(text, /Deep run|deep run|DEEP RUN|`Files:`|Files: `|inventory/u, pass.id);
+    assert.doesNotMatch(text, /ledger commands|host's plan|a plan's Review/u, pass.id);
     assert.doesNotMatch(prompt, old, pass.id);
   }
   // No skill or prompt Genesis ships tells an agent to write the old checklist.
@@ -1196,11 +1211,11 @@ test('a pass\'s checklist is the plan the host keeps for the person, when it kee
   }
   const skill = async (name) => flat(await readFile(path.join(runs[0].root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8'));
   const masterclass = await skill('ui-masterclass-pass');
-  assert.ok(masterclass.includes('When the host keeps a plan of its own that the person sees, this pass\'s plan is that plan, with no second copy; otherwise it is the file `git rev-parse --git-path genesis/passes/ui-masterclass-pass.md` names'));
+  assert.ok(masterclass.includes('This pass\'s checklist is the file `git rev-parse --git-path genesis/passes/ui-masterclass-pass.md` names, outside the project\'s tracked files, with no second copy in a host\'s plan.'));
   assert.ok(masterclass.includes('Its working files always stay in the folder `git rev-parse --git-path genesis/passes/ui-masterclass-pass` names, never in the repository\'s tracked files: the rubric, the briefs, every expert\'s output and the screenshots.'));
   assert.doesNotMatch(masterclass, /Keep the plan in the file|in the plan file|the plan's path/u);
   const master = await skill('master-pass');
-  assert.ok(master.includes('It is the Master pass\'s own resume state, not a plan, so it stays there even when the host keeps a plan the person sees.'));
+  assert.ok(master.includes('It is the Master pass\'s own resume state, beside the queue Genesis keeps, whatever plan a host keeps.'));
   assert.ok(master.includes('where its checklist and ledger are (as its `PASS LEDGER` says)'));
   assert.doesNotMatch(master, /the path of its checklist/u);
 });
@@ -1395,7 +1410,7 @@ test('only the runs Genesis writes for a pass are the pass: each states its scop
   });
   const sincePrompt = await promptFor(since.request);
   assert.match(sincePrompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app and worked through item by item as PASS LEDGER says\\. Start from those changes: the ranges the Genesis \`inspect changes --since ${commit}\` operation lists, each read with its context, or the whole app where it reports the fallback\\.`, 'u'));
-  assert.ok(sincePrompt.replace(/\s+/gu, " ").includes(`\`Request: ${since.request}\``), 'its ledger starts with its request word for word');
+  assert.ok(sincePrompt.replace(/\s+/gu, " ").includes(`--request "${since.request}"\``), 'its run starts with its request word for word');
   assert.doesNotMatch(sincePrompt, /not its limit|wherever that leads/u);
   assert.doesNotMatch(sincePrompt, PASS_RECORD);
   // The form Genesis wrote before 1.10.63 is the same run.
@@ -1409,7 +1424,7 @@ test('only the runs Genesis writes for a pass are the pass: each states its scop
     `Deslop deeply: the changes since commit ${other}, judged against the whole app.`]) {
     const prompt = await promptFor(request);
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${other}, the commit its request names, judged against the whole app and worked through item by item as PASS LEDGER says\\.`, 'u'), request);
-    assert.ok(prompt.replace(/\s+/gu, ' ').includes(`\`Request: ${request}\``), request);
+    assert.ok(prompt.replace(/\s+/gu, ' ').includes(`--request "${request}"\``), request);
     assert.doesNotMatch(prompt, PASS_RECORD, request);
   }
   await assert.rejects(promptFor('Deslop: the changes since commit 0000000, judged against the whole app.'), { code: 'PASS_REQUEST_INVALID' });
@@ -1867,7 +1882,8 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
     assert.match(prompt, /Each pass\s+ends as its own PASS REPORT says: a pass with\s+questions for the person stops the Master pass there, unless the person said\s+to pick the recommendation\./u);
     // Its passes end with lint and their tests in one run; the one whole-suite question waits for its end, and none of
     // them, nor the Master pass, records itself.
-    assert.match(prompt, /Its passes end with lint and the tests\s+covering their changes in one run, and never start or ask about a whole run of\s+the suite, the Test pass's measurement before and after its work included: the\s+person decides when a whole run happens, and the Master pass asks once, at its\s+end, as PASS REPORT says\. Neither the Master pass nor its passes record\s+themselves: the person, or the host on their behalf, records them all when they\s+declare the Master pass finished\./u);
+    // Until prompt.js substitutes the host's pass command, the prompt names it by its placeholder.
+    assert.match(prompt, /Its passes end with lint and the tests\s+covering their changes in one run, and never start or ask about a whole run of\s+the suite, the Test pass's measurement before and after its work included: the\s+person decides when a whole run happens, and the Master pass asks once, at its\s+end, as PASS REPORT says: the queue's `--verify end` keeps the Stack's\s+Verification for that one run\. Each pass runs its own steps, as its own prompt\s+says, and records itself only with its last one, `(?:genesis pass|\{passCommand\}) finish`, which\s+starts the next pass the queue holds\. The Master pass itself is recorded when\s+the person, or the host on their behalf, declares it finished\./u);
     // 24 Dec 2026 (review): the prompt restated the report in another order than the skill's, without its coverage or
     // its closing line of test runs; the skill's "Report" section is the one shape.
     assert.match(prompt, /End with one combined report, in the order and with the contents\s+the skill's "Report" section gives, its closing line of test runs included\./u);
@@ -2016,7 +2032,7 @@ test('a run since the last Master pass checks every change, its neighbours and t
       'right before reading a file\'s ranges, it lists them again with the same `inspect changes --since <commit>`, which works them out in the code as it is now, and reads them there.',
       'When `inspect changes` reports `fallback` (the changes reach half the project\'s source lines or more), the run covers the whole app instead, decided once when the ledger is written, and the report says so with the share.',
     ]) assert.ok(flatPrompt.includes(sentence), `${task} lacks: ${sentence}`);
-    assert.ok(prompt.replace(/\s+/gu, ' ').includes(`\`Request: ${request}\``), `${task}: the ledger starts with its request word for word`);
+    assert.ok(prompt.replace(/\s+/gu, ' ').includes(`--request "${request}"\``), `${task}: the run starts with its request word for word`);
     assert.ok(flatPrompt.includes('a change can duplicate, contradict or bypass code it never touches, so it needs evidence like any other item.'), task);
   }
 });
@@ -2119,8 +2135,8 @@ test('the Master ledger keeps a Steps section for the running pass, in one exact
     'The current step is the first whose done is below its total; when none is, every step is done.',
     'Mark a step `[x]` when its done equals its total, the current step `[~]`, and later steps `[ ]`; the numbers decide, the marks only show them.',
     'Rewrite the section when the pass starts (its first step\'s total from its checklist\'s parts), as each step starts and ends, and whenever a done or total changes; it ends at the next heading.',
-    // 24 Dec 2026 (review): "Record" read as recording the pass, which only the person's declaration does.
-    'The Record step is the Master ledger updated with the pass\'s commits and checklist count and the pass marked done there; it never records the pass in `genesis/passes.json`.',
+    // 26 Dec 2026: the Record step is the pass's own last step, which records it and starts the queue's next.
+    'The Record step is the pass\'s own last step, the Genesis `pass finish` operation, which records the pass once every step its `PASS LEDGER` names holds and starts the next pass the queue holds, then the Master ledger updated with the pass\'s commits and checklist count and the pass marked done there.',
   ]) assert.ok(skill.includes(sentence), sentence);
 });
 
@@ -2236,12 +2252,13 @@ test('every pass that takes screenshots carries the shared screenshot rules, and
 // 20 Dec 2026: a host refused its own plan for a run since a commit, so the agent had no stated place for that
 // checklist; and a coding tool delivered a helper's completion to the top session, so its coordinator waited for a
 // report it never got. Every pass's run names both: the checklist file, and each helper's report file.
-test('every pass\'s run names the checklist file a rerun keeps without a host plan, and each helper\'s report file', async () => {
+test('every pass\'s run names its checklist file and the pass\'s own state, and each helper\'s report file', async () => {
   const flatText = (text) => text.replace(/\s+/gu, ' ');
   for (const { pass, prompt: text } of await deepRuns()) {
-    const prompt = flatText(text);
+    const prompt = flatText(text).replaceAll('{passCommand}', 'genesis pass');
     for (const sentence of [
-      'Otherwise, before changing anything, write the ledger yourself in the file named above, outside the project\'s tracked files, so an interrupted run finds it again:',
+      'It is the checklist file named above, opening with `Request: ` and the run\'s request.',
+      'which keeps the ledger, the findings and the steps in the pass\'s own state, outside the project\'s tracked files, so an interrupted run finds them again.',
       'Every helper writes its final report to `<pass folder>/<helper id>-report.md`, in the pass\'s folder, listing each file it read in full and what it found; the coordinator reads those files, never waiting for a message a tool may not deliver.',
       // 21 Dec 2026: a run since a commit committed fixes in a file, so the line ranges it had not yet read pointed a
       // few lines off. Ranges are now worked out again right before each part is read, never trusted from the
@@ -2303,7 +2320,9 @@ test('the Master pass commits each pass before the next starts and gives each pa
   assert.match(skill, /Never skip, shorten or lighten a pass because it is long, hard or\s+slow: a slow check is a defect to fix first, as the engineering approach says\./u);
   assert.match(skill, /End it with one line: how\s+many test runs the Master pass made across every pass, their total time and its\s+longest single run\.\n/u);
   assert.match(skill, /once every pass\s+is done or skipped it continues at the whole-suite question\./u);
-  assert.match(skill, /Once every listed pass is done or skipped, ask the person about one whole-suite\s+run on the committed tree, as `PASS REPORT` says, and note the question and the\s+answer in the ledger\. Neither the Master pass nor its passes record themselves:\s+it ends with its report, and it is finished only when the person, or the host on\s+their behalf, declares it finished, which records the Master pass and each pass\s+it ran\./u);
+  assert.match(skill, /Once every listed pass is done or skipped, ask the person about one whole-suite\s+run on the committed tree, as `PASS REPORT` says, and note the question and the\s+answer in the ledger\. Each pass records itself with its own `pass finish`; the\s+Master pass ends with its report, and it is finished only when the person, or\s+the host on their behalf, declares it finished, which records the Master pass\./u);
+  // 26 Dec 2026: the passes run from Genesis's queue, each starting the next with its own `pass finish`.
+  assert.match(skill, /the Genesis `pass queue\s+add <passes\.\.\.> \(--whole \| --since-last\) --verify end` operation, then `pass\s+queue next`, which starts the first\./u);
   assert.doesNotMatch(skill, /final whole-suite run passed|committed and tested/u);
   assert.match(skill, /its checklist count and how many ticks rest on each kind of evidence,\s+what changed, its commits,/u);
   assert.match(skill, /A pass that changes behaviour on purpose, such as the security, data or\s+quality pass, states plainly what now behaves differently; a pass that keeps\s+behaviour, such as Deslop, states that behaviour is unchanged and how that was\s+proven\./u);
