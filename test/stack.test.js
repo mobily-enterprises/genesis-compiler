@@ -1523,6 +1523,30 @@ test('City regions refuse unsafe prefixes and globs, malformed ids, empty titles
   }
 });
 
+// A City glob is project text matched against every indexed path, so it must match in time that grows with the path
+// and the pattern, not with the path's length raised to the number of `**`: five `**` against a 170-character name took
+// over 10 s as a regular expression. `*` stays within one folder, `**/` is any number of whole folders, any other
+// `**` is any text.
+test('City globs keep their meaning and match a crafted pattern in linear time', async () => {
+  const { cityPathExcluded } = await import('../src/index/stack-city-presentation.js');
+  const started = Date.now();
+  assert.equal(cityPathExcluded('a'.repeat(170), ['**a**a**a**a**b']), false);
+  assert.ok(Date.now() - started < 2000, `matched in ${Date.now() - started} ms`);
+  for (const [pattern, matched, unmatched] of [
+    ['examples/**', ['examples/a.js', 'examples/a/b/c.js', 'examples/'], ['examples', 'src/examples/a.js']],
+    ['**/test/**', ['test/a.js', 'src/test/a/b.js'], ['src/tests/a.js', 'test', 'src//test/a.js']],
+    ['**/*.test.*', ['a.test.js', 'src/lib/a.test.js'], ['src/a.test', 'test/a.js']],
+    ['src/*.js', ['src/a.js', 'src/.js'], ['src/lib/a.js', 'src/a.jsx']],
+    ['**.md', ['README.md', 'docs/a/b.md'], ['README.mdx']],
+    ['a**b', ['ab', 'a/x/b'], ['a/x/bc']],
+    ['docs/**/*.md', ['docs/a.md', 'docs/x/y/a.md'], ['docs/x/a.mdx', 'src/docs/a.md']],
+    ['file.(1)+$', ['file.(1)+$'], ['fileX(1)+$', 'file.11$']],
+  ]) {
+    for (const filePath of matched) assert.equal(cityPathExcluded(filePath, [pattern]), true, `${pattern} matches ${filePath}`);
+    for (const filePath of unmatched) assert.equal(cityPathExcluded(filePath, [pattern]), false, `${pattern} misses ${filePath}`);
+  }
+});
+
 test('City presentation rejects ambiguous or unsafe exclusion declarations', async () => {
   const { parseStackPieceSource } = await import('../src/index/stack-piece.js');
   const source = (cityRegions) => `# Stack piece: broken
