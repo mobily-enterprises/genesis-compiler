@@ -374,10 +374,11 @@ only its own command (`GENESIS_PASS_COMMAND`), and sends `--by person` and
 `--by host:<name>` only from its own record of what the person did and what it
 ran. Run that way, the host also runs every Genesis call on Git metadata the
 agent can write (`.git/config`, its hooks and attributes) only where the agent
-already runs its own commands: Git itself runs the clean and smudge filters
-and commit hooks a repository's own configuration names, and Genesis turns off
-only those it does not need (hooks, fsmonitor and signing for its own Git
-calls, and textconv and external diff programs where it reads a diff).
+already runs its own commands: Git itself runs the clean and smudge filters a
+repository's own configuration names, and Genesis turns off only those it does
+not need (hooks, fsmonitor and signing for its own Git calls, the record commit
+of `pass finish` and `passes done --commit` included, and textconv and external
+diff programs where it reads a diff).
 
 ## Reports
 

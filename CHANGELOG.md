@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The pass record commit (`pass finish`, `passes done --commit`) runs none of the
+  repository's hooks, fsmonitor or signing programs, and Git variables in the
+  caller's environment (`GIT_DIR`, `GIT_INDEX_FILE`, ...) no longer send it to
+  another repository or index; the person's identity still applies.
 - Genesis reads `genesis/stack.md`, the pass record files and a pass run's
   events and checklist files only as regular files, opened without following a
   link and without waiting, and refuses anything else with `FILE_NOT_REGULAR`:

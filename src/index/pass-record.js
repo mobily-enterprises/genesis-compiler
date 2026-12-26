@@ -232,11 +232,22 @@ async function commitPassRecord(root, recorded, commit, files) {
   const at = commit ?? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
   const titles = recorded.map((id) => (id === MASTER_PASS.task ? MASTER_PASS : PASSES.find(({ task }) => task === id)).title);
   const message = `Pass finished: ${titles.join(', ')}${at ? ` at ${await runGitText(root, ['rev-parse', '--short', at])}` : ''}`;
-  const git = (args) => runProcess('git', args, { cwd: root, env: process.env, code: 'PASS_RECORD_COMMIT_FAILED' });
+  // Genesis's own bookkeeping, which a host makes too: no program the repository's configuration names runs (hooks,
+  // fsmonitor, signing), and no Git variable of the caller's environment sends it to another index or repository. The
+  // person's identity and global settings still apply.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !GIT_LOCATION_VARIABLES.has(key)));
+  const git = (args) => runProcess('git', [...RECORD_COMMIT_CONFIG, ...args], { cwd: root, env, code: 'PASS_RECORD_COMMIT_FAILED' });
   await git(['add', '--', ...files]);
-  await git(['commit', '--quiet', '--message', message, '--only', '--', ...files]);
+  await git(['commit', '--quiet', '--no-verify', '--message', message, '--only', '--', ...files]);
   return runGitText(root, ['rev-parse', 'HEAD']);
 }
+
+const RECORD_COMMIT_CONFIG = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'commit.gpgSign=false'];
+// The Git variables that choose which repository, index or objects a command acts on, or add configuration.
+const GIT_LOCATION_VARIABLES = new Set([
+  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT',
+]);
 
 // The full id of the commit `--at` names, which HEAD's history must hold.
 async function atCommit(root, at) {

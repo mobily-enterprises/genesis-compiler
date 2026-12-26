@@ -439,13 +439,36 @@ test('passes done is refused outside a current Genesis project, writing no recor
 
 test('passes done --commit whose commit Git refuses fails with its own code, and commits nothing', async (t) => {
   const { root, head } = await committedProject(t);
-  // The repository's own hook refuses every commit, as a person's commit hook may.
-  const hooks = path.join(root, '.git/refusing-hooks');
-  await mkdir(hooks);
-  await writeFile(path.join(hooks, 'pre-commit'), '#!/bin/sh\necho "commit refused by hook" >&2\nexit 1\n', { mode: 0o755 });
-  await git(root, ['config', 'core.hooksPath', hooks]);
+  // Another Git operation holds the index, so Git refuses the commit.
+  await writeFile(path.join(root, '.git/index.lock'), '');
   await assert.rejects(recordPassDone({ projectRoot: root, passes: ['test-pass'], commitRecord: true }), { code: 'PASS_RECORD_COMMIT_FAILED' });
   assert.equal(await git(root, ['rev-parse', 'HEAD']), head);
+});
+
+// The record commit is Genesis's own bookkeeping, made by a host as well as a person: it runs none of the programs the
+// repository's configuration names (hooks, fsmonitor, signing), and Git variables of the caller's environment never
+// send it to another index or repository.
+test('passes done --commit runs no repository hook and is steered by no Git variable of the environment', async (t) => {
+  const { root, head } = await committedProject(t);
+  const hooks = path.join(root, '.git/planted-hooks');
+  const marker = path.join(root, '.git/hook-ran');
+  await mkdir(hooks);
+  for (const name of ['pre-commit', 'commit-msg', 'post-commit']) {
+    await writeFile(path.join(hooks, name), `#!/bin/sh\ntouch "${marker}"\nexit 1\n`, { mode: 0o755 });
+  }
+  await git(root, ['config', 'core.hooksPath', hooks]);
+  const saved = process.env.GIT_INDEX_FILE;
+  process.env.GIT_INDEX_FILE = path.join(root, '.git/elsewhere-index');
+  try {
+    const result = await recordPassDone({ projectRoot: root, passes: ['test-pass'], commitRecord: true });
+    assert.equal(await git(root, ['rev-parse', 'HEAD']), result.committed);
+    assert.equal(await git(root, ['rev-parse', 'HEAD~1']), head);
+  } finally {
+    if (saved === undefined) delete process.env.GIT_INDEX_FILE;
+    else process.env.GIT_INDEX_FILE = saved;
+  }
+  await assert.rejects(readFile(marker), { code: 'ENOENT' }, 'no hook ran');
+  await assert.rejects(readFile(path.join(root, '.git/elsewhere-index')), { code: 'ENOENT' }, 'no other index written');
 });
 
 // The passes are named, or recognised from the run's request, never both: both at once would leave one ignored.
