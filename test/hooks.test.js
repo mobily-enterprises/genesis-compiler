@@ -791,7 +791,8 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
     GENESIS_TEST_GH_PAT: 'example-pat', GENESIS_TEST_DB_PASS: 'example-pass', GENESIS_TEST_BASIC_AUTH: 'example-auth',
     GENESIS_TEST_COOKIE: 'example-cookie', GENESIS_TEST_PRIVATE: 'example-confidential', GENESIS_TEST_SESSION: 'example-session',
   };
-  const envNames = ['PATH', 'GENESIS_TURN_CONTEXT_ENABLED', 'GENESIS_TEST_API_KEY', 'XDG_SESSION_ID', ...Object.keys(secrets)];
+  const envNames = ['PATH', 'GENESIS_TURN_CONTEXT_ENABLED', 'GENESIS_TEST_API_KEY', 'XDG_SESSION_ID', 'NODE_TLS_REJECT_UNAUTHORIZED',
+    'DATABASE_URL', ...Object.keys(secrets)];
   const previous = Object.fromEntries(envNames.map(name => [name, process.env[name]]));
   t.after(async () => {
     for (const name of envNames) {
@@ -842,6 +843,20 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
     assert.match(diagnostic.stderr, /Resolver failed: \[redacted\]/u);
     assert.doesNotMatch(error.message, /example-private-key/u);
     assert.ok(diagnostic.stderr.startsWith(`Resolver failed: ${Array(9).fill('[redacted]').join(' ')} session 2 x`), diagnostic.stderr);
+    return true;
+  });
+  // 26 Dec 2026 (review): values were replaced one after another in environment order, so the 0 of
+  // NODE_TLS_REJECT_UNAUTHORIZED (its name holds AUTH) went first: every 0 in the text became [redacted], the
+  // connection URL no longer matched and its password reached the diagnostic.
+  delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+  delete process.env.DATABASE_URL;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+  process.env.DATABASE_URL = 'postgres://u:secretpw@db:5430/x';
+  await script("process.stderr.write('Connecting to ' + process.env.DATABASE_URL + ' failed after 0 retries'); process.exit(3);");
+  await assert.rejects(transform(turn('url-failure')), error => {
+    diagnostic = JSON.parse(error.message.slice('GENESIS_HOOK_FAILURE '.length));
+    assert.doesNotMatch(error.message, /secretpw/u);
+    assert.equal(diagnostic.stderr, 'Connecting to [redacted] failed after 0 retries');
     return true;
   });
   await script("process.stdout.write('Recovered context');");
