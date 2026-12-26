@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, appendFile, readFile, writeFile } from 'node:fs/promises';
+import fsPromises, { access, appendFile, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test, { describe, it } from 'node:test';
 import { promisify } from 'node:util';
@@ -466,6 +467,35 @@ test('the run log refuses an event kind named like an inherited property, writin
       (error) => error.code === 'PASS_RUN_EVENT_INVALID' && error.message.startsWith(`${JSON.stringify(kind)} is not an event kind`), kind);
   }
   assert.deepEqual(await Promise.all(files.map((file) => readFile(file, 'utf8'))), before);
+});
+
+// 26 Dec 2026 (security pass): the events were read without following a link, then appended to with appendFile, which
+// follows one, so a link put in the file's place between the read and the append was written through.
+test('the run log appends no event through a link put in the events file\'s place after it was read', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+  const start = await commit(root, 'src/b.js', 'b\n', 'Start');
+  await logPassRunEvent({ projectRoot: root, run: 'review', event: { kind: 'start', request: 'Review the whole app.', startCommit: start, passes: ['review'] } });
+  const eventsFile = path.join(root, '.git/genesis/passes/review.events.jsonl');
+  const outside = path.join(root, '.git/outside.jsonl');
+  await writeFile(outside, 'kept\n');
+  // The link goes in as the log makes its folder, after its read of the events and before its append, as an agent
+  // racing the command could put it: a link there before the read is refused by the read itself.
+  const { mkdir } = fsPromises;
+  let armed = true;
+  fsPromises.mkdir = async (folder, ...rest) => {
+    if (armed && String(folder).endsWith(path.join('genesis', 'passes'))) {
+      armed = false;
+      await rm(eventsFile);
+      await symlink(outside, eventsFile);
+    }
+    return mkdir(folder, ...rest);
+  };
+  syncBuiltinESMExports();
+  t.after(() => { fsPromises.mkdir = mkdir; syncBuiltinESMExports(); });
+  await assert.rejects(logPassRunEvent({ projectRoot: root, run: 'review', event: { kind: 'pass-start', pass: 'review', runKind: 'full', from: start } }),
+    { code: 'FILE_NOT_REGULAR' });
+  assert.equal(armed, false, 'the link went in');
+  assert.equal(await readFile(outside, 'utf8'), 'kept\n');
 });
 
 test('the run log refuses what it cannot place, adds a run\'s fixes up per file, and a new start begins afresh', async (t) => {

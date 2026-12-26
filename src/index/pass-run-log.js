@@ -1,11 +1,11 @@
-import { mkdir, appendFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { runGitText } from './process.js';
-import { readRegularFile, writeFileAtomic } from './utils.js';
+import { appendRegularFile, readRegularFile, writeFileAtomic } from './utils.js';
 
 /** The schema of a pass run's status, which a host reads instead of the Markdown ledger. */
 export const PASS_RUN_SCHEMA = 'genesis.pass-run.v1';
@@ -341,7 +341,7 @@ export async function logPassRunEvent({ projectRoot, rootMode = 'repository', ru
   await mkdir(files.folder, { recursive: true });
   const line = `${JSON.stringify(stored)}\n`;
   if (event.kind === 'start') await writeFileAtomic(files.events, line);
-  else await appendFile(files.events, line);
+  else await appendRegularFile(files.events, line);
   await writeFileAtomic(files.status, `${JSON.stringify(await withHead(root, status, { measure: MEASURED.has(event.kind) }), null, 2)}\n`);
   return { event: stored, status };
 }
