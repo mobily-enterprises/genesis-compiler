@@ -6,7 +6,7 @@ import { GenesisError } from './errors.js';
 import { gitContext, inspectionRoot } from './git.js';
 import { PASSES } from './passes.js';
 import { runGit, runGitText, runPassingOutput } from './process.js';
-import { readRegularFile, writeFileAtomic } from './utils.js';
+import { readRegularFile, refuseLinkedFolders, writeFileAtomic } from './utils.js';
 
 // A deliberate break proves a test that guards a protection which already held: the product is broken on purpose,
 // the test is seen failing, and the break is put back. Each break swaps one exact text that occurs once, is recorded in
@@ -23,8 +23,11 @@ const LOCK_WAIT_MS = 10_000;
 const LOCK_STEP_MS = 25;
 const COPY_BATCH = 32;
 
+// The register's folder is in Git's own directory, which the agent writes: a link in place of it, or of `genesis` above
+// it, is refused, so the register and its lock are never read, written or deleted where the link leads.
 async function breakFiles(root) {
   const folder = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/passes']));
+  await refuseLinkedFolders(path.dirname(folder), folder, 'BREAK_FOLDER_LINKED');
   return { folder, register: path.join(folder, 'breaks.json'), lock: path.join(folder, 'breaks.lock') };
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { constants, existsSync } from 'node:fs';
-import { mkdir, open, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -337,6 +337,31 @@ test('a break or a revert refuses a file that is no regular file, without waitin
   await writeFile(path.join(root, '.git/genesis/passes/breaks.json'), JSON.stringify({ applied: [planted] }));
   await refused(() => revertBreak({ projectRoot: root, id: 'pipe' }));
   assert.deepEqual((await breakStatus({ projectRoot: root })).applied, [planted]);
+});
+
+// 26 Dec 2026 (security pass review): the screenshots and Claude-session folders refused a link in place of their
+// folder in the Git directory, but the break register wrote breaks.json and made and removed breaks.lock wherever a
+// linked `.git/genesis` or `.git/genesis/passes` led.
+test('a break, a revert and the status refuse a register folder that is a link, writing nothing where it points', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const outside = path.join(root, '.git/outside');
+  const genesis = path.join(root, '.git/genesis');
+  for (const [link, target] of [[genesis, outside], [path.join(genesis, 'passes'), outside]]) {
+    await rm(genesis, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+    await mkdir(outside, { recursive: true });
+    await mkdir(path.dirname(link), { recursive: true });
+    await symlink(target, link);
+    for (const [name, work] of [
+      ['apply', () => applyBreak({ projectRoot: root, pass: 'security-pass', ...OWNER_CHECK })],
+      ['revert', () => revertBreak({ projectRoot: root, id: 'owner-check' })],
+      ['status', () => breakStatus({ projectRoot: root })],
+    ]) {
+      await assert.rejects(work(), { code: 'BREAK_FOLDER_LINKED', message: /is a link;.*Remove the link\./u }, `${name} through ${link}`);
+    }
+    assert.deepEqual(await readdir(outside), [], link);
+  }
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
 });
 
 // A break is the agent's JSON: from it Genesis takes the swap alone, never where or for which pass it runs.
