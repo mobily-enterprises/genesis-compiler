@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Genesis reads `genesis/stack.md`, the pass record files and a pass run's
+  events and checklist files only as regular files, opened without following a
+  link and without waiting, and refuses anything else with `FILE_NOT_REGULAR`:
+  a FIFO swapped in for one of them no longer hangs the call, and a link no
+  longer reads what it points at. A project whose `genesis/stack.md` is a link
+  must replace it with the file itself.
+
 ## 1.11.1
 
 - A host that runs passes sets `GENESIS_PASS_HOST=<name>` (with

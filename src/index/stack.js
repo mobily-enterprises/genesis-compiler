@@ -43,7 +43,7 @@ import {
 } from './stack-piece.js';
 import { PASSES } from './passes.js';
 import { STACK_PATH } from './paths.js';
-import { sha256, stableJson, writeFileAtomic } from './utils.js';
+import { readRegularFile, sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
 const STACK_PACKAGE_LINE = /^- `((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)`$/u;
@@ -182,7 +182,7 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
   const location = path.join(projectRoot, STACK_PATH);
   let source;
   try {
-    source = await readFile(location, 'utf8');
+    source = await readRegularFile(location);
   } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
     source = EMPTY_STACK_SOURCE;
@@ -297,7 +297,7 @@ function addedResourcesSummary(addedResources) {
 }
 
 export async function materializeProjectStackContracts({ projectRoot, stackPackages = [] }) {
-  const source = await readFile(path.join(projectRoot, STACK_PATH), 'utf8');
+  const source = await readRegularFile(path.join(projectRoot, STACK_PATH));
   const selected = componentIds(parseSections(source));
   if (selected.length === 0) {
     return { changedFiles: [], diagnostics: [], materializedSections: [] };
@@ -338,7 +338,7 @@ async function readStackWithContractMode(projectRoot, {
   const location = path.join(projectRoot, STACK_PATH);
   let source;
   try {
-    source = await readFile(location, 'utf8');
+    source = await readRegularFile(location);
   } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) {
       throw new GenesisError(

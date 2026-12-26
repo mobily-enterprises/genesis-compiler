@@ -174,6 +174,28 @@ export function normalizeRelative(value) {
   return normalized === '.' ? '' : normalized;
 }
 
+/**
+ * A file's text, read only when it is a regular file: opened without following a link and without waiting, so a FIFO,
+ * device or link put in its place, as an agent writing the working tree could, is refused with FILE_NOT_REGULAR rather
+ * than hanging the read or reading what it points at. A missing file fails as readFile does (ENOENT).
+ */
+export async function readRegularFile(filePath) {
+  const refused = () => new GenesisError('FILE_NOT_REGULAR', `${filePath} is not a regular file; Genesis reads it only as one. Replace it with a regular file.`, { path: filePath });
+  let handle;
+  try {
+    handle = await open(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0) | (fsConstants.O_NONBLOCK || 0));
+  } catch (error) {
+    if (error?.code === 'ELOOP') throw refused();
+    throw error;
+  }
+  try {
+    if (!(await handle.stat()).isFile()) throw refused();
+    return await handle.readFile('utf8');
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
 export async function pathState(filePath) {
   let handle;
   try {

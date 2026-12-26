@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { fail } from './errors.js';
@@ -7,7 +6,7 @@ import { loggedPassRun } from './pass-run-log.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { gitOrEmpty, runGitText, runProcess } from './process.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
-import { stableJson, writeFileAtomic } from './utils.js';
+import { readRegularFile, stableJson, writeFileAtomic } from './utils.js';
 
 // When each pass was last declared finished, committed with the project so every clone and host sees the same record:
 // `{ "<pass id>": { "lastRun": "<UTC time>" } }`, and the Master pass's with the passes it ran,
@@ -61,7 +60,7 @@ const passList = (value, known = null) => Array.isArray(value) && value.length >
 async function readRecordFile(root, file) {
   let source;
   try {
-    source = await readFile(path.join(root, file), 'utf8');
+    source = await readRegularFile(path.join(root, file));
   } catch (error) {
     if (error?.code === 'ENOENT') return {};
     throw error;

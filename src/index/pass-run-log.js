@@ -1,11 +1,11 @@
-import { mkdir, readFile, appendFile } from 'node:fs/promises';
+import { mkdir, appendFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { runGitText } from './process.js';
-import { writeFileAtomic } from './utils.js';
+import { readRegularFile, writeFileAtomic } from './utils.js';
 
 /** The schema of a pass run's status, which a host reads instead of the Markdown ledger. */
 export const PASS_RUN_SCHEMA = 'genesis.pass-run.v1';
@@ -92,7 +92,7 @@ async function runFiles(root, run) {
 
 async function readEvents(file) {
   let text;
-  try { text = await readFile(file, 'utf8'); } catch (error) {
+  try { text = await readRegularFile(file); } catch (error) {
     if (error?.code === 'ENOENT') return [];
     throw error;
   }
@@ -351,7 +351,7 @@ const MARKS = { ' ': 'to-do', '~': 'built', x: 'done', X: 'done' };
 // are done; null where the pass has no such file, as when its checklist is the host's own plan.
 async function passChecklist(folder, pass) {
   let text;
-  try { text = await readFile(path.join(folder, `${pass}.md`), 'utf8'); } catch (error) {
+  try { text = await readRegularFile(path.join(folder, `${pass}.md`)); } catch (error) {
     if (error?.code === 'ENOENT') return null;
     throw error;
   }
