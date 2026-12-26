@@ -277,12 +277,13 @@ export async function passRecordStart(root, pass, entry) {
 // The commit in HEAD's history that carries an entry holding no commit: the newest commit whose change to the record
 // file adds the entry's text, as Genesis writes it, while HEAD's file holds that text; null otherwise, as before the
 // entry is committed. Git's pickaxe finds the newest commit that changed how often the file holds that text, which is
-// the one that added it while HEAD holds it.
+// the one that added it while HEAD holds it. It searches the file's own text: no textconv filter the repository's
+// attributes and config name runs.
 async function carrierCommit(root, id, entry, headText) {
   const file = passRecordPath(id);
   const text = stableJson({ [id]: entry }).slice(2, -3);
   if (!(await headText(file)).includes(text)) return null;
-  return (await gitOrEmpty(root, ['log', '-1', '--format=%H', `-S${text}`, 'HEAD', '--', file])) || null;
+  return (await gitOrEmpty(root, ['log', '-1', '--format=%H', '--no-textconv', `-S${text}`, 'HEAD', '--', file])) || null;
 }
 
 // Whether HEAD's history holds a commit, by its full id: the merge base of a commit with HEAD is that commit exactly

@@ -68,6 +68,11 @@ test('a kept screenshot names its commit, is refused for uncommitted work, and g
   const cliList = JSON.parse((await runCliInProcess(['shots', 'list', '--json', '--project-root', root])).stdout);
   assert.deepEqual(cliList.valid.map(({ name }) => name), [current.name]);
   assert.match((await runCliInProcess(['shots', 'remove', '--project-root', root])).stderr, /CLI_SHOTS_ACTION_REQUIRED/u);
+  // 26 Dec 2026 (security pass): an action named like a property every object inherits passed for one and fell
+  // through to prune.
+  for (const action of ['constructor', 'valueOf', 'toString']) {
+    assert.match((await runCliInProcess(['shots', action, '--project-root', root])).stderr, /CLI_SHOTS_ACTION_REQUIRED/u, action);
+  }
   // As text: list names each valid picture and counts the stale ones, prune names what it removed or says it removed
   // nothing.
   await writeFile(path.join(path.dirname(current.path), 'notes.png'), PNG);

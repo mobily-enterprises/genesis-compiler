@@ -50,8 +50,11 @@ async function renderContext(projectRoot, sessionId, scope, parentSessionIds = [
     return result.stdout.trimEnd();
   } catch (error) {
     let stderr = String(error.stderr || "");
+    // The value of any variable whose name says it may hold a secret: keys, tokens, passwords, credentials, connection
+    // URLs and DSNs, personal access tokens, auth, cookies and sessions. PAT and SESSION only as whole parts of the
+    // name, so PATH and the session's own XDG_SESSION_ID are no secrets.
     for (const [name, value] of Object.entries(process.env)) {
-      if (value && /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|DSN|DATABASE_URL)/iu.test(name)) {
+      if (value && /KEY|TOKEN|SECRET|PASS|CREDENTIAL|DSN|URL|URI|AUTH|COOKIE|PRIVATE|(?:^|_)PAT(?:_|$)|(?:^|_)SESSION$/iu.test(name)) {
         stderr = stderr.replaceAll(value, "[redacted]");
       }
     }

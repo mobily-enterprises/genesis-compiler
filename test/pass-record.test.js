@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -9,7 +9,7 @@ import { generatePrompt, inspectPasses, logPassRunEvent, recordPassDone } from '
 import { inspectPassRecord, passRecordPath, passRecordStarts } from '../src/index/pass-record.js';
 import { requestedPasses } from '../src/index/prompt.js';
 import { MASTER_PASS, PASSES } from '../src/index/passes.js';
-import { countedWork, runCliInProcess, testProject } from './helpers.js';
+import { countedWork, plantTextconv, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const git = async (root, args) => (await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root })).stdout.trim();
@@ -157,6 +157,18 @@ test('a pass recorded without --at holds only its time, and counts from the comm
   await recordPassDone({ projectRoot: root, passes: ['deslop'], now: new Date(Date.parse(written.lastRun) + 60_000) });
   const again = await commitAll(root, 'Pass finished: Deslop, again');
   assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, again), commitsSince: 0 });
+});
+
+// 26 Dec 2026 (security pass): finding the commit that carries an entry ran the textconv program of a diff driver the
+// repository names for the record file, and searched its output. Genesis's search reads the record itself.
+test('the commit that carries an entry is found with no textconv program the repository names', { skip: process.platform === 'win32' && 'the planted program is a shell script' }, async (t) => {
+  const { root } = await committedProject(t);
+  const marker = await plantTextconv(root, '*.json');
+  await done(root, ['deslop']);
+  const record = await commitAll(root, 'Pass finished: Deslop');
+  await commitAll(root, 'Later work');
+  assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, record), commitsSince: 1 });
+  await assert.rejects(access(marker), { code: 'ENOENT' });
 });
 
 test('a squash that folds the work and its record into one commit marks that squash', async (t) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import { access, appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test, { describe, it } from 'node:test';
 import { promisify } from 'node:util';
@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { inspectPassRun, logPassRunEvent, PASS_RUN_SCHEMA } from '../src/index.js';
 import { foldPassRunEvents } from '../src/index/pass-run-log.js';
 import { MASTER_PASS } from '../src/index/passes.js';
-import { countedWork, runCliInProcess, testProject } from './helpers.js';
+import { countedWork, plantTextconv, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const git = async (root, args) => (await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root })).stdout.trim();
@@ -215,6 +215,26 @@ test('the status counts settled passes honestly against HEAD and says plainly wh
   status = await inspectPassRun({ projectRoot: root });
   assert.equal(status.passes.find(({ id }) => id === 'review').behindBy.commits, 2);
   assert.equal(status.counts.settledAtHead, 0);
+});
+
+// 26 Dec 2026 (security pass): measuring how far behind a pass is ran the textconv program of a diff driver the
+// repository names, and counted the lines of its output. Genesis's count reads the files.
+test('a pass\'s behindBy runs no textconv program the repository names, and counts the files\' own lines', { skip: process.platform === 'win32' && 'the planted program is a shell script' }, async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+  await git(root, ['add', '-A']);
+  await git(root, ['commit', '-q', '-m', 'Start']);
+  const start = await git(root, ['rev-parse', 'HEAD']);
+  const marker = await plantTextconv(root, '*.js');
+  const log = async (event) => (await logPassRunEvent({ projectRoot: root, run: 'review', event })).status;
+  await log({ kind: 'start', request: 'Review the whole app.', startCommit: start, passes: ['review'] });
+  await log({ kind: 'pass-start', pass: 'review', runKind: 'full', from: start });
+  await log({ kind: 'pass-end', pass: 'review', runKind: 'full', to: start, itemsTotal: 1, itemsDone: 1 });
+  await commit(root, 'src/a.js', 'a changed\n', 'A change');
+  await commit(root, 'src/new.js', 'new\n', 'A new file');
+  const status = await log({ kind: 'settled', pass: 'review', seenThrough: start });
+  assert.deepEqual(status.passes[0].behindBy, { commits: 2, lines: 3 });
+  assert.deepEqual((await inspectPassRun({ projectRoot: root, run: 'review' })).passes[0].behindBy, { commits: 2, lines: 3 });
+  await assert.rejects(access(marker), { code: 'ENOENT' });
 });
 
 // 23 Dec 2026: a pass's run ended while another of its runs was open, and `pass-end` closed the pass's latest run
@@ -433,6 +453,21 @@ test('a logged step measures behindBy only on settled, pass-end and end, and ins
 // 24 Dec 2026 (test pass): no test refused a run Genesis does not know, an event before the run's start or a message
 // that is not text, or proved that a run's fixes add up per file and that a new start begins the run's files afresh.
 // Each step is a subtest, so a break of one fails that step and the rest still run.
+// 26 Dec 2026 (security pass): an event kind named like a property every object inherits (`toString`, `constructor`,
+// `__proto__`) was looked up among the kinds as if Genesis knew it, and logged with no field checked.
+test('the run log refuses an event kind named like an inherited property, writing nothing', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+  const start = await commit(root, 'src/b.js', 'b\n', 'Start');
+  await logPassRunEvent({ projectRoot: root, run: 'review', event: { kind: 'start', request: 'Review the whole app.', startCommit: start, passes: ['review'] } });
+  const files = ['review.events.jsonl', 'review.json'].map((name) => path.join(root, '.git/genesis/passes', name));
+  const before = await Promise.all(files.map((file) => readFile(file, 'utf8')));
+  for (const kind of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+    await assert.rejects(logPassRunEvent({ projectRoot: root, run: 'review', event: { kind, pass: 'review' } }),
+      (error) => error.code === 'PASS_RUN_EVENT_INVALID' && error.message.startsWith(`${JSON.stringify(kind)} is not an event kind`), kind);
+  }
+  assert.deepEqual(await Promise.all(files.map((file) => readFile(file, 'utf8'))), before);
+});
+
 test('the run log refuses what it cannot place, adds a run\'s fixes up per file, and a new start begins afresh', async (t) => {
   const root = await testProject(t, { files: { 'src/a.js': 'a\n', 'src/b.js': 'b\n' } });
   const start = await commit(root, 'src/c.js', 'c\n', 'Start');

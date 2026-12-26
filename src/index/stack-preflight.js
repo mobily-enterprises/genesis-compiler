@@ -39,11 +39,11 @@ export function missingStackResources({ environment, resources = [] } = {}) {
   });
 }
 
+// The names a resource binds a semantic to: its own bindings only, so a semantic such as `constructor` is not taken
+// for one every object inherits.
 function boundNames(resource, semantic) {
-  return [...new Set([
-    resource.optionalBindings[semantic],
-    ...resource.environmentAlternatives.map(({ bindings }) => bindings[semantic]),
-  ].filter(Boolean))];
+  return [...new Set([resource.optionalBindings, ...resource.environmentAlternatives.map(({ bindings }) => bindings)]
+    .filter((bindings) => Object.hasOwn(bindings, semantic)).map((bindings) => bindings[semantic]))];
 }
 
 /**
