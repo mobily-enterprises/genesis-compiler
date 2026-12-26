@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { indexCodebase } from '../src/index.js';
+import { extractCodeIndexes } from '../src/index/code-indexers/ast-grep.js';
+import { sha256 } from '../src/index/utils.js';
 import { symbolStart, testProject } from './helpers.js';
 
 test('public interfaces retain complete Unicode-safe declarations across every existing language family', async t => {
@@ -46,3 +51,24 @@ test('public interfaces retain complete Unicode-safe declarations across every e
     for (const [name, kind] of fixture.kinds || []) assert.equal(symbols.find(symbol => symbol.name === name)?.kind, kind, name);
   });
 });
+
+// A source file is project text up to 4 MiB, so the lists that name its exports and a Vue file's script blocks are
+// found in time that grows with it: `export{`, `module.exports={` or `<script ` repeated without closing took over 10 s
+// each at a few hundred KB, as regular expressions that rescanned the rest of the file from every opening, and at the
+// size cap stalled the worker past its timeout. The lists and blocks before them are still read.
+for (const [name, source, expected] of [
+  ['a.js', `function load() {}\nfunction hidden() {}\nexport { load };\n${'export{'.repeat(45_000)}`, [['load', 'public'], ['hidden', 'internal']]],
+  ['b.js', `function load() {}\nfunction hidden() {}\nmodule.exports = { load };\n${'module.exports={'.repeat(28_000)}`, [['load', 'public'], ['hidden', 'internal']]],
+  ['c.vue', `<template><p/></template>\n<script>\nexport function save() {}\n</script>\n${'<script '.repeat(40_000)}`, [['save', 'public']]],
+]) {
+  test(`${name} with lists or script tags that never close is indexed in linear time`, async t => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-unclosed-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    await writeFile(path.join(root, name), source);
+    const started = Date.now();
+    const result = await extractCodeIndexes({ indexers: ['javascript'], files: [{ path: name, hash: sha256(source), mode: 0o100644 }], projectRoot: root });
+    assert.ok(Date.now() - started < 8000, `indexed in ${Date.now() - started} ms`);
+    const [file] = result.contributions.flatMap(contribution => contribution.files);
+    assert.deepEqual(file.functions.map(entry => [entry.name, entry.visibility]), expected);
+  });
+}

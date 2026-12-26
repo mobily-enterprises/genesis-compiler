@@ -4,7 +4,6 @@ const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const IGNORE_LINE = /^- Ignore `([^`]+)`[ \t]*$/u;
 const MATCH_LINE = /^- Match `([^`]+)` as `([^`]+)`: `([^`]+)\/\*\*`[ \t]*$/u;
 const FALLBACK_LINE = /^- Fallback `([^`]+)` as `([^`]+)`[ \t]*$/u;
-const REGEXP_SPECIAL = /[.+^${}()|[\]\\]/u;
 const compiledGlobPatterns = new Map();
 
 function invalid(piecePath, message, code = 'STACK_PIECE_INVALID') {
@@ -52,32 +51,70 @@ function regionIdentity(id, title, piecePath) {
   return { id, title: title.trim() };
 }
 
-function globExpression(pattern) {
+// A City glob's steps: a literal character, `*` (text within one folder),
+// `**/` (any number of whole folders) or any other `**` (any text).
+const NAME_TEXT = Symbol('name text');
+const FOLDERS = Symbol('folders');
+const ANY_TEXT = Symbol('any text');
+
+function globSteps(pattern) {
   if (compiledGlobPatterns.has(pattern)) return compiledGlobPatterns.get(pattern);
-  let expression = '^';
+  const steps = [];
   for (let index = 0; index < pattern.length; index += 1) {
-    const character = pattern[index];
-    if (character === '*' && pattern[index + 1] === '*') {
-      if (pattern[index + 2] === '/') {
-        expression += '(?:[^/]+/)*';
-        index += 2;
-      } else {
-        expression += '.*';
-        index += 1;
-      }
-    } else if (character === '*') {
-      expression += '[^/]*';
+    if (pattern[index] === '*' && pattern[index + 1] === '*') {
+      const folders = pattern[index + 2] === '/';
+      steps.push(folders ? FOLDERS : ANY_TEXT);
+      index += folders ? 2 : 1;
     } else {
-      expression += REGEXP_SPECIAL.test(character) ? `\\${character}` : character;
+      steps.push(pattern[index] === '*' ? NAME_TEXT : pattern[index]);
     }
   }
-  const compiled = new RegExp(`${expression}$`, 'u');
-  compiledGlobPatterns.set(pattern, compiled);
-  return compiled;
+  compiledGlobPatterns.set(pattern, steps);
+  return steps;
+}
+
+// Follows every way the pattern can read the path at once, one path character
+// at a time, so a match costs the path's length times the pattern's: a regular
+// expression backtracks through every split of the path between several `**`,
+// and a project's glob reaches every indexed path.
+function globMatches(steps, filePath) {
+  // at[step]: the path read so far can be followed by `step`; inFolder[step]:
+  // it ends inside a folder name of the `**/` at `step`.
+  let at = new Uint8Array(steps.length + 1);
+  let inFolder = new Uint8Array(steps.length);
+  let nextAt = new Uint8Array(steps.length + 1);
+  let nextInFolder = new Uint8Array(steps.length);
+  // A wildcard may match nothing, so reaching it also reaches the step after.
+  const reach = (positions, step) => {
+    for (let index = step; !positions[index]; index += 1) {
+      positions[index] = 1;
+      if (index === steps.length || typeof steps[index] === 'string') break;
+    }
+  };
+  reach(at, 0);
+  for (let index = 0; index < filePath.length; index += 1) {
+    const character = filePath[index];
+    nextAt.fill(0);
+    nextInFolder.fill(0);
+    for (let step = 0; step < steps.length; step += 1) {
+      if (inFolder[step]) {
+        if (character === '/') reach(nextAt, step);
+        else nextInFolder[step] = 1;
+      }
+      if (!at[step]) continue;
+      const kind = steps[step];
+      if (kind === ANY_TEXT || (kind === NAME_TEXT && character !== '/')) reach(nextAt, step);
+      else if (kind === FOLDERS) { if (character !== '/') nextInFolder[step] = 1; }
+      else if (kind === character) reach(nextAt, step + 1);
+    }
+    [at, nextAt] = [nextAt, at];
+    [inFolder, nextInFolder] = [nextInFolder, inFolder];
+  }
+  return at[steps.length] === 1;
 }
 
 export function cityPathExcluded(filePath, exclusions = []) {
-  return exclusions.some((pattern) => globExpression(pattern).test(filePath));
+  return exclusions.some((pattern) => globMatches(globSteps(pattern), filePath));
 }
 
 /**
