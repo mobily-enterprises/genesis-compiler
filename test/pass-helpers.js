@@ -43,3 +43,14 @@ export const refused = (code) => (error) => {
   assert.equal(error.refused, true, `${code} is a refusal`);
   return true;
 };
+
+/**
+ * Vibe64's Save, as Genesis meets it: HEAD's tree as one new commit on a new saved version of `since` (same tree, new
+ * parent and id), and HEAD moved to it, so every commit after `since` leaves HEAD's history. The new commit's id.
+ */
+export async function save(root, since) {
+  const saved = await git(root, ['commit-tree', `${since}^{tree}`, '-p', since, '-m', 'The saved version']);
+  const commit = await git(root, ['commit-tree', 'HEAD^{tree}', '-p', saved, '-m', 'Save']);
+  await git(root, ['reset', '-q', '--soft', commit]);
+  return commit;
+}

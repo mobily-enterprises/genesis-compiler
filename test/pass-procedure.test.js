@@ -8,7 +8,8 @@ import { abandonPass, finishPass } from '../src/index/pass-finish.js';
 import { passQueueAdd, passQueueNext } from '../src/index/pass-queue.js';
 import { passStatus } from '../src/index/pass-state.js';
 import { writePassStep } from '../src/index/pass-steps.js';
-import { git, passProject, refused } from './pass-helpers.js';
+import { passReviewPrompt } from '../src/index/pass-verify.js';
+import { git, passProject, refused, save } from './pass-helpers.js';
 
 // The procedure end to end, through every piece: a queue whose finishes start the next pass and whose last records the
 // Master pass. Each piece's own refusals are tested in its own file.
@@ -66,5 +67,35 @@ test('a verify: end queue whose every pass finished records the Master pass with
   const added = JSON.parse(await readFile(path.join(root, 'genesis/passes-added.json'), 'utf8'));
   assert.deepEqual(added['master-pass'].passes, ['review']);
   assert.equal(added['master-pass'].commit, finished.recordCommit);
+  assert.match(await git(root, ['log', '-1', '--format=%s']), /^Pass finished: Master pass/u);
+});
+
+// 26 Dec 2026 (racing on sas): Vibe64's Save rewrote the UX pass's record commit (same tree, new parent) before the
+// Deslop pass finished, and recording the Master pass refused the stored id as not in HEAD's history, so the queue
+// never completed. A stored id a Save rewrote stands for the commit in HEAD's history that carries the pass's entry.
+test('a Save that rewrites a finished pass\'s record commit, and the next run\'s start, leaves the queue to record the Master pass at the rewritten commit', async (t) => {
+  const { root, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const base = await head(root);
+  await passQueueAdd({ ...at, passes: ['deslop', 'review'], scope: 'whole', verify: 'end' });
+  assert.equal((await passQueueNext(at)).run.pass, 'review');
+  await readFixReview(at, root);
+  await writePassStep({ ...at, step: 'verified', checkpoint: true });
+  const first = await finishPass(at);
+  assert.equal(first.next.pass, 'deslop');
+  assert.equal((await passStatus(at)).run.startCommit, first.recordCommit);
+
+  const saved = await save(root, base);
+  assert.notEqual(saved, first.recordCommit);
+  // The open run started at the commit the Save rewrote: it reviews from the commit the Save made of it.
+  assert.deepEqual(await passReviewPrompt(at), { from: saved, through: saved, prompts: [], nothing: true });
+  await readFixReview(at, root);
+  await verifiedByHost(at, root);
+  const last = await finishPass(at);
+  assert.equal(last.recorded, true);
+  const added = JSON.parse(await readFile(path.join(root, 'genesis/passes-added.json'), 'utf8'));
+  assert.deepEqual(added['master-pass'].passes, ['review', 'deslop']);
+  assert.equal(added['master-pass'].commit, last.recordCommit);
+  assert.equal(added.review.commit, saved);
+  assert.equal(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')).deslop.commit, last.recordCommit);
   assert.match(await git(root, ['log', '-1', '--format=%s']), /^Pass finished: Master pass/u);
 });

@@ -152,6 +152,12 @@ export function unknownRecordMessage(unknown) {
  * commit are recorded; the Master pass itself, with the passes that ran, only when every one of them has one, at the
  * last pass's commit; the others keep the entries they had (`notRecorded`). Without such a status or `seen`, every
  * pass counts from one mark, `at` or the commit that carries the record.
+ *
+ * Vibe64's Save rewrites the commits since the last Save into one (same tree, new parent and id), so a stored id may
+ * have left HEAD's history while the content it marked is still there. A seen-through commit HEAD's history no longer
+ * holds stands for the commit in HEAD's history that carries that pass's entry, and an `at` for the commit a Save made
+ * of it (rewrittenCommit); either is refused PASS_RECORD_COMMIT_INVALID only when neither is there. No old-to-new
+ * mapping is taken: the record entries are the one source of truth.
  * @returns the passes recorded (the Master pass first), their time, `commit`, the commit each counts from where it is
  * known (`at`, or the commit Genesis made), `committed`, the commit Genesis made or null, `notRecorded`, `skipped`,
  * and the files changed
@@ -170,7 +176,7 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   if (format.status !== 'current') {
     fail('PASS_RECORD_PROJECT_REQUIRED', `Passes are recorded in a current Genesis project; this one is ${format.status} (next action: ${format.action}).`);
   }
-  await inspectPassRecord(root);
+  const { record } = await inspectPassRecord(root);
   if (seen !== null && at !== null) fail('PASS_RECORD_COMMIT_INVALID', 'Give each pass its seen-through commit with --seen, or one commit for all with --at, not both.');
   const commit = at === null ? null : await atCommit(root, at);
   const lastRun = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
@@ -192,11 +198,23 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   // Each distinct seen-through commit is looked up once: passes that found nothing settle where the one before them did.
   const found = new Map();
   const lookup = (value) => {
-    if (!found.has(value)) found.set(value, atCommit(root, value));
+    if (!found.has(value)) found.set(value, historyCommit(root, value));
     return found.get(value);
   };
+  const headText = headTexts(root);
+  // A seen-through commit HEAD's history no longer holds, as Vibe64's Save rewrites the commits since the last Save into
+  // one, stands for the commit in HEAD's history that carries the pass's entry; refused only when neither is there.
+  const seenCommit = async (id) => {
+    const commit = await lookup(seenThrough[id]) || (record[id] && await carrierCommit(root, id, record[id], headText));
+    if (!commit) {
+      fail('PASS_RECORD_COMMIT_INVALID', `${id}'s seen-through commit ${JSON.stringify(seenThrough[id])} is not a commit in `
+        + `HEAD's history, and no commit in HEAD's history carries the ${id} entry of ${passRecordPath(id)}; give ${id} `
+        + `a commit that is with --seen ${id}=<commit> (git log lists them), or leave it out.`);
+    }
+    return commit;
+  };
   const commits = new Map();
-  for (const id of counted) commits.set(id, seenThrough ? await lookup(seenThrough[id]) : null);
+  for (const id of counted) commits.set(id, seenThrough ? await seenCommit(id) : null);
   const entryOf = (id) => (seenThrough ? { lastRun, commit: commits.get(id) } : { lastRun, ...mark });
   const entries = [
     ...(master && notRecorded.length === 0 && ran.length > 0
@@ -236,8 +254,10 @@ async function commitPassRecord(root, recorded, commit, files) {
   // fsmonitor, signing), and no Git variable of the caller's environment sends it to another index or repository. The
   // commit is unsigned even where the person signs every commit, as a repository's own configuration could name the
   // signing program; the person's identity and their other global settings still apply.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !GIT_LOCATION_VARIABLES.has(key)));
-  const git = (args) => runProcess('git', [...GIT_SAFETY_CONFIG, ...args], { cwd: root, env, code: 'PASS_RECORD_COMMIT_FAILED' });
+  // Nor does the commit start Git's automatic maintenance, which detaches and would pack objects while the caller goes on.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !GIT_LOCATION_VARIABLES.has(key)
+    && !/^GIT_CONFIG_(?:KEY|VALUE)_\d+$/u.test(key)));
+  const git = (args) => runProcess('git', [...GIT_SAFETY_CONFIG, ...NO_AUTO_MAINTENANCE, ...args], { cwd: root, env, code: 'PASS_RECORD_COMMIT_FAILED' });
   await refuseFilteredRecord(root, files);
   await git(['add', '--', ...files]);
   await git(['commit', '--quiet', '--no-verify', '--message', message, '--only', '--', ...files]);
@@ -256,19 +276,56 @@ async function refuseFilteredRecord(root, files) {
   }
 }
 
-// The Git variables that choose which repository, index or objects a command acts on, or add configuration.
+const NO_AUTO_MAINTENANCE = ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0'];
+
+// The Git variables that choose which repository, index or objects a command acts on, or add configuration (with
+// GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n>, which go with GIT_CONFIG_COUNT).
 const GIT_LOCATION_VARIABLES = new Set([
   'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
   'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT',
 ]);
 
-// The full id of the commit `--at` names, which HEAD's history must hold.
+// The full id of the commit `value` names while HEAD's history holds it, or ''.
+async function historyCommit(root, value) {
+  const commit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${value}^{commit}`]);
+  return commit && await inHeadHistory(root, commit) ? commit : '';
+}
+
+// The full id of the commit `--at` names, which HEAD's history must hold, or the commit a Save made of it.
 async function atCommit(root, at) {
-  const commit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${at}^{commit}`]);
-  if (!commit || !await inHeadHistory(root, commit)) {
+  const commit = await rewrittenCommit(root, at);
+  if (!commit) {
     fail('PASS_RECORD_COMMIT_INVALID', `${JSON.stringify(at)} is not a commit in HEAD's history; name one that is with --at (git log lists them), or leave --at out to count from the commit that carries the record.`);
   }
   return commit;
+}
+
+/**
+ * The commit in HEAD's history that a stored commit id stands for, as Vibe64's Save rewrites the commits since the
+ * last Save into one (same tree, new parent and id): the id itself while HEAD's history holds it; otherwise the newest
+ * commit of HEAD's first-parent history since the two histories part that has its tree, the commit the Save made of
+ * it; otherwise, with `base`, the commit where they part, the saved version it grew from; null when Git has no such
+ * commit or HEAD's history shares none of its history. The walk covers only the commits since they part.
+ */
+export async function rewrittenCommit(root, value, { base = false } = {}) {
+  const commit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${value}^{commit}`]);
+  const parted = commit && await gitOrEmpty(root, ['merge-base', commit, 'HEAD']);
+  if (!parted) return null;
+  if (parted === commit) return commit;
+  const tree = await runGitText(root, ['rev-parse', `${commit}^{tree}`]);
+  const same = (await runGitText(root, ['log', '--first-parent', '--format=%H %T', `${parted}..HEAD`])).split('\n')
+    .find((line) => line.endsWith(` ${tree}`));
+  return same ? same.slice(0, same.indexOf(' ')) : base ? parted : null;
+}
+
+/**
+ * Whether a run since `commit` counted from the pass's entry as it is: `commit` is the one the entry names, or, for an
+ * entry naming none, the record file at `commit` holds the entry, as the commit that carried it does. A run whose start
+ * a Save rewrote still counts from the pass's last record so.
+ */
+export async function countedFromEntry(root, commit, id, entry) {
+  if (Object.hasOwn(entry, 'commit')) return entry.commit === commit;
+  return (await gitOrEmpty(root, ['show', `${commit}:${passRecordPath(id)}`])).includes(entryText(id, entry));
 }
 
 /**
@@ -281,16 +338,19 @@ async function atCommit(root, at) {
  * @returns {Promise<Map<string, { commit: string, commitsSince: number } | null>>} by pass id
  */
 export async function passRecordStarts(root, entries) {
-  const atHead = new Map();
-  const headText = (file) => {
-    if (!atHead.has(file)) atHead.set(file, gitOrEmpty(root, ['show', `HEAD:${file}`]));
-    return atHead.get(file);
-  };
-  const marks = await Promise.all(entries.map(async ([id, entry]) => [id, !entry ? null
+  const headText = headTexts(root);
+  const marks = await Promise.all(entries.map(async ([id, entry]) => [id, entry, !entry ? null
     : Object.hasOwn(entry, 'commit') ? entry.commit : await carrierCommit(root, id, entry, headText)]));
-  const distinct = [...new Set(marks.map(([, commit]) => commit).filter(Boolean))];
+  const distinct = [...new Set(marks.map(([, , commit]) => commit).filter(Boolean))];
   const found = new Map(await Promise.all(distinct.map(async (commit) => [commit, await commitSince(root, commit)])));
-  return new Map(marks.map(([id, commit]) => [id, commit ? found.get(commit) : null]));
+  return new Map(await Promise.all(marks.map(async ([id, entry, commit]) => {
+    const start = commit ? found.get(commit) : null;
+    if (start || !commit || !Object.hasOwn(entry, 'commit')) return [id, start];
+    // The commit the entry names left HEAD's history, as a Save rewrites it: the pass counts from the commit that
+    // carries the entry.
+    const carrier = await carrierCommit(root, id, entry, headText);
+    return [id, carrier ? await commitSince(root, carrier) : null];
+  })));
 }
 
 /** Where one pass's run since its last completed one starts, as passRecordStarts finds it. */
@@ -305,9 +365,21 @@ export async function passRecordStart(root, pass, entry) {
 // attributes and config name runs.
 async function carrierCommit(root, id, entry, headText) {
   const file = passRecordPath(id);
-  const text = stableJson({ [id]: entry }).slice(2, -3);
+  const text = entryText(id, entry);
   if (!(await headText(file)).includes(text)) return null;
   return (await gitOrEmpty(root, ['log', '-1', '--format=%H', '--no-textconv', `-S${text}`, 'HEAD', '--', file])) || null;
+}
+
+// An entry's text, as Genesis writes it in the record file.
+const entryText = (id, entry) => stableJson({ [id]: entry }).slice(2, -3);
+
+// Each record file's text at HEAD, read once.
+function headTexts(root) {
+  const atHead = new Map();
+  return (file) => {
+    if (!atHead.has(file)) atHead.set(file, gitOrEmpty(root, ['show', `HEAD:${file}`]));
+    return atHead.get(file);
+  };
 }
 
 // Whether HEAD's history holds a commit, by its full id: the merge base of a commit with HEAD is that commit exactly

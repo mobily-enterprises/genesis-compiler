@@ -7,7 +7,7 @@ import {
   appendFinding, appendLedger, appendStep, appendTicks, passStatus, readSteps, runFolder, treeHash, writeJson, writeQueue,
 } from '../src/index/pass-state.js';
 import { writePassStep } from '../src/index/pass-steps.js';
-import { commitAll, git, passProject, refused } from './pass-helpers.js';
+import { commitAll, git, passProject, refused, save } from './pass-helpers.js';
 
 // An open run of `pass` over `files`, as start would leave it: the ledger, the started marker, then run.json.
 async function openTestRun({ root, stateDir }, { pass = 'deslop', files = ['src/a.js'], queueId = null } = {}) {
@@ -145,4 +145,22 @@ test('a checkpoint verifies every pass of a verify: end queue but its last', asy
   assert.match(last.message, /a checkpoint is for every pass of a verify: end queue but its last/u);
   await writeQueue(stateDir, { ...queue, verify: 'each' });
   await assert.rejects(writePassStep({ ...at, pass: 'review', step: 'verified', checkpoint: true }), refused('PASS_STEP_UNPROVEN'));
+});
+
+// 26 Dec 2026: a Save mid-run folded the run's start commit and its work into one commit; the review marker names the
+// saved version the run grew from as where the review began, never a commit HEAD's history no longer holds.
+test('the review marker of a run whose start commit a Save folded away names the version the run grew from', async (t) => {
+  const project = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { root, at } = project;
+  const base = await head(root);
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 2;\n');
+  await commitAll(root, 'Before the run');
+  const { folder } = await openTestRun(project);
+  await readAll(root, folder);
+  await writePassStep({ ...at, step: 'fixed' });
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 3;\n');
+  await commitAll(root, 'The run\'s work');
+  const saved = await save(root, base);
+  const reviewed = await writePassStep({ ...at, step: 'reviewed', through: saved });
+  assert.deepEqual(reviewed.step.evidence, { through: saved, from: base });
 });

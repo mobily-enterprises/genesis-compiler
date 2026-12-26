@@ -10,7 +10,7 @@ import { recordProjectPassDone } from '../src/index/pass-record.js';
 import {
   appendLedger, appendStep, appendTicks, passStatus, readQueue, runFolder, treeHash, writeJson, writeQueue,
 } from '../src/index/pass-state.js';
-import { commitAll, git, passProject, refused } from './pass-helpers.js';
+import { commitAll, git, passProject, refused, save } from './pass-helpers.js';
 
 // An open run of `pass` over src/a.js, as start leaves it: run.json last, src/a.js unread and the started marker.
 async function openRunOf(stateDir, root, { pass = 'deslop', scope = { kind: 'whole' }, queueId = null } = {}) {
@@ -119,6 +119,22 @@ test('a run since the pass\'s own record is recorded, and its queue item is mark
   assert.equal(finished.recorded, true);
   assert.equal(finished.recordCommit, await git(root, ['rev-parse', 'HEAD']));
   assert.deepEqual((await readQueue(stateDir)).items, [{ pass: 'deslop', state: 'finished', runId: 'deslop-20261226T050000Z', recordCommit: finished.recordCommit }]);
+});
+
+// 26 Dec 2026: Vibe64's Save folded the commit a run since the pass's record started from into one commit with later
+// work. The run still counts from the pass's last record, the entry that commit carried, so it is recorded.
+test('a run since the pass\'s own record is recorded after a Save folds the commit it started from', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const base = await git(root, ['rev-parse', 'HEAD']);
+  const { committed } = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: ['deslop'], commitRecord: true, now: new Date('2026-01-01T00:00:00Z') });
+  const { folder } = await openRunOf(stateDir, root, { scope: { kind: 'since', since: committed } });
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 2;\n');
+  await commitAll(root, 'The run\'s work');
+  await save(root, base);
+  await throughVerified(folder, root);
+  const finished = await finishPass({ ...at, pass: 'deslop' });
+  assert.equal(finished.recorded, true);
+  assert.equal(finished.recordCommit, await git(root, ['rev-parse', 'HEAD']));
 });
 
 test('abandon needs a pass, a reason and an open run, and moves the run aside without a record', async (t) => {

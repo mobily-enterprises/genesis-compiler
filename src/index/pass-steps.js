@@ -1,5 +1,5 @@
 import {
-  appendStep, checkedBy, historyCommit, openRun, passContext, passSteps, PASS_STEPS, readQueue, refuse, treeHash,
+  appendStep, checkedBy, historyCommit, openRun, passContext, passSteps, PASS_STEPS, readQueue, refuse, runStartCommit, treeHash,
 } from './pass-state.js';
 
 // The markers of steps 3 to 5, each written once its proof holds. Read is written by the ticks that settle the ledger,
@@ -79,7 +79,7 @@ export async function writePassStep({
     if (through === undefined || through === null) refuse('PASS_STEP_UNPROVEN', `Name the commit the review went through: review through HEAD, ${short(state.head)}.`);
     const commit = await historyCommit(root, through, '--through');
     if (commit !== state.head) refuse('PASS_STEP_UNPROVEN', `The review went through ${short(commit)}; review through HEAD, ${short(state.head)}.`);
-    return writeMarker(root, folder, step, by, { through: commit, from: run.startCommit });
+    return writeMarker(root, folder, step, by, { through: commit, from: await runStartCommit(root, run) });
   }
   if (!await checkpointAllowed(stateRoot, run)) refuse('PASS_STEP_UNPROVEN', 'This run takes a real verification: a checkpoint is for every pass of a verify: end queue but its last.');
   return writeMarker(root, folder, step, by, { checkpoint: true, head: state.head });

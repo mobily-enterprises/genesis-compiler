@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -7,7 +7,7 @@ import {
   appendLedger, appendStep, appendTicks, PASS_SCHEMA, passSteps, readSteps, runFolder, writeJson,
 } from '../src/index/pass-state.js';
 import { passReviewPrompt, verifyPass } from '../src/index/pass-verify.js';
-import { commitAll, git, passProject, refused } from './pass-helpers.js';
+import { commitAll, git, passProject, refused, save } from './pass-helpers.js';
 
 const PASSING = '- Verify `focused`: `node` `-e` `process.exit(0)`';
 const FAILING = '- Verify `focused`: `node` `-e` `process.exit(3)`';
@@ -82,4 +82,34 @@ test('the review prompt runs Review and Deslop over the changes since the run st
   assert.equal(answer.prompts[0].request, `Review: the changes since base commit ${short}, judged against the whole app.`);
   assert.equal(answer.prompts[1].request, `Deslop: the changes since base commit ${short}, judged against the whole app.`);
   for (const { prompt } of answer.prompts) assert.match(prompt, new RegExp(`git diff ${short}`, 'u'));
+});
+
+// 26 Dec 2026: Vibe64's Save rewrites the commits since the last Save into one (same tree, new parent), so a run's start
+// commit may leave HEAD's history mid-run. Its review starts from the commit the Save made of it, or, when the Save
+// folded it together with later work, from the saved version the run grew from: never fewer changes than the run made.
+test('a run whose start commit a Save rewrote reviews from the commit the Save made of it, or from the version it grew from', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const base = await git(root, ['rev-parse', 'HEAD']);
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 2;\n');
+  await commitAll(root, 'Before the run');
+  const folder = await openRun(root, stateDir);
+  // Saved right at the start: the Save's commit holds the start's tree.
+  const saved = await save(root, base);
+  assert.deepEqual(await passReviewPrompt(at), { from: saved, through: saved, prompts: [], nothing: true });
+
+  // The run's work and its start folded into one commit: the review covers everything since the saved version.
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 3;\n');
+  await commitAll(root, 'The run\'s work');
+  const folded = await save(root, base);
+  const answer = await passReviewPrompt(at);
+  assert.deepEqual([answer.from, answer.through], [base, folded]);
+  assert.equal(answer.prompts[0].request, `Review: the changes since base commit ${await git(root, ['rev-parse', '--short', base])}, judged against the whole app.`);
+
+  // A start commit neither HEAD's history nor any commit sharing its tree or history holds: refused, naming it.
+  const missing = '0'.repeat(40);
+  const run = JSON.parse(await readFile(path.join(folder, 'run.json'), 'utf8'));
+  await writeJson(path.join(folder, 'run.json'), { ...run, startCommit: missing });
+  const error = await passReviewPrompt(at).catch((caught) => caught);
+  assert.equal(refused('PASS_COMMIT_INVALID')(error), true);
+  assert.match(error.message, new RegExp(`start commit ${missing}`, 'u'));
 });

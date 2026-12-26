@@ -1,4 +1,6 @@
-import { appendStep, cleanTree, headCommit, openRun, passById, passContext, passSteps, refuse, treeHash } from './pass-state.js';
+import {
+  appendStep, cleanTree, headCommit, openRun, passById, passContext, passSteps, refuse, runStartCommit, treeHash,
+} from './pass-state.js';
 import { baseRequest } from './passes.js';
 import { gitOrEmpty } from './process.js';
 import { generateProjectPrompt } from './prompt.js';
@@ -36,7 +38,7 @@ export async function verifyPass({ pass = null, stackPackages = [], environment 
 
 /**
  * The Review and Deslop prompts over the open run's changes, `startCommit..HEAD`: each the pass's run over a base,
- * the run's start commit. With no commit since the start there is nothing to review: `prompts` is empty and `nothing`
+ * the run's start commit, or, when a Save rewrote it, the commit runStartCommit finds. With no commit since the start there is nothing to review: `prompts` is empty and `nothing`
  * true.
  * @returns {Promise<{ from: string, through: string, prompts: { task: string, request: string, prompt: string }[], nothing?: true }>}
  */
@@ -44,14 +46,15 @@ export async function passReviewPrompt({ pass = null, stackPackages = [], ...opt
   const { root, stateRoot } = await passContext(options);
   const { run } = await openRun(stateRoot, pass);
   const head = await headCommit(root);
-  if (head === run.startCommit) return { from: run.startCommit, through: head, prompts: [], nothing: true };
+  const start = await runStartCommit(root, run);
+  if (head === start) return { from: start, through: head, prompts: [], nothing: true };
   // The short id, which the base request's run recognises as a commit of this repository.
-  const base = await gitOrEmpty(root, ['rev-parse', '--short', run.startCommit]);
+  const base = await gitOrEmpty(root, ['rev-parse', '--short', start]);
   const prompts = [];
   for (const task of ['review', 'deslop']) {
     const request = baseRequest(passById(task)).replace('{base}', base);
     const { prompt } = await generateProjectPrompt({ projectRoot: root, rootMode: 'directory', task, request, stackPackages });
     prompts.push({ task, request, prompt });
   }
-  return { from: run.startCommit, through: head, prompts };
+  return { from: start, through: head, prompts };
 }

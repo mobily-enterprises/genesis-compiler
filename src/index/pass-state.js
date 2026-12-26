@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
+import { rewrittenCommit } from './pass-record.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { gitOrEmpty, runGitText } from './process.js';
 import { codebaseHash } from './project-state.js';
@@ -246,6 +247,21 @@ export async function historyCommit(root, value, option) {
   const commit = typeof value === 'string' && /^[0-9a-f]{4,64}$|^HEAD$/u.test(value)
     ? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${value}^{commit}`]) : '';
   if (!commit || !await inHistory(root, commit)) refuse('PASS_COMMIT_INVALID', `${option} ${JSON.stringify(value)} is not a commit in HEAD's history.`);
+  return commit;
+}
+
+/**
+ * The commit the open run's changes start from: its start commit while HEAD's history holds it; otherwise, as Vibe64's
+ * Save rewrote it, the commit the Save made of it, or, when the Save folded it together with later work, the saved
+ * version the run grew from, so its review never covers fewer changes than the run made. Refused PASS_COMMIT_INVALID
+ * when HEAD's history shares neither its tree nor its history.
+ */
+export async function runStartCommit(root, run) {
+  const commit = await rewrittenCommit(root, run.startCommit, { base: true });
+  if (!commit) {
+    refuse('PASS_COMMIT_INVALID', `The run's start commit ${run.startCommit} is not in HEAD's history, and HEAD's history `
+      + `shares neither its tree nor its history; abandon the run with \`${passCommandName()} abandon ${run.pass} --reason "<why>"\` and start it again.`);
+  }
   return commit;
 }
 

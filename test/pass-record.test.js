@@ -10,6 +10,7 @@ import { inspectPassRecord, passRecordPath, passRecordStarts } from '../src/inde
 import { requestedPasses } from '../src/index/prompt.js';
 import { MASTER_PASS, PASSES } from '../src/index/passes.js';
 import { countedWork, plantTextconv, runCliInProcess, testProject } from './helpers.js';
+import { save } from './pass-helpers.js';
 
 const exec = promisify(execFile);
 const git = async (root, args) => (await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root })).stdout.trim();
@@ -116,6 +117,43 @@ test('passes done refuses an --at that is not a commit in HEAD\'s history, namin
       + 'name one that is with --at (git log lists them), or leave --at out to count from the commit that carries the record.', at);
   }
   await assert.rejects(readFile(path.join(root, 'genesis/passes.json')), { code: 'ENOENT' });
+});
+
+// 26 Dec 2026 (racing on sas): Vibe64's Save rewrote the UX pass's record commit, and the Master pass's record refused
+// the stored id; it was unblocked by hand with --seen ux-pass=<the rewritten commit>. A stored id a Save rewrote stands
+// for the commit in HEAD's history that carries the pass's entry, or, for --at, the commit the Save made of it.
+test('passes done --seen or --at with a commit a Save rewrote counts from the rewritten commit; refused only when neither it nor the entry is in history, naming both', async (t) => {
+  const { root, first } = await committedProject(t);
+  const stale = (await done(root, ['ux-pass', '--commit'])).committed;
+  const saved = await save(root, first);
+  await writeFile(path.join(root, 'src/work.js'), 'export const work = 2;\n');
+  const work = await commitAll(root, 'Deslop work');
+
+  const master = await done(root, ['master-pass', 'ux-pass', 'deslop', '--seen', `ux-pass=${stale}`, '--seen', `deslop=${work}`, '--commit']);
+  assert.deepEqual(master.recorded, ['master-pass', 'ux-pass', 'deslop']);
+  const record = await readJson(root, 'genesis/passes.json');
+  assert.equal(record['ux-pass'].commit, saved);
+  assert.equal(record.deslop.commit, work);
+  assert.equal((await readJson(root, 'genesis/passes-added.json'))['master-pass'].commit, work);
+  // --at names one commit for every pass, and no entry: a commit a Save rewrote stands for the commit it made of it.
+  assert.equal((await done(root, ['speed-pass', '--at', stale])).commit, saved);
+  await git(root, ['checkout', '--', '.']);
+
+  // Reading too: another Save rewrites the commits the entries name, and each pass counts from the commit that carries
+  // its entry.
+  const again = await save(root, first);
+  assert.deepEqual(await since(root, 'ux-pass'), { commit: await short(root, again), commitsSince: 0 });
+
+  // Neither the id nor the pass's entry in HEAD's history: refused, naming both.
+  const refused = await runCliInProcess(['passes', 'done', 'quality-pass', '--seen', `quality-pass=${stale}`, '--project-root', root]);
+  assert.equal(refused.code, 1);
+  assert.equal(refused.stderr.trim(), `PASS_RECORD_COMMIT_INVALID: quality-pass's seen-through commit "${stale}" is not a commit in HEAD's history, `
+    + 'and no commit in HEAD\'s history carries the quality-pass entry of genesis/passes.json; give quality-pass a commit '
+    + 'that is with --seen quality-pass=<commit> (git log lists them), or leave it out.');
+  const unknown = await runCliInProcess(['passes', 'done', 'quality-pass', '--seen', 'quality-pass=0000000', '--project-root', root]);
+  assert.equal(unknown.code, 1);
+  assert.match(unknown.stderr, /^PASS_RECORD_COMMIT_INVALID: quality-pass's seen-through commit "0000000" is not a commit in HEAD's history, and no commit/u);
+  assert.equal((await readJson(root, 'genesis/passes.json'))['quality-pass'], undefined);
 });
 
 test('a pass recorded without --at holds only its time, and counts from the commit that carries it', async (t) => {

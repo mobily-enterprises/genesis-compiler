@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- A commit id Genesis stored before a Save rewrote it (same tree, new parent,
+  as Vibe64's Save collapses a session's commits) no longer blocks recording:
+  a queue item's record commit and a `--seen` commit that left `HEAD`'s
+  history stand for the commit that carries that pass's entry, an `--at` for
+  the commit the Save made of it, and a run's start commit for that commit or,
+  when the Save folded it with later work, the saved version the run grew
+  from (review prompt base and the reviewed marker's `from`). A run since the
+  pass's record whose start a Save rewrote is still recorded, and an entry
+  whose `commit` left `HEAD`'s history counts from the commit that carries it.
+  A verify: end queue whose first pass's record commit a Save rewrote now
+  records the Master pass instead of refusing it. Refused
+  `PASS_RECORD_COMMIT_INVALID` (or, for a run's start, `PASS_COMMIT_INVALID`)
+  only when neither the id nor its anchor is in `HEAD`'s history, naming both.
 - The pass record commit (`pass finish`, `passes done --commit`) runs none of the
   repository's hooks, fsmonitor or signing programs, and Git variables in the
   caller's environment (`GIT_DIR`, `GIT_INDEX_FILE`, ...) no longer send it to

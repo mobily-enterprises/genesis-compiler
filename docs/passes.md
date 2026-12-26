@@ -1095,6 +1095,28 @@ whichever commit carries the record. Any other `--at` is refused with
 genesis-compiler 1.10.50 wrote when a run started before the first commit,
 offers no run since it.)
 
+Vibe64's Save collapses a session's commits since the last Save into one commit
+on the saved version: the same tree, a new parent and a new id. A commit id
+Genesis stored before a Save may therefore have left `HEAD`'s history while
+what it marked is still there, and Genesis resolves it rather than refusing
+it, with no old-to-new mapping, as the record entries are the one source of
+truth:
+
+- an entry's `commit`, a queue item's record commit and a `--seen` commit
+  count from the commit in `HEAD`'s history that carries that pass's entry;
+- an `--at` commit counts from the commit the Save made of it, the newest
+  commit of `HEAD`'s first-parent history since the two histories part that
+  has its tree;
+- a run's start commit, the base of `pass review` and the `from` of the
+  reviewed marker, is the commit the Save made of it or, when the Save folded
+  it together with later work, the saved version the run grew from, so the
+  review never covers fewer changes than the run made; a run since the pass's
+  record whose start a Save rewrote is still the pass's own run, and recorded.
+
+Each is refused, `PASS_RECORD_COMMIT_INVALID` (a run's start:
+`PASS_COMMIT_INVALID`), only when neither the id nor what it falls back to is
+in `HEAD`'s history, and the refusal names both.
+
 `genesis passes done` writes the record files and leaves them for the caller
 to commit. `--commit` commits them, and only them, whatever else is staged, as
 the person would commit them, with the message `Pass finished: <titles> at
