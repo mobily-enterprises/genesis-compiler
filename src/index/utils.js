@@ -177,7 +177,8 @@ export function normalizeRelative(value) {
 /**
  * A file's text, read only when it is a regular file: opened without following a link and without waiting, so a FIFO,
  * device or link put in its place, as an agent writing the working tree could, is refused with FILE_NOT_REGULAR rather
- * than hanging the read or reading what it points at. A missing file fails as readFile does (ENOENT).
+ * than hanging the read or reading what it points at. A missing file fails as readFile does (ENOENT), and so does a
+ * directory (EISDIR), which neither waits nor leads elsewhere, so each caller keeps its own answer for one.
  */
 export async function readRegularFile(filePath) {
   const refused = () => new GenesisError('FILE_NOT_REGULAR', `${filePath} is not a regular file; Genesis reads it only as one. Replace it with a regular file.`, { path: filePath });
@@ -189,7 +190,8 @@ export async function readRegularFile(filePath) {
     throw error;
   }
   try {
-    if (!(await handle.stat()).isFile()) throw refused();
+    const info = await handle.stat();
+    if (!info.isFile() && !info.isDirectory()) throw refused();
     return await handle.readFile('utf8');
   } finally {
     await handle.close().catch(() => {});

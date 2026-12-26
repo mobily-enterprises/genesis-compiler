@@ -1,51 +1,79 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { constants } from 'node:fs';
-import { mkdir, open, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
-import { inspectPassRun } from '../src/index.js';
+import { inspectPassRun, inspectProject, inspectProjectFormat, inspectSubsystems } from '../src/index.js';
+import { readBlueprint } from '../src/index/blueprint.js';
+import { readCollaboration } from '../src/index/collaboration.js';
+import { readEngineering, selectEngineeringProfile } from '../src/index/engineering.js';
 import { inspectPassRecord } from '../src/index/pass-record.js';
+import { inspectVerification, writeVerification } from '../src/index/project-state.js';
 import { readStack } from '../src/index/stack.js';
 import { testProject } from './helpers.js';
 
 // Files Genesis reads from a working tree an agent can write, refused unless each is a regular file: a FIFO would hang
 // the read until something writes to it, and a link would read whatever it points at.
 
-// Opens `fifo` for writing once a reader has it open, then closes it, so a read that waits on it ends; a reader that
-// refused the FIFO leaves no one to open it for, and the writer gives up.
-async function releaseWhenRead(fifo) {
-  for (let tries = 0; tries < 40; tries += 1) {
-    try {
-      await (await open(fifo, constants.O_WRONLY | constants.O_NONBLOCK)).close();
+// Once a reader has `fifo` open, opens it for writing, writes `content` and closes it, so a read that waits on it ends,
+// having read what the writer chose; the returned stop ends the trying, as a reader that refused the FIFO leaves no one
+// to open it for.
+function feedWhenRead(fifo, content) {
+  let stopped = false;
+  const fed = (async () => {
+    while (!stopped) {
+      let handle;
+      try {
+        handle = await open(fifo, constants.O_WRONLY | constants.O_NONBLOCK);
+      } catch (error) {
+        if (error.code !== 'ENXIO') throw error;
+        await new Promise((resolve) => { setTimeout(resolve, 20); });
+        continue;
+      }
+      try { await handle.write(content); } catch (error) {
+        if (error.code !== 'EPIPE') throw error;
+      } finally { await handle.close(); }
       return;
-    } catch (error) {
-      if (error.code !== 'ENXIO') throw error;
-      await new Promise((resolve) => { setTimeout(resolve, 50); });
     }
-  }
+  })();
+  return () => { stopped = true; return fed; };
 }
 
-// `relative` swapped for a FIFO, then for a link to a regular file; each read must be refused as no regular file.
-async function refusesEach(root, relative, read) {
+// The read refused as no regular file, the message naming `relative`.
+const notRegular = (relative) => (read, how) => assert.rejects(read(), (error) => {
+  assert.equal(error.code, 'FILE_NOT_REGULAR', `${relative} as ${how}: ${error.message}`);
+  assert.match(error.message, new RegExp(relative.replaceAll('.', '\\.'), 'u'));
+  return true;
+});
+
+// `relative` swapped for a FIFO a writer feeds its own content, then for a link to a file outside the project holding
+// it (`{}` for a file that is not there); `refused(read, how)` checks each read was refused (by default as no regular
+// file), and the file is put back as it was.
+async function refusesEach(root, relative, read, refused = notRegular(relative)) {
   const file = path.join(root, relative);
+  const outside = path.join(root, '.git/outside', relative.replaceAll('/', '_'));
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(`${file}.real`, '{}\n');
-  await rm(file, { force: true });
-  execFileSync('mkfifo', [file]);
-  const released = releaseWhenRead(file);
-  await assert.rejects(read(), (error) => {
-    assert.equal(error.code, 'FILE_NOT_REGULAR', `${relative} as a FIFO: ${error.message}`);
-    assert.match(error.message, new RegExp(relative.replaceAll('.', '\\.'), 'u'));
-    return true;
+  await mkdir(path.dirname(outside), { recursive: true });
+  const existing = await readFile(file).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
   });
-  await released;
-  await rm(file);
-  await symlink(`${file}.real`, file);
-  await assert.rejects(read(), { code: 'FILE_NOT_REGULAR' }, `${relative} as a link`);
-  await rm(file);
-  await rename(`${file}.real`, file);
+  const content = existing ?? '{}\n';
+  await writeFile(outside, content);
+  try {
+    await rm(file, { force: true });
+    execFileSync('mkfifo', [file]);
+    const stop = feedWhenRead(file, content);
+    try { await refused(read, 'a FIFO'); } finally { await stop(); }
+    await rm(file);
+    await symlink(outside, file);
+    await refused(read, 'a link');
+  } finally {
+    await rm(file, { force: true });
+    if (existing !== null) await writeFile(file, existing);
+  }
 }
 
 test('the pass record files must be regular files', async (t) => {
@@ -56,15 +84,54 @@ test('the pass record files must be regular files', async (t) => {
 
 test('genesis/stack.md must be a regular file', async (t) => {
   const root = await testProject(t, { stack: [] });
-  const stack = path.join(root, 'genesis/stack.md');
-  const { readFile } = await import('node:fs/promises');
-  const source = await readFile(stack, 'utf8');
   await refusesEach(root, 'genesis/stack.md', () => readStack(root));
-  await writeFile(stack, source);
   await readStack(root);
 });
 
 test('a pass run\'s events file must be a regular file', async (t) => {
   const root = await testProject(t, { stack: [] });
   await refusesEach(root, '.git/genesis/passes/master-pass.events.jsonl', () => inspectPassRun({ projectRoot: root }));
+});
+
+test('the verification evidence must be a regular file, or it reads as invalid', async (t) => {
+  const root = await testProject(t, { stack: [], commands: ['- Verify `focused`: `node` `test.js`'] });
+  const stack = await readStack(root);
+  const evidence = await writeVerification({ projectRoot: root, stack });
+  assert.deepEqual(await inspectVerification({ projectRoot: root, stack }), { status: 'current', evidence });
+  await refusesEach(root, '.genesis/verification.json', () => inspectVerification({ projectRoot: root, stack }), async (read, how) => {
+    assert.deepEqual(await read(), { status: 'invalid', evidence: null }, `the evidence as ${how}`);
+  });
+  assert.equal((await inspectVerification({ projectRoot: root, stack })).status, 'current');
+});
+
+test('the project version must be a regular file, or the project needs repair', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await refusesEach(root, 'genesis/version', () => inspectProjectFormat({ projectRoot: root }), async (read, how) => {
+    const format = await read();
+    assert.equal(format.status, 'invalid', `genesis/version as ${how}`);
+    assert.equal(format.action, 'repair');
+    assert.equal(format.diagnostic.details.cause, 'FILE_NOT_REGULAR');
+  });
+  assert.equal((await inspectProjectFormat({ projectRoot: root })).status, 'current');
+});
+
+test('the Blueprint, subsystem map, collaboration, engineering and Stack customization files must be regular files', async (t) => {
+  const root = await testProject(t);
+  for (const [relative, read] of [
+    ['genesis/blueprint.md', () => readBlueprint(root)],
+    ['genesis/subsystems.md', () => inspectSubsystems({ projectRoot: root })],
+    ['genesis/collaboration.md', () => readCollaboration(root)],
+    ['genesis/engineering.md', () => readEngineering(root)],
+    ['genesis/engineering.md', () => selectEngineeringProfile({ profile: 'focused.v1', projectRoot: root })],
+    ['genesis/stack/nodejs.md', () => readStack(root)],
+  ]) await t.test(relative, () => refusesEach(root, relative, read));
+  assert.deepEqual((await inspectProject({ projectRoot: root })).diagnostics, []);
+});
+
+test('the opening inspection reports a Stack that is no regular file', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await refusesEach(root, 'genesis/stack.md', () => inspectProject({ projectRoot: root }), async (read, how) => {
+    const { diagnostics } = await read();
+    assert.ok(diagnostics.some(({ code }) => code === 'FILE_NOT_REGULAR'), `genesis/stack.md as ${how}`);
+  });
 });

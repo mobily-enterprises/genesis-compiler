@@ -1,11 +1,10 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { COLLABORATION_PATH } from './paths.js';
-import { normalizeRequirements, normalizeSource, outsideFences, writeFileAtomic } from './utils.js';
+import { normalizeRequirements, normalizeSource, outsideFences, readRegularFile, writeFileAtomic } from './utils.js';
 
 const DIMENSIONS = {
   tone: {
@@ -315,7 +314,7 @@ export async function readCollaboration(projectRoot) {
   let parsed;
   try {
     parsed = parseCollaborationSource(
-      await readFile(path.join(projectRoot, COLLABORATION_PATH), 'utf8'),
+      await readRegularFile(path.join(projectRoot, COLLABORATION_PATH)),
     );
   } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;

@@ -8,6 +8,13 @@
   a FIFO swapped in for one of them no longer hangs the call, and a link no
   longer reads what it points at. A project whose `genesis/stack.md` is a link
   must replace it with the file itself.
+- The project's other Genesis files are read the same way: the Blueprint,
+  `genesis/subsystems.md`, `genesis/collaboration.md`,
+  `genesis/engineering.md`, `genesis/version`, each `genesis/stack/<id>.md`
+  customization, each Program module and `.genesis/verification.json`. A FIFO
+  or link in place of one is refused with `FILE_NOT_REGULAR` (the verification
+  evidence then reads as `invalid`, the project format as `invalid` with action
+  `repair`); a directory in place of one fails as before.
 
 ## 1.11.1
 

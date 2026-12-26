@@ -1,9 +1,8 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { inspectionRoot } from './git.js';
 import { readStack } from './stack.js';
 import { GenesisError } from './errors.js';
-import { normalizeRelative, sha256, stableJson } from './utils.js';
+import { normalizeRelative, readRegularFile, sha256, stableJson } from './utils.js';
 
 export const SUBSYSTEMS_PATH = 'genesis/subsystems.md';
 export const EMPTY_SUBSYSTEMS_SOURCE = '# Subsystems\n\n- Nothing.\n';
@@ -27,7 +26,7 @@ export async function inspectSubsystems({ projectRoot = process.cwd(), rootMode 
 // The map's Tables are checked against the Stack read with the caller's Stack packages, as its own Stack read was.
 export async function inspectSubsystemsAtRoot(projectRoot, { stackPackages = [] } = {}) {
   let source;
-  try { source = await readFile(path.join(projectRoot, SUBSYSTEMS_PATH), 'utf8'); }
+  try { source = await readRegularFile(path.join(projectRoot, SUBSYSTEMS_PATH)); }
   catch (error) {
     if (error.code !== 'ENOENT') throw error;
     return { contract: 'genesis.subsystems.v0', status: 'missing', path: SUBSYSTEMS_PATH, subsystems: [] };
