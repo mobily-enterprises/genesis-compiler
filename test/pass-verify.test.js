@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+
+import {
+  appendLedger, appendStep, appendTicks, PASS_SCHEMA, passSteps, readSteps, runFolder, writeJson,
+} from '../src/index/pass-state.js';
+import { passReviewPrompt, verifyPass } from '../src/index/pass-verify.js';
+import { commitAll, git, passProject, refused } from './pass-helpers.js';
+
+const PASSING = '- Verify `focused`: `node` `-e` `process.exit(0)`';
+const FAILING = '- Verify `focused`: `node` `-e` `process.exit(3)`';
+
+// An open deslop run over src/a.js, every file ticked and fixed, reviewed through HEAD unless `reviewed` is false, as
+// the start, tick and step commands would leave it.
+async function openRun(root, stateDir, { reviewed = true } = {}) {
+  const folder = runFolder(stateDir, 'deslop');
+  await mkdir(folder, { recursive: true });
+  const head = await git(root, ['rev-parse', 'HEAD']);
+  await appendStep(folder, 'started', 'agent', { scope: { kind: 'whole' } });
+  await appendLedger(folder, [{ path: 'src/a.js', state: 'unread', info: '1-1' }]);
+  await appendTicks(folder, [{ path: 'src/a.js', at: new Date().toISOString(), by: 'agent', blob: await git(root, ['rev-parse', 'HEAD:src/a.js']) }]);
+  await appendStep(folder, 'read', 'agent', { files: 1 });
+  await appendStep(folder, 'fixed', 'agent');
+  if (reviewed) await appendStep(folder, 'reviewed', 'agent', { through: head });
+  await writeJson(path.join(folder, 'run.json'), {
+    schema: PASS_SCHEMA, runId: 'deslop-20261226T000000Z', pass: 'deslop', title: 'Deslop', scope: { kind: 'whole' },
+    startCommit: head, startedAt: new Date().toISOString(), request: 'Deslop the whole app.', queueId: null,
+  });
+  return folder;
+}
+
+test('verify refuses before the review holds, and on a dirty tree, writing nothing', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' }, { commands: [PASSING] });
+  const folder = await openRun(root, stateDir, { reviewed: false });
+  await assert.rejects(verifyPass(at), refused('PASS_STEP_OUT_OF_ORDER'));
+  await appendStep(folder, 'reviewed', 'agent', { through: await git(root, ['rev-parse', 'HEAD']) });
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 2;\n');
+  await assert.rejects(verifyPass(at), refused('PASS_DIRTY'));
+  assert.equal((await readSteps(folder)).some(({ step }) => step === 'verified'), false);
+});
+
+test('a failing Verification is refused unproven and writes no marker', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' }, { commands: [FAILING] });
+  const folder = await openRun(root, stateDir);
+  const error = await verifyPass(at).catch((caught) => caught);
+  assert.equal(refused('PASS_STEP_UNPROVEN')(error), true);
+  assert.match(error.message, /focused/u);
+  assert.equal(error.details.verification.status, 'failed');
+  assert.equal((await readSteps(folder)).some(({ step }) => step === 'verified'), false);
+});
+
+test('a passing Verification writes the verified marker on HEAD and the tree it ran on', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' }, { commands: [PASSING] });
+  const folder = await openRun(root, stateDir);
+  const { verification, step } = await verifyPass(at);
+  assert.equal(verification.status, 'passed');
+  assert.equal(step.n, 6);
+  const marker = (await readSteps(folder)).findLast(({ step: name }) => name === 'verified');
+  assert.equal(marker.by, 'agent');
+  assert.deepEqual(marker.evidence, {
+    head: await git(root, ['rev-parse', 'HEAD']), tree: verification.evidence.codeHash, exit: 0, ref: 'genesis verify',
+  });
+  assert.equal((await passSteps(root, folder)).holds.verified, true);
+});
+
+test('the review prompt runs Review and Deslop over the changes since the run started', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  await openRun(root, stateDir);
+  const start = await git(root, ['rev-parse', 'HEAD']);
+  const nothing = await passReviewPrompt(at);
+  assert.deepEqual(nothing, { from: start, through: start, prompts: [], nothing: true });
+
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 2;\n');
+  const head = await commitAll(root, 'Change a');
+  const short = await git(root, ['rev-parse', '--short', start]);
+  const answer = await passReviewPrompt(at);
+  assert.equal(answer.from, start);
+  assert.equal(answer.through, head);
+  assert.deepEqual(answer.prompts.map(({ task }) => task), ['review', 'deslop']);
+  assert.equal(answer.prompts[0].request, `Review: the changes since base commit ${short}, judged against the whole app.`);
+  assert.equal(answer.prompts[1].request, `Deslop: the changes since base commit ${short}, judged against the whole app.`);
+  for (const { prompt } of answer.prompts) assert.match(prompt, new RegExp(`git diff ${short}`, 'u'));
+});
