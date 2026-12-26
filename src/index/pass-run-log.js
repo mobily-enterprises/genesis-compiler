@@ -66,7 +66,8 @@ function invalid(message) {
 // not name, and the commit fields resolved later. Refused with the field it fails on.
 function checkedEvent(event) {
   if (!event || typeof event !== 'object' || Array.isArray(event)) invalid('An event is a JSON object with a kind.');
-  const spec = EVENTS[event.kind];
+  // Its own kinds only: `toString` or `__proto__` is no kind, whatever every object inherits.
+  const spec = Object.hasOwn(EVENTS, event.kind) ? EVENTS[event.kind] : null;
   if (!spec) invalid(`${JSON.stringify(event.kind)} is not an event kind; use one of ${Object.keys(EVENTS).join(', ')}.`);
   const fields = new Map(Object.entries(spec).map(([name, type]) => [name.replace(/\?$/u, ''), { type: type.replace(/\?$/u, ''), optional: name.endsWith('?') || type.endsWith('?') }]));
   for (const name of Object.keys(event)) {
@@ -275,7 +276,8 @@ async function withHead(root, status, { measure = true } = {}) {
     if (!behind.has(commit)) {
       behind.set(commit, Promise.all([
         runGitText(root, ['rev-list', '--count', `${commit}..HEAD`]),
-        runGitText(root, ['diff', '--shortstat', commit, 'HEAD', '--']),
+        // The files' own lines, through no diff program or textconv filter the repository names.
+        runGitText(root, ['diff', '--shortstat', '--no-ext-diff', '--no-textconv', commit, 'HEAD', '--']),
       ]).then(([count, stat]) => ({
         commits: Number(count),
         lines: [...stat.matchAll(/(\d+) (?:insertion|deletion)/gu)].reduce((total, [, n]) => total + Number(n), 0),

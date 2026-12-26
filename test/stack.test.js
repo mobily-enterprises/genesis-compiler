@@ -7,7 +7,7 @@ import { addStackPieces, readStack } from '../src/index/stack.js';
 import { addStack, check, inspectPasses, inspectPromptTasks, inspectStackSection, listStackPieces, listTemplates } from '../src/index.js';
 import { listStackCatalogPieces, readStackCatalog } from '../src/index/stack-catalog.js';
 import { PASSES } from '../src/index/passes.js';
-import { missingStackResources } from '../src/index/stack-preflight.js';
+import { changedFixedBindings, missingStackResources } from '../src/index/stack-preflight.js';
 import { parseStackResourceLines } from '../src/index/stack-piece.js';
 import { parsePackageDiscovery } from '../src/index/stack-package-discovery.js';
 import { testProject } from './helpers.js';
@@ -705,6 +705,20 @@ test('genesis check names a project resource that binds a name its component rea
     assert.deepEqual((await readStack(kept)).resources, [], piece);
     assert.deepEqual(changed(await check({ projectRoot: kept })), [], piece);
   }
+});
+
+// 26 Dec 2026 (security pass): a semantic named like a property every object inherits (`constructor`, `toString`)
+// was looked up on the bindings as if bound, so a project binding it exactly as its component reads it was told it
+// binds it elsewhere.
+test('genesis check holds a fixed binding named like an inherited property to the bindings themselves', () => {
+  const resource = (bindings, extra = {}, options = { path: 'genesis/stack.md' }) => parseStackResourceLines(['```json genesis-resource',
+    JSON.stringify({ id: 'store', kind: 'redis', environmentAlternatives: [{ bindings, preferred: true }], ...extra }), '```'], options)[0];
+  const declared = resource({ constructor: 'STORE_URL', toString: 'STORE_NAME' }, { fixedBindings: ['constructor', 'toString'] },
+    { path: 'piece.md', piece: true });
+  const changed = (own) => changedFixedBindings({ resources: [{ component: 'project', resource: own }], components: [{ id: 'store-piece', resources: [declared] }] })
+    .map(({ details: { semantic, bound } }) => [semantic, bound]);
+  assert.deepEqual(changed(resource({ constructor: 'STORE_URL', toString: 'STORE_NAME' })), []);
+  assert.deepEqual(changed(resource({ constructor: 'OTHER_URL' })), [['constructor', ['OTHER_URL']], ['toString', []]]);
 });
 
 test('a Stack piece fixes only names it binds, and a project resource declares none', () => {

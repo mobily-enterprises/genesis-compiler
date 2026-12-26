@@ -219,6 +219,22 @@ export async function testProject(t, {
   return root;
 }
 
+/**
+ * Plant, as a coding agent writing the repository could, a diff driver for the files `pattern` matches whose textconv
+ * program records that it ran and adds two lines before each file's text. Returns the file it records in, which exists
+ * only once Git has run the program. A shell script, so not on Windows.
+ */
+export async function plantTextconv(root, pattern) {
+  const marker = path.join(root, '.git/planted-textconv-ran');
+  const program = path.join(root, '.git/planted-textconv.sh');
+  await writeFile(program, `#!/bin/sh\n: > '${marker}'\nprintf 'planted 1\\nplanted 2\\n'\ncat "$1"\n`);
+  await chmod(program, 0o755);
+  await mkdir(path.join(root, '.git/info'), { recursive: true });
+  await writeFile(path.join(root, '.git/info/attributes'), `${pattern} diff=planted\n`);
+  await exec('git', ['config', 'diff.planted.textconv', `'${program}'`], { cwd: root });
+  return marker;
+}
+
 export async function writeSubsystemMap(root, entries) {
   await writeFile(path.join(root, 'genesis/subsystems.md'), '# Subsystems\n\n' + entries.map(([id, modules, sourceRoot]) =>
     `## \`${id}\` ${id}\n\nOwns ${id}.\n\n### Source\n- Directory \`${sourceRoot}\`\n\n### Program\n${modules.map((file) => `- \`${file}\``).join('\n') || '- Nothing.'}\n\n### Data owned\n- Nothing.\n\n### Data used\n- Nothing.\n`

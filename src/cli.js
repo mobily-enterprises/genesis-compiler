@@ -498,7 +498,7 @@ function parseCommand(argv) {
     }
   } else if (command === 'break') {
     const shapes = { apply: (n) => n === 3, revert: (n) => n === 2, status: (n) => n === 1, run: (n) => n >= 4 };
-    if (!shapes[operands[0]]?.(operands.length)) {
+    if (!Object.hasOwn(shapes, operands[0] ?? '') || !shapes[operands[0]](operands.length)) {
       fail('CLI_BREAK_ACTION_REQUIRED', 'Command break requires: apply <pass> <JSON {id,file,find,replace}>, revert <id>, status, or run <pass> <JSON> -- <command...>.');
     }
   } else if (command === 'shots') {
@@ -513,7 +513,7 @@ function parseCommand(argv) {
       viewed: () => operands.length >= 2,
       handover: () => passed && operands.length === 1,
     };
-    if (!shapes[operands[0]]?.()) {
+    if (!Object.hasOwn(shapes, operands[0] ?? '') || !shapes[operands[0]]()) {
       fail('CLI_SHOTS_ACTION_REQUIRED', 'Command shots requires exactly: path --screen <s> --width <n> --theme <light|dark>, list, '
         + 'prune --stale | --pass <id> | --all, screens add <name> <path>, screens list, take --pass <id> -- <camera command...>, '
         + 'changed --pass <id>, viewed <name...>, or handover --pass <id>.');

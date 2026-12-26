@@ -783,7 +783,15 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-hook-diagnostics-'));
   const executable = path.join(root, 'genesis');
   const trace = path.join(root, 'trace');
-  const envNames = ['PATH', 'GENESIS_TURN_CONTEXT_ENABLED', 'GENESIS_TEST_API_KEY'];
+  // 26 Dec 2026 (security pass): only names holding KEY, TOKEN, SECRET, PASSWORD, CREDENTIAL, DSN or DATABASE_URL
+  // were redacted, so the value of a connection URL, a personal access token or a session cookie reached the
+  // diagnostic. Each of these names holds one too; the session's own XDG_SESSION_ID is no secret.
+  const secrets = {
+    GENESIS_TEST_REDIS_URL: 'redis://user:example-redis@cache', GENESIS_TEST_MONGO_URI: 'mongodb://example-mongo',
+    GENESIS_TEST_GH_PAT: 'example-pat', GENESIS_TEST_DB_PASS: 'example-pass', GENESIS_TEST_BASIC_AUTH: 'example-auth',
+    GENESIS_TEST_COOKIE: 'example-cookie', GENESIS_TEST_PRIVATE: 'example-confidential', GENESIS_TEST_SESSION: 'example-session',
+  };
+  const envNames = ['PATH', 'GENESIS_TURN_CONTEXT_ENABLED', 'GENESIS_TEST_API_KEY', 'XDG_SESSION_ID', ...Object.keys(secrets)];
   const previous = Object.fromEntries(envNames.map(name => [name, process.env[name]]));
   t.after(async () => {
     for (const name of envNames) {
@@ -818,7 +826,9 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
   assert.equal(await readFile(trace, 'utf8'), 'called\ncalled\ncalled\n');
 
   process.env.GENESIS_TEST_API_KEY = 'example-private-key';
-  await script("process.stderr.write('Resolver failed: ' + process.env.GENESIS_TEST_API_KEY + ' ' + 'x'.repeat(2000)); process.exit(7);");
+  Object.assign(process.env, secrets, { XDG_SESSION_ID: '2' });
+  await script(`process.stderr.write('Resolver failed: ' + process.env.GENESIS_TEST_API_KEY + ' '
+    + ${JSON.stringify(Object.keys(secrets))}.map((name) => process.env[name]).join(' ') + ' session 2 ' + 'x'.repeat(2000)); process.exit(7);`);
   let diagnostic;
   await assert.rejects(transform(turn('failure')), error => {
     diagnostic = JSON.parse(error.message.slice('GENESIS_HOOK_FAILURE '.length));
@@ -831,6 +841,7 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
     assert.ok(diagnostic.stderr.length <= 1500);
     assert.match(diagnostic.stderr, /Resolver failed: \[redacted\]/u);
     assert.doesNotMatch(error.message, /example-private-key/u);
+    assert.ok(diagnostic.stderr.startsWith(`Resolver failed: ${Array(9).fill('[redacted]').join(' ')} session 2 x`), diagnostic.stderr);
     return true;
   });
   await script("process.stdout.write('Recovered context');");
