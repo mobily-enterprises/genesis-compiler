@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `genesis pass fix check` judges a fix by the tests each run executed, not by
+  its exit: red needs at least one of the finding's tests to execute and fail
+  on the parent, green needs every one of its files to have tests that execute
+  and all pass on the fix, and a run that executed none of them is refused
+  `PASS_FIX_NO_NAMED_TEST_RAN`. Each run's per-test results are read from the
+  runner's own report (node:test and `jskit test` JUnit, Vitest, Playwright and
+  Jest JSON) and recorded in the proof (runner, counts, failing names). The
+  command is the Stack's `## Test files` entry for its first Verification, or
+  that Verification (an npm script read as its one command); `--command` is
+  split into words and run without a shell. A command no runner of the table
+  takes is refused `PASS_FIX_RUNNER_UNKNOWN`, and a run whose results can't be
+  read `PASS_FIX_RESULTS_UNREADABLE`. A `--command` that ran a plain script
+  (`node test/a.check.mjs`) must now name the test runner. A host may add
+  `--results '<JSON>'`, its per-test results, judged the same way.
 - The pass record commit (`pass finish`, `passes done --commit`) runs none of the
   repository's hooks, fsmonitor or signing programs, and Git variables in the
   caller's environment (`GIT_DIR`, `GIT_INDEX_FILE`, ...) no longer send it to

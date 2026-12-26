@@ -107,10 +107,14 @@ The checklist and its evidence
   `{passCommand} fix add "<summary>" --test <file>... [--file <file>...]`,
   naming the test files that prove it and the files it changes. Once its fix
   and test are committed, prove it with `{passCommand} fix check <n> --commit
-  <sha>`: Genesis runs the test (the Stack's first Verification command with
-  the test files appended, or the `--command` you give) in a throwaway copy of
-  the commit's parent with the commit's test files laid on it, where it must
-  fail, then at the commit, where it must pass, and refuses the fix otherwise.
+  <sha>`: Genesis runs the test files with the project's test runner (the
+  Stack's command for named test files, or the runner's own command you give
+  with `--command`) in a throwaway copy of the commit's parent with the
+  commit's test files laid on it, where at least one of their tests must run
+  and fail, then at the commit, where each file's tests must run and pass. It
+  reads which tests ran from the runner's own report, never its exit alone: a
+  run of none of them (every test skipped, an empty file) proves nothing, and
+  it refuses the fix otherwise.
 [host]
   The host runs that check on its own machines.
 [end]

@@ -370,6 +370,9 @@ is a finding too, since it lets the next slowdown pass unseen.
 
 1. Red first for behavior: a test that should fail and does not, or a
    behavior with no test, gets its test seen to fail, then the fix.
+   `genesis pass fix check` reads which tests ran from the runner's own
+   report: a finding's test files must hold tests that run, since a run of
+   none of them (every test skipped, an empty file) proves nothing.
 2. A harness, speed or isolation change keeps the same tests and assertions
    passing, with its part's time before and after, in absolute numbers ("163 s
    to 41 s"), never only as a ratio.
