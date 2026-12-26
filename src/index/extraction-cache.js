@@ -1,14 +1,20 @@
 import { createHash } from 'node:crypto';
-import { access, mkdir, readFile, readdir, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { access, lstat, readFile, readdir, rm, rmdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { runGitText } from './process.js';
-import { compareText, writeFileAtomic } from './utils.js';
+import { compareText, refuseLinkedFolders, writeFileAtomic } from './utils.js';
 
 export const EXTRACTION_CACHE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 // Pruning reads every entry every worktree left, so it runs at most this often.
 export const EXTRACTION_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const STORE_BATCH = 64;
+// The only files the cache writes in a language folder: an entry, or the temporary writeFileAtomic left of one.
+const ENTRY_NAME = /^[0-9a-f]{64}\.json(?:\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp)?$/u;
+
+// From the cache folder holding `root` down to `folder`, no folder is a link, or pruning would delete, and storing
+// write, where it points.
+export const refuseLinkedCacheFolders = (root, folder) => refuseLinkedFolders(path.dirname(root), folder, 'EXTRACTION_CACHE_LINKED');
 
 // Git never lists its own directory, so worktrees of one repository share
 // these entries without an ignore line. Each kind of extraction has its own root.
@@ -54,7 +60,9 @@ export async function absentExtractions(entries) {
   return absent.sort((left, right) => compareText(left.path, right.path));
 }
 
-export async function storeExtractions(entries) {
+/** Writes each entry, all of them under `root`, after refusing a linked folder on the way. */
+export async function storeExtractions(root, entries) {
+  for (const folder of new Set(entries.map(entry => path.dirname(entry.location)))) await refuseLinkedCacheFolders(root, folder);
   for (let index = 0; index < entries.length; index += STORE_BATCH) {
     await Promise.all(entries.slice(index, index + STORE_BATCH).map(({ location, value }) => writeFileAtomic(location, JSON.stringify(value))));
   }
@@ -72,26 +80,33 @@ export async function extractionPruneDue(root, { now = Date.now() } = {}) {
 }
 
 export async function markExtractionsPruned(root) {
-  await mkdir(path.dirname(extractionPruneMarker(root)), { recursive: true });
-  await writeFile(extractionPruneMarker(root), '');
+  await refuseLinkedCacheFolders(root, path.dirname(root));
+  // Renamed into place, so a marker swapped for a link replaces the link and never writes where it points.
+  await writeFileAtomic(extractionPruneMarker(root), '');
 }
 
-/** Deletes entries this snapshot does not use once they are older than the retention period. */
+/**
+ * Deletes entries this snapshot does not use once they are older than the retention period. A linked cache root is
+ * refused; inside it, a link is never entered or deleted, and only regular files named as entries are deleted.
+ */
 export async function pruneExtractions(root, referenced, { now = Date.now(), retentionMs = EXTRACTION_CACHE_RETENTION_MS } = {}) {
+  await refuseLinkedCacheFolders(root, root);
   const keep = new Set(referenced);
   let removed = 0;
   async function visit(directory, depth) {
-    let names;
-    try { names = await readdir(directory); }
+    let entries;
+    try { entries = await readdir(directory, { withFileTypes: true }); }
     catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return; throw error; }
     if (depth < 2) {
-      for (const name of names) await visit(path.join(directory, name), depth + 1);
+      for (const entry of entries) if (entry.isDirectory()) await visit(path.join(directory, entry.name), depth + 1);
     } else {
-      const unused = names.map(name => path.join(directory, name)).filter(location => !keep.has(location));
+      const unused = entries.filter(entry => entry.isFile() && ENTRY_NAME.test(entry.name))
+        .map(entry => path.join(directory, entry.name)).filter(location => !keep.has(location));
       for (let index = 0; index < unused.length; index += STORE_BATCH) {
         await Promise.all(unused.slice(index, index + STORE_BATCH).map(async location => {
           try {
-            if (now - (await stat(location)).mtimeMs > retentionMs) { await rm(location, { force: true }); removed++; }
+            const info = await lstat(location);
+            if (info.isFile() && now - info.mtimeMs > retentionMs) { await rm(location, { force: true }); removed++; }
           } catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
         }));
       }

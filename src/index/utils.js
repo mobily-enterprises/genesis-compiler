@@ -175,6 +175,24 @@ export function normalizeRelative(value) {
 }
 
 /**
+ * Refuses with `code` when `base`, or a folder between it and `folder`, is a link. Genesis writes and deletes in folders
+ * of its own in the Git directory, which an agent can write, and a link planted there would lead it elsewhere. Folders
+ * not there yet pass: the writer creates them as real folders.
+ */
+export async function refuseLinkedFolders(base, folder, code) {
+  let current = base;
+  for (const part of ['', ...path.relative(base, folder).split(path.sep).filter(Boolean)]) {
+    current = path.join(current, part);
+    let info;
+    try { info = await lstat(current); }
+    catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return; throw error; }
+    if (info.isSymbolicLink()) {
+      throw new GenesisError(code, `${current} is a link; Genesis writes and deletes in its own folders only, never where a link leads. Remove the link.`, { path: current });
+    }
+  }
+}
+
+/**
  * A file's text, read only when it is a regular file: opened without following a link and without waiting, so a FIFO,
  * device or link put in its place, as an agent writing the working tree could, is refused with FILE_NOT_REGULAR rather
  * than hanging the read or reading what it points at. A missing file fails as readFile does (ENOENT).

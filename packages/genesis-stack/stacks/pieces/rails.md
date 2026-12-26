@@ -29,9 +29,11 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   `default_url_options` hosts for development.
 - Host authorization then sees the browser-facing host and answers "Blocked
   hosts". In development, list that host (or `.parent.domain`) in
-  `RAILS_DEVELOPMENT_HOSTS`, or, when the server binds only loopback, add
-  `config.hosts.clear` to `config/environments/development.rb` only. In
-  production set `config.hosts` explicitly from the environment and exclude the
+  `RAILS_DEVELOPMENT_HOSTS`, or add it with `config.hosts <<` in
+  `config/environments/development.rb`; never `config.hosts.clear`. Host
+  authorization is Rails's DNS-rebinding protection, and a loopback
+  development server (with `web-console`) is what rebinding targets, so
+  binding only loopback is no reason to clear the list. In production set `config.hosts` explicitly from the environment and exclude the
   health route:
   `config.host_authorization = { exclude: ->(request) { request.path == "/up" } }`.
 - CSRF compares the `Origin` header with `request.base_url`. Some development

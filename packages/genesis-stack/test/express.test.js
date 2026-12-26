@@ -77,6 +77,15 @@ test("express prose is host-neutral and names the framework traps", () => {
 
 // The piece's own Environments rule says nothing branches on NODE_ENV; its development shortcuts read APP_ENV like the
 // rest, so `test` or a mistyped NODE_ENV never gets the relaxed framing or a throwaway session secret.
+// A health probe sends no `Origin`, so CORS never applies to it; a loopback origin in a CORS allow-list only lets
+// pages served on the machine read the app's responses.
+test("express keeps loopback out of a CORS allow-list: the health probe needs no CORS", () => {
+  const guidance = section("Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /A host allow-list must also admit loopback for the health probe/u);
+  assert.match(guidance, /A CORS allow-list admits only the app's real browser origins: a probe sends no `Origin`, so it needs no CORS entry/u);
+  assert.doesNotMatch(guidance, /CORS allow-list must also admit loopback/u);
+});
+
 test("express's development shortcuts read APP_ENV, never NODE_ENV", () => {
   const guidance = section("Guidance").replace(/\s+/gu, " ");
   assert.doesNotMatch(guidance, /when `NODE_ENV` is not `production`/u);

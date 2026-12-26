@@ -8,6 +8,23 @@
   a FIFO swapped in for one of them no longer hangs the call, and a link no
   longer reads what it points at. A project whose `genesis/stack.md` is a link
   must replace it with the file itself.
+- The extraction cache in Git's directory refuses a link in place of its
+  folders with `EXTRACTION_CACHE_LINKED`, and its pruning deletes only old
+  regular files named as its entries, never entering or deleting a link: a link
+  planted there no longer has `genesis index` delete or write where it points.
+- A Claude session's render folder refuses a link in its place with
+  `CLAUDE_SESSION_LINKED` (the hook warns and each part renders the guide
+  itself), and its cleanup deletes only old regular `<session id>.json` files.
+- `genesis shots` checks the screen list again when it reads it, by the rules
+  `shots screens add` applies, refusing an entry they refuse with
+  `SHOTS_INVALID` and naming `screens.json`; passes Git only commit ids from
+  its index; and refuses a link in place of its folder with
+  `SHOTS_FOLDER_LINKED`. A crafted list or index no longer has it write or
+  delete outside its folder, or pass an option to Git or the camera.
+- `genesis break apply` and `revert` refuse a file that lies outside the
+  project through a link with `BREAK_INVALID`, and a break's JSON may hold only
+  `id`, `file`, `find` and `replace`: another key, such as `projectRoot` or
+  `pass`, is refused rather than overriding where and for whom the break runs.
 
 ## 1.11.1
 

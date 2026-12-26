@@ -311,6 +311,8 @@ test("jskit's test databases are exactly TEST_DB_NAME and BROWSER_TEST_DB_NAME, 
   assert.match(guidance, /`browserTestConfig\(\)` builds the production frontend once per run/u);
   // The copies are the database user's to make: MySQL reads `_` in a GRANT's database name as any one character.
   assert.ok(guidance.includes("`<name>\\_%`"), "the MySQL grant escapes the copies' underscore");
+  // And `_` or `%` inside the name itself: `app_test` unescaped also grants `app1test`.
+  assert.match(guidance, /with each `_` and `%` in the name escaped as `\\_` and `\\%` too \(`app\\_test` and `app\\_test\\_%` for `app_test`\)/u);
   assert.match(guidance, /PostgreSQL `CREATEDB`/u);
   for (const retired of [/reusable browser-fixture database/u, /migration ledger survives/u, /applies only pending migrations/u,
     /run a production frontend build per check/u]) {

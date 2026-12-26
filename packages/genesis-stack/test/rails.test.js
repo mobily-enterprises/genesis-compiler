@@ -87,7 +87,6 @@ test("rails proposes exact setup, Outputs, Verification and Deployment", async (
   const guidance = section(rails, "Guidance");
   for (const token of [
     "RAILS_DEVELOPMENT_HOSTS",
-    "config.hosts.clear",
     "X-Forwarded-Host",
     "forgery_protection_origin_check",
     "SECRET_KEY_BASE",
@@ -155,11 +154,24 @@ test("rails database pieces bind the framework's own names without a password de
   assert.match(section(sqlite, "Guidance"), /production_cache\.sqlite3/u);
 });
 
+// Host authorization is Rails's DNS-rebinding protection, and a loopback development server (with web-console) is what
+// rebinding targets; clearing the list there lets any page the developer visits read the app.
+test("rails lists the browser-facing development host and never clears host authorization", async () => {
+  const guidance = section(await piece("rails"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /list that host \(or `\.parent\.domain`\) in `RAILS_DEVELOPMENT_HOSTS`/u);
+  assert.match(guidance, /never `config\.hosts\.clear`/u);
+  assert.match(guidance, /DNS-rebinding/u);
+  assert.doesNotMatch(guidance, /add `config\.hosts\.clear`/u);
+});
+
 // Rails's parallel tests create a database per worker, named after the test database with `-<n>`; a grant on the one name
 // fails every run of 50 tests or more.
 test("rails-mysql grants the test user the per-worker databases parallel tests create", async () => {
   const guidance = section(await piece("rails-mysql"), "Guidance").replace(/\s+/gu, " ");
   assert.match(guidance, /and on the per-worker copies parallel tests create \(`<name>-0`, `<name>-1`, \.\.\.\), for example a grant on `<name>` and `<name>-%`/u);
+  // MySQL reads `_` and `%` in a GRANT's database name as wildcards, so the proposed `<app>_test` would also grant
+  // `<app>1test`.
+  assert.match(guidance, /with each `_` and `%` in the name escaped as `\\_` and `\\%`/u);
 });
 
 // The interceptor is the Rails Action Mailer guide's example; the sanity checks guide, which "the guide" names

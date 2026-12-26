@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import fsPromises, { chmod, readFile, rm, writeFile } from 'node:fs/promises';
+import fsPromises, { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -300,6 +301,23 @@ test('inspect changes keeps its line counts whatever their file holds or allows'
     syncBuiltinESMExports();
   }
   await assert.rejects(readFile(cache), { code: 'ENOENT' });
+});
+
+// The Git directory is the agent's to write: a link planted for the line counts' folder would have the listing
+// replace a lines.json wherever it points.
+test('inspect changes refuses to keep its line counts through a linked cache folder', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': lines(10, 'a') } });
+  const base = await commitAll(root);
+  await writeFile(path.join(root, 'src/a.js'), lines(10, 'a').replace('a 5\n', 'changed 5\n'));
+  await commitAll(root);
+  const outside = await mkdtemp(path.join(os.tmpdir(), 'genesis-outside-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(path.join(outside, 'lines.json'), 'keep');
+  const folder = path.join((await git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).stdout.trim(), 'genesis-cache');
+  await mkdir(folder, { recursive: true });
+  await symlink(outside, path.join(folder, 'source-lines'));
+  await assert.rejects(inspectChanges({ projectRoot: root, since: base }), { code: 'EXTRACTION_CACHE_LINKED' });
+  assert.equal(await readFile(path.join(outside, 'lines.json'), 'utf8'), 'keep');
 });
 
 // 24 Dec 2026 (review): inspect changes' processes and reads at a few changed files and at a realistic number. It

@@ -48,8 +48,11 @@ documentation: https://expressjs.com/
   adds them, keep a session-bound CSRF token (or a maintained token library)
   for form posts; an `Origin` check must accept the origin built from the
   trusted forwarded host as well as the raw `Host`, because a development
-  proxy may present same-origin requests with a loopback `Origin`. A host or
-  CORS allow-list must also admit loopback for the health probe. helmet's
+  proxy may present same-origin requests with a loopback `Origin`. A host
+  allow-list must also admit loopback for the health probe. A CORS allow-list
+  admits only the app's real browser origins: a probe sends no `Origin`, so it
+  needs no CORS entry, and a loopback origin there lets any page served on the
+  machine read the app's responses. helmet's
   default `Referrer-Policy: no-referrer` makes browsers send `Origin: null` on
   same-origin form posts, so an `Origin` check refuses every form: set
   `referrerPolicy: { policy: 'same-origin' }` when the app checks `Origin`.

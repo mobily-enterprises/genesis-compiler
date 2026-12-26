@@ -1,10 +1,10 @@
-import { readdir, readFile, rm, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { HOST_CONTEXT_MAX_BYTES } from './host-context.js';
 import { runGitText } from './process.js';
-import { sha256, writeFileAtomic } from './utils.js';
+import { isAtomicTemporary, refuseLinkedFolders, sha256, writeFileAtomic } from './utils.js';
 
 // Claude spills each hook output over 10,000 characters to a file, so its session hooks deliver the guide in parts of
 // at most this many characters, each below that spill with its heading.
@@ -92,15 +92,27 @@ export async function claudeSessionRenderFile(projectRoot, sessionId) {
   }
 }
 
-/** Part 1 writes its render whole, with its hash, then removes the sessions' renders older than a day. */
+// A session's render, or the temporary writeFileAtomic left of one: the only files the cleanup deletes.
+const renderName = (name) => {
+  const render = isAtomicTemporary(name) ? name.replace(/\.[^.]+\.tmp$/u, '') : name;
+  return render.endsWith('.json') && SESSION_ID.test(render.slice(0, -'.json'.length));
+};
+
+/**
+ * Part 1 writes its render whole, with its hash, then removes the sessions' renders older than a day. The folder is in
+ * the Git directory, which the agent writes: a link in place of it, or of the folder holding it, is refused, and the
+ * cleanup deletes only regular files named as renders.
+ */
 export async function writeClaudeSessionRender(file, { text, hostCharacters }) {
   const renderedAt = Date.now();
-  await writeFileAtomic(file, `${JSON.stringify({ hash: sha256(text), renderedAt, hostCharacters, text })}\n`);
   const directory = path.dirname(file);
-  await Promise.all((await readdir(directory)).map(async (name) => {
+  await refuseLinkedFolders(path.dirname(directory), directory, 'CLAUDE_SESSION_LINKED');
+  await writeFileAtomic(file, `${JSON.stringify({ hash: sha256(text), renderedAt, hostCharacters, text })}\n`);
+  await Promise.all((await readdir(directory, { withFileTypes: true })).filter((entry) => entry.isFile() && renderName(entry.name)).map(async ({ name }) => {
     const entry = path.join(directory, name);
     try {
-      if (renderedAt - (await stat(entry)).mtimeMs > CLAUDE_SESSION_RETENTION_MS) await rm(entry, { force: true });
+      const info = await lstat(entry);
+      if (info.isFile() && renderedAt - info.mtimeMs > CLAUDE_SESSION_RETENTION_MS) await rm(entry, { force: true });
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }

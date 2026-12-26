@@ -153,6 +153,22 @@ test("django database pieces declare framework names without password defaults",
   }
 });
 
+// The proposed user defaults are each server's superuser with an empty password allowed, and they sit under every
+// environment that does not override them; only a local throwaway server may run the app that way.
+test("django's MySQL and PostgreSQL pieces keep their superuser default to a local throwaway server", async () => {
+  for (const id of ["django-postgresql", "django-mysql"]) {
+    const guidance = section(await read(id), "Guidance").replace(/\s+/gu, " ");
+    assert.match(guidance, /suit only a local throwaway development server/u, id);
+    assert.match(guidance, /Staging and production supply their own `DB_USER` and a non-empty `DB_PASSWORD`: a least-privilege application user/u, id);
+  }
+});
+
+// MySQL reads `_` and `%` in a GRANT's database name as wildcards, so an unescaped `app_test` also grants `app1test`.
+test("django-mysql escapes the test database name in its grant", async () => {
+  const guidance = section(await read("django-mysql"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /a grant on `<name>` and `<name>\\_%`, with each `_` and `%` in the name escaped as `\\_` and `\\%` too/u);
+});
+
 // `--parallel` clones the supplied test database once per process, so it does not spare the permission to create
 // databases; and `--keepdb` keeps those clones as first copied, so a parallel Verification with it tests a stale schema
 // after every new migration.

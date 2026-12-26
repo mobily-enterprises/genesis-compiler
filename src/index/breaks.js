@@ -50,11 +50,23 @@ async function readRegister(file) {
   }
 }
 
-function projectFile(root, file) {
+function projectPath(root, file) {
   if (typeof file !== 'string' || !file || path.isAbsolute(file) || file.split(/[\\/]/u).includes('..')) {
     fail('BREAK_INVALID', `A break's file is a project-relative path: ${JSON.stringify(file)}.`);
   }
   return path.join(root, file);
+}
+
+// A break's file, refused when it lies outside the project once the links on its way are followed: a link in the
+// project, committed or not (`vendor -> /elsewhere`), would lead the swap's write there. One not there yet passes, and
+// its read fails as before.
+async function projectFile(root, file) {
+  const location = projectPath(root, file);
+  const target = await realpath(location).catch(() => null);
+  if (target && !within(await realpath(root), target)) {
+    fail('BREAK_INVALID', `A break's file lies outside the project through a link: ${JSON.stringify(file)}; a break swaps text only in the project's own files.`);
+  }
+  return location;
 }
 
 /**
@@ -69,7 +81,7 @@ export async function applyBreak({ projectRoot, rootMode = 'repository', pass, i
     fail('BREAK_INVALID', 'A break swaps a nonempty find text for a different replace text.');
   }
   const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Break' });
-  const location = projectFile(root, file);
+  const location = await projectFile(root, file);
   const files = await breakFiles(root);
   return locked(files, async () => {
     const register = await readRegister(files.register);
@@ -98,7 +110,7 @@ export async function revertBreak({ projectRoot, rootMode = 'repository', id } =
     const register = await readRegister(files.register);
     const entry = register.applied.find((candidate) => candidate.id === id);
     if (!entry) fail('BREAK_UNKNOWN', `No break named ${JSON.stringify(id)} is applied.`);
-    const location = projectFile(root, entry.file);
+    const location = await projectFile(root, entry.file);
     const text = await readFile(location, 'utf8');
     const found = occurrences(text, entry.replace);
     // Recorded but never written (stopped between the two): the find text is still there once, so only the record goes.
@@ -249,8 +261,10 @@ export async function runWithBreak({ projectRoot, rootMode = 'repository', pass,
   try {
     for (const one of swaps) {
       // A break in a file the copy links to the working tree, such as `.env` or a dependency's, goes in a copy of it.
-      if (typeof one?.file === 'string') await ownFile(copy, projectFile(copyRoot, one.file));
-      await applyBreak({ projectRoot: copyRoot, rootMode: 'directory', pass, ...one });
+      if (typeof one?.file === 'string') await ownFile(copy, projectPath(copyRoot, one.file));
+      // Only the swap comes from the break: where it is made, and for which pass, are this run's own.
+      const { id, file, find, replace } = one ?? {};
+      await applyBreak({ id, file, find, replace, projectRoot: copyRoot, rootMode: 'directory', pass });
     }
     // The command runs where it was asked to, in the copy: the same folder relative to the repository.
     const asked = await realpath(path.resolve(projectRoot ?? process.cwd()));
