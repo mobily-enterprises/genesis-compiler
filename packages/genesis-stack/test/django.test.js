@@ -125,6 +125,13 @@ test("django keeps the loopback hosts in ALLOWED_HOSTS in every environment", as
   assert.match(guidance, /Every environment keeps `127\.0\.0\.1` and `localhost` beside its own hosts, so the loopback readiness probe is admitted/u);
 });
 
+// 26 Dec 2026 (review): the proposed readiness waits on `/healthz`, but Adoption only said to replace another readiness
+// path; an adopted app with no health view at all was never told to add one.
+test("django adoption adds the health view when the app has none", async () => {
+  const adoption = section(await read("django"), "Adoption").replace(/\s+/gu, " ");
+  assert.match(adoption, /When the app has no health view, add the `\/healthz` view the Guidance describes/u);
+});
+
 const databasePieces = {
   "django-postgresql": { kind: "postgresql", port: "5432", user: "postgres", url: true },
   "django-mysql": { kind: "mysql", port: "3306", user: "root", url: true },

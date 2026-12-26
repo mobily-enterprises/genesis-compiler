@@ -200,6 +200,9 @@ https://docs.djangoproject.com/
   Replace any proposed line that does not match (ASGI servers such as
   Uvicorn or Daphne, a different settings module, another readiness path)
   before claiming readiness.
+- When the app has no health view, add the `/healthz` view the Guidance
+  describes before claiming readiness: the proposed Outputs and Deployment
+  wait on it.
 - Confirm how settings read the secret key, debug flag, allowed hosts, CSRF
   origins and proxy headers; move committed values into the environment
   without changing their meaning.
