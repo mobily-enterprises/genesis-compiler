@@ -33,6 +33,7 @@ import {
   unknownRecordMessage,
 } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
+import { passCommandName } from './pass-state.js';
 import { changedSince, connectedSourceNames, sourceLinesOf, sourceSize } from './source-size.js';
 import { gitOrEmpty, runGitText } from './process.js';
 
@@ -414,6 +415,9 @@ async function passPath(root, name) {
   return path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', `genesis/passes/${name}`]));
 }
 
+// A prompt's text with the command that runs a pass's procedure in place of `{passCommand}`.
+const withPassCommand = (text) => text.replaceAll('{passCommand}', passCommandName());
+
 // The shared screenshot rules, with the one width and theme set every screenshot pass shoots.
 async function sharedScreenshotRules() {
   return (await readInstalledAsset('pass-screenshots'))
@@ -422,17 +426,16 @@ async function sharedScreenshotRules() {
 
 // How a pass's run reads every file of its scope, for every pass alike: where its checklist and working files live,
 // then the guidance written once in prompts/pass-ledger.txt; each pass's skill adds only its lens's checklist items.
-// The checklist is the plan the host keeps for the person, when it keeps one, so a host's plan and Genesis never name
-// two places for it. The ledger of what the pass reads is the host's where it provides ledger commands; otherwise the
-// pass keeps it in its checklist file, whose first line, `Request: ` and the run's request, a host can match to the run.
+// The ledger of what the pass reads, its findings and its steps are the pass's own state, kept through the pass
+// command (`{passCommand}`: `genesis pass`, or the one a host names in GENESIS_PASS_COMMAND); the checklist of its
+// lens's items is its checklist file, whose first line, `Request: ` and the run's request, a host can match to the run.
 async function ledgerGuidance(root, task, request) {
   const [folder, guidance] = await Promise.all([passPath(root, task), readInstalledAsset('pass-ledger')]);
-  return 'When the host keeps a plan of its own that the person sees, this run\'s checklist is that plan, with no '
-    + `second copy; otherwise it is the file \`${folder}.md\`. Its working files, such as the measurements and output `
+  return `This run's checklist is the file \`${folder}.md\`, with no second copy in a host's plan. Its working files, such as the measurements and output `
     + `it keeps, always stay in the folder \`${folder}\`. So does everything the run or its helper agents write and read `
     + 'again (briefs, findings, notes, logs, locks between agents, scripts, drafts, copies of files), and every helper '
     + 'agent\'s brief names that folder: never `/tmp`, `$TMPDIR` or another folder, which a restart wipes or other work '
-    + `shares. Only a throwaway file nothing reads again may go in \`$TMPDIR\`.\n\n${guidance.trim().replace('{request}', () => request)}`;
+    + `shares. Only a throwaway file nothing reads again may go in \`$TMPDIR\`.\n\n${withPassCommand(guidance.trim()).replaceAll('{pass}', task).replace('{request}', () => request)}`;
 }
 
 // A pass task's selected Stack prose under its own heading, the pass run its request asks for with its PASS LEDGER
@@ -951,12 +954,12 @@ export async function generateProjectPrompt({
   // A self-contained pass's prompt runs without its skill, but where the serving Genesis ships the skill, the prompt
   // sends the agent to it: the skill holds the pass's PASS LEDGER lens, which its own prompt does not repeat.
   const [instructions, collaboration, engineering, passReport, ledger, screenshotGuidance] = await Promise.all([
-    readInstalledAsset(task).then((text) => (ownRuns && pass.selfContained
+    readInstalledAsset(task).then(withPassCommand).then((text) => (ownRuns && pass.selfContained
       ? `Read and follow \`.agents/skills/genesis-${task}/SKILL.md\` completely.\n\n${text}`
       : text)),
     collaborationForPrompt(root),
     readEngineering(root),
-    pass || master ? readInstalledAsset('pass-report') : '',
+    pass || master ? readInstalledAsset('pass-report').then(withPassCommand) : '',
     run && run.id !== 'base' ? ledgerGuidance(root, task, run.request) : '',
     pass?.screenshots ? sharedScreenshotRules() : '',
   ]);

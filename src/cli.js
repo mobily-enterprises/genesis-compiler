@@ -666,40 +666,49 @@ const queueLine = (queue) => (queue?.items?.length
   ? `Queue: ${queue.items.map(({ pass, state }) => `${pass} (${state})`).join(', ')}; verify ${queue.verify}`
   : 'The queue is empty.');
 
-// A pass command's short answer. Each names what it did from its own command line, and the step the run is at when
-// its result says.
-function writePass({ form, ...options }, operands, result) {
+// Where a pass run is after a command: `Step 4 of 6: Review and Deslop`, or every step holding.
+const stepName = (current) => (current ? `Step ${current.n} of ${current.of}: ${current.name}` : 'every step holds');
+
+const writeText = (text) => process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
+
+// A pass command's short answer, from its operation's result; a prompt it gives is printed whole.
+function writePass({ form, reason }, operands, result) {
   const say = (text) => line(process.stdout, text);
-  if (typeof result?.prompt === 'string' && ['start', 'review'].includes(form)) {
-    if (result.run) say(`${result.run.pass}: started ${result.run.runId}`);
-    process.stdout.write(result.prompt.endsWith('\n') ? result.prompt : `${result.prompt}\n`);
-    return;
-  }
-  if (form === 'status') {
+  const unread = () => `; ${result.unread} unread`;
+  const listed = (label, files) => (files?.length ? `${label} ${files.join(', ')}` : null);
+  if (form === 'start' || (form === 'queue next' && result.run)) {
+    say(`${result.run.pass}: started ${result.run.runId}${result.fallback ? ' (its changes reach the whole app, so it reads the whole app)' : ''}`);
+    writeText(result.prompt);
+  } else if (form === 'queue next') say('The queue has no pass left to start.');
+  else if (form === 'status') {
     say(result.run ? passStatusLine(result) : `No pass run is open; start one with \`${result.command} start <pass> --whole\`.`);
     if (result.queue) say(queueLine(result.queue));
-    return;
-  }
-  if (form.startsWith('queue')) {
-    if (form === 'queue next') say(result.run ? `${result.run.pass}: started ${result.run.runId}` : 'The queue has no pass left to start.');
-    else if (form === 'queue clear') say('The queue is cleared.');
-    else say(queueLine(result));
-    return;
-  }
-  const done = {
-    start: () => `${operands[0]}: started`,
-    tick: () => `Ticked ${result.ticked?.length ?? operands.length}${result.already?.length ? `, ${result.already.length} already ticked` : ''}${result.unread === undefined ? '' : `; ${result.unread} unread`}`,
-    add: () => `Added to the ledger: ${operands.join(', ')}`,
-    'leave-out': () => `Left out: ${operands.join(', ')} (${options.reason})`,
-    'fix add': () => `Finding${result.n ? ` ${result.n}` : ''} added: ${operands[0]}`,
-    'fix check': () => `Finding ${operands[0]}: ${result.state ?? 'checked'}${result.proof ? ` (red exit ${result.proof.red.exit}, green exit ${result.proof.green.exit})` : ''}`,
-    'fix dismiss': () => `Finding ${operands[0]}: dismissed (${options.reason})`,
-    verify: () => `Verification: ${result.exit === undefined ? 'done' : `exit ${result.exit}`}`,
-    finish: () => `${result.run?.pass ?? 'The pass'}: finished${result.recordCommit ? `, recorded as ${result.recordCommit}` : ''}${result.next ? `; next: ${result.next.pass}` : ''}`,
-    abandon: () => `${operands[0]}: abandoned (${options.reason})`,
-  }[form];
-  say(done ? done() : `${form.replace('step ', 'Step ')} written`);
-  if (result?.run && result.step !== undefined && form !== 'finish') say(passStatusLine(result));
+  } else if (form === 'queue' || form === 'queue add') say(queueLine(form === 'queue' ? result.queue : result));
+  else if (form === 'queue clear') say('The queue is cleared.');
+  else if (form === 'tick') say(`Ticked ${result.ticked.length}${result.already.length ? `, ${result.already.length} already ticked` : ''}${unread()}`);
+  else if (form === 'add') say(`${[listed('Added', result.added), listed('already unread:', result.already)].filter(Boolean).join('; ') || 'Nothing added'}${unread()}`);
+  else if (form === 'leave-out') {
+    const parts = [listed(`Left out (${reason}):`, result.leftOut), listed('waiting for a person to leave out:', result.waiting),
+      listed('unchanged:', result.already)];
+    say(`${parts.filter(Boolean).join('; ')}${unread()}`);
+  } else if (form === 'fix add') say(`Finding ${result.n}: ${operands[0]}`);
+  else if (form === 'fix check') say(`Finding ${result.n}: proven (red exit ${result.proof.red.exit}, green exit ${result.proof.green.exit})`);
+  else if (form === 'fix dismiss') say(`Finding ${result.n}: dismissed (${result.reason})`);
+  else if (form.startsWith('step ')) say(`Step ${result.step.step} written; now ${stepName(result.current)}`);
+  else if (form === 'review') {
+    if (result.nothing) say(`Nothing to review: no commit since the run started at ${result.from.slice(0, 7)}.`);
+    for (const { task, request, prompt } of result.prompts) {
+      say(`${task[0].toUpperCase()}${task.slice(1)}: ${request}`);
+      writeText(prompt);
+    }
+  } else if (form === 'verify') say(`Verification: ${result.verification.status}; now ${stepName(result.step)}`);
+  else if (form === 'finish') {
+    say(result.recorded ? `Finished: recorded ${result.recordedAt} as ${result.recordCommit}` : 'Finished: not recorded, as the run did not count from the pass\'s last completed run');
+    if (result.next) {
+      say(`Next: ${result.next.pass}`);
+      writeText(result.next.prompt);
+    }
+  } else if (form === 'abandon') say(`${result.run.pass}: abandoned ${result.run.runId} (${reason})`);
 }
 
 function writeResult(command, result) {

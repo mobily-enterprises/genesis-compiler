@@ -116,12 +116,12 @@ async function runPass({ form, ...options }, operands, at, stackPackages) {
       ...at, step: 'verified', head: options.head, tree: options.tree, exit: options.exit, ref: options.ref, by,
       checkpoint: Boolean(options.checkpoint),
     }),
-    // The review prompt is text; the CLI answers it as one result.
-    review: async () => ({ prompt: await passReviewPrompt({ ...at, stackPackages }) }),
+    review: () => passReviewPrompt({ ...at, stackPackages }),
     verify: () => verifyPass({ ...at, stackPackages }),
     finish: () => finishPass({ ...at, stackPackages, noNext: Boolean(options.noNext) }),
     abandon: () => abandonPass({ ...at, pass: operands[0], reason }),
-    queue: () => passQueue(at),
+    // The queue, or null with none: one JSON object either way, as status gives it.
+    queue: async () => ({ queue: await passQueue(at) }),
     'queue add': () => passQueueAdd({
       ...at, passes: operands, scope: options.whole ? 'whole' : 'since-last', verify: options.verify, request: options.request,
     }),

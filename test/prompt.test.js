@@ -1205,7 +1205,8 @@ test('a pass\'s checklist is the plan the host keeps for the person, when it kee
   const runs = await deepRuns();
   for (const { pass, prompt } of runs) {
     const deep = flat(prompt.split('\nPASS LEDGER\n\n')[1]);
-    assert.ok(deep.startsWith('When the host keeps a plan of its own that the person sees, this run\'s checklist is that plan, with no second copy; '), pass.id);
+    assert.ok(deep.startsWith('This run\'s checklist is the file `'), pass.id);
+    assert.ok(!deep.includes('{passCommand}') && !deep.includes('{pass}'), pass.id);
     assert.match(deep, new RegExp(`^[^\`]*otherwise it is the file \`[^\`]+/\\.git/genesis/passes/${pass.id}\\.md\`\\. Its working files, such as the measurements and output it keeps, always stay in the folder \`[^\`]+/\\.git/genesis/passes/${pass.id}\`\\.`, 'u'), pass.id);
     assert.doesNotMatch(deep, /Keep this run's checklist at|to the file named above|already in that file/u, pass.id);
   }
@@ -1559,7 +1560,7 @@ test('a run since a base commit the host chose is scoped to that base, reads eve
   for (const [request, prompt] of [[ordinary, await promptFor(ordinary)], [deep, deepPrompt]]) {
     assert.deepEqual(promptContext(prompt).program, wholeProgram, request);
   }
-  assert.match(deepPrompt, /\nPASS LEDGER\n\nWhen the host keeps a plan of its own that the person sees, this run's checklist is that plan, with no second copy; otherwise it is the file `[^`]+\/genesis\/passes\/security-pass\.md`/u);
+  assert.match(deepPrompt, /\nPASS LEDGER\n\nThis run's checklist is the file `[^`]+\/genesis\/passes\/security-pass\.md`, with no second copy in a host's plan\./u);
   assert.doesNotMatch(deepPrompt, PASS_RECORD);
   // Nothing about it moves the pass's last completed run.
   assert.equal((await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'security-pass').lastRun, null);

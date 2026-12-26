@@ -233,9 +233,9 @@ slow: a slow check is a defect to fix first, as the engineering approach says.
 Before the report, delete every screenshot with the Genesis `shots prune --all`
 operation. Once every listed pass is done or skipped, ask the person about one whole-suite
 run on the committed tree, as `PASS REPORT` says, and note the question and the
-answer in the ledger. Each pass records itself with its own `pass finish`; the
-Master pass ends with its report, and it is finished only when the person, or
-the host on their behalf, declares it finished, which records the Master pass.
+answer in the ledger. Each pass records itself with its own `pass finish`, and
+the queue's last `pass finish` also records the Master pass, with the passes it
+ran, once every one of them finished (none abandoned).
 
 End with one combined report. Open with the ending reached (finished, or the
 questions of the pass where it stopped), the passes run and skipped, and how the

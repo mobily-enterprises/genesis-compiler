@@ -1,84 +1,123 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import { appendStep, writeJson } from '../src/index/pass-state.js';
 import { runCliInProcess } from './helpers.js';
-import { git, passProject } from './pass-helpers.js';
+import { commitAll, git, passProject } from './pass-helpers.js';
 
-// `genesis pass ...` maps its command line onto the pass procedure's operations, and answers a refusal with exit 2
-// and, with --json, one `{ ok: false, code, message }` object. The operations record the options they were given in
-// `globalThis.passCliCalls`, answer `globalThis.passCliResult`, and refuse with `globalThis.passCliRefusal`.
+// `genesis pass ...` maps its command line onto the pass procedure's operations, answers each with one JSON object
+// with --json and a short line without, and a refusal with exit 2 and `{ ok: false, code, message }`.
 
-const reset = () => {
-  globalThis.passCliCalls = [];
-  delete globalThis.passCliRefusal;
-  delete globalThis.passCliResult;
-};
-
-// A folder of no project: the stubbed operations need none.
+// A folder of no project: a command line the CLI refuses never reaches one.
 async function emptyFolder(t) {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'genesis-pass-cli-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
   return folder;
 }
 
-test('each pass command reaches its operation with its options mapped, and --state-dir with them', async (t) => {
-  const empty = await emptyFolder(t);
-  const stateDir = path.join(empty, 'state');
-  const cases = [
-    [['start', 'deslop', '--whole'], 'startPass', { pass: 'deslop', scope: 'whole' }],
-    [['start', 'deslop', '--since', 'abc1234', '--request', 'Deslop src.'], 'startPass', { pass: 'deslop', scope: 'since', since: 'abc1234', request: 'Deslop src.' }],
-    [['start', 'review', '--since-last'], 'startPass', { pass: 'review', scope: 'since-last' }],
-    [['tick', 'src/a.js', 'src/b.js', '--by', 'person', '--pass', 'deslop'], 'tickPassFiles', { files: ['src/a.js', 'src/b.js'], by: 'person', pass: 'deslop' }],
-    [['tick', 'src/a.js'], 'tickPassFiles', { files: ['src/a.js'], by: undefined, pass: undefined }],
-    [['add', 'package-lock.json', '--by', 'agent'], 'setPassFiles', { action: 'add', files: ['package-lock.json'], by: 'agent' }],
-    [['leave-out', 'src/b.js', '--reason', 'a fixture', '--by', 'host:test'], 'setPassFiles', { action: 'leave-out', files: ['src/b.js'], reason: 'a fixture', by: 'host:test' }],
-    [['fix', 'add', 'a is wrong', '--test', 'test/a.test.js', '--test', 'test/b.test.js', '--file', 'src/a.js'], 'addPassFinding', { summary: 'a is wrong', tests: ['test/a.test.js', 'test/b.test.js'], files: ['src/a.js'] }],
-    [['fix', 'add', 'dead code', '--test', 'test/b.test.js'], 'addPassFinding', { summary: 'dead code', tests: ['test/b.test.js'], files: [] }],
-    [['fix', 'check', '2', '--commit', 'abc1234', '--command', 'node test/a.check.mjs'], 'checkPassFinding', { n: 2, commit: 'abc1234', command: 'node test/a.check.mjs' }],
-    [['fix', 'check', '1', '--commit', 'abc1234', '--red-exit', '1', '--red-ref', 'r', '--green-exit', '0', '--green-ref', 'g', '--by', 'host:test'],
-      'checkPassFinding', { n: 1, commit: 'abc1234', redExit: 1, redRef: 'r', greenExit: 0, greenRef: 'g', by: 'host:test' }],
-    [['fix', 'dismiss', '3', '--reason', 'not dead'], 'dismissPassFinding', { n: 3, reason: 'not dead' }],
-    [['step', 'fixed'], 'writePassStep', { step: 'fixed' }],
-    [['step', 'reviewed', '--through', 'abc1234'], 'writePassStep', { step: 'reviewed', through: 'abc1234' }],
-    [['step', 'verified', '--head', 'abc1234', '--tree', 'hash', '--exit', '0', '--ref', 'run-1', '--by', 'host:test'],
-      'writePassStep', { step: 'verified', head: 'abc1234', tree: 'hash', exit: 0, ref: 'run-1', by: 'host:test', checkpoint: false }],
-    [['step', 'verified', '--checkpoint'], 'writePassStep', { step: 'verified', checkpoint: true }],
-    [['review'], 'passReviewPrompt', {}],
-    [['verify'], 'verifyPass', {}],
-    [['finish'], 'finishPass', { noNext: false }],
-    [['finish', '--no-next'], 'finishPass', { noNext: true }],
-    [['abandon', 'deslop', '--reason', 'wrong scope'], 'abandonPass', { pass: 'deslop', reason: 'wrong scope' }],
-    [['queue', 'add', 'review', 'deslop', '--since-last', '--verify', 'end', '--request', 'A Master pass.'],
-      'passQueueAdd', { passes: ['review', 'deslop'], scope: 'since-last', verify: 'end', request: 'A Master pass.' }],
-    [['queue', 'add', 'review', '--whole'], 'passQueueAdd', { passes: ['review'], scope: 'whole', verify: undefined }],
-    [['queue'], 'passQueue', {}],
-    [['queue', 'next'], 'passQueueNext', {}],
-    [['queue', 'clear'], 'passQueueClear', {}],
-  ];
-  for (const [args, name, expected] of cases) {
-    reset();
-    const result = await runCliInProcess(['pass', ...args, '--project-root', empty, '--state-dir', stateDir, '--json']);
-    const label = args.join(' ');
-    assert.equal(result.code, 0, `${label}: ${result.stderr}`);
-    // One JSON result, the operation's own (the review prompt's text is answered as `{ prompt }`).
-    const answer = JSON.parse(result.stdout);
-    assert.equal(name === 'passReviewPrompt' ? answer.prompt.stub : answer.stub, name, label);
-    assert.equal(globalThis.passCliCalls.length, 1, label);
-    const [{ name: called, options }] = globalThis.passCliCalls;
-    assert.equal(called, name, label);
-    assert.equal(options.projectRoot, empty, label);
-    assert.equal(options.stateDir, stateDir, label);
-    for (const [key, value] of Object.entries(expected)) assert.deepEqual(options[key], value, `${label}: ${key}`);
-  }
-  // Without --state-dir the operation is given none, so GENESIS_PASS_STATE_DIR or Git's own directory decides.
-  reset();
-  assert.equal((await runCliInProcess(['pass', 'step', 'fixed', '--project-root', empty])).code, 0);
-  assert.equal(globalThis.passCliCalls[0].options.stateDir, undefined);
-  reset();
+test('one pass run through the CLI, start to finish, each answer one JSON object and each refusal exit 2', async (t) => {
+  const { root, stateDir } = await passProject(t);
+  const at = ['--project-root', root, '--state-dir', stateDir];
+  const pass = async (args, code = 0) => {
+    const result = await runCliInProcess(['pass', ...args, ...at, '--json']);
+    assert.equal(result.code, code, `${args.join(' ')}: ${result.stdout}${result.stderr}`);
+    return JSON.parse(result.stdout);
+  };
+  const text = async (args) => {
+    const result = await runCliInProcess(['pass', ...args, ...at]);
+    assert.equal(result.code, 0, `${args.join(' ')}: ${result.stderr}`);
+    return result.stdout;
+  };
+  const head = () => git(root, ['rev-parse', 'HEAD']);
+
+  const started = await pass(['start', 'deslop', '--whole']);
+  assert.equal(started.run.pass, 'deslop');
+  assert.deepEqual(started.run.scope, { kind: 'whole' });
+  assert.match(started.prompt, /^genesis prompt --task deslop /u);
+  // Out of order: refused with exit 2, changing nothing, as one object with --json and CODE: message without.
+  const early = await pass(['step', 'fixed'], 2);
+  assert.equal(early.ok, false);
+  assert.equal(early.code, 'PASS_STEP_OUT_OF_ORDER');
+  assert.deepEqual(early.current, { n: 2, of: 6, name: 'Read every file' });
+  const earlyText = await runCliInProcess(['pass', 'step', 'fixed', ...at]);
+  assert.equal(earlyText.code, 2);
+  assert.match(earlyText.stderr, /^PASS_STEP_OUT_OF_ORDER: Step 2 of 6, Read every file, does not hold yet/u);
+  assert.equal((await pass(['finish'], 2)).code, 'PASS_STEPS_MISSING');
+
+  const status = await pass(['status']);
+  assert.deepEqual(status.step, { n: 2, of: 6, name: 'Read every file' });
+  const { unread } = status.ledger;
+  assert.ok(unread.includes('src/a.js') && unread.includes('src/b.js'), unread.join(', '));
+  assert.deepEqual(await pass(['leave-out', 'src/b.js', '--reason', 'a fixture', '--by', 'person']),
+    { leftOut: ['src/b.js'], waiting: [], already: [], unread: unread.length - 1 });
+  const toRead = unread.filter((file) => file !== 'src/b.js');
+  assert.deepEqual(await pass(['tick', ...toRead]), { ticked: toRead, already: [], unread: 0 });
+  assert.equal(await text(['tick', 'src/a.js']), 'Ticked 0, 1 already ticked; 0 unread\n');
+  assert.deepEqual(await pass(['add', 'package-lock.json']), { added: ['package-lock.json'], already: [], unread: 1 });
+  assert.deepEqual(await pass(['tick', 'package-lock.json', '--by', 'host:test']), { ticked: ['package-lock.json'], already: [], unread: 0 });
+  assert.match(await text(['status']), /^deslop: Step 3 of 6: Fix each finding — \d+ of \d+ files read, 0 waiting\n/u);
+
+  assert.deepEqual(await pass(['fix', 'add', 'a is wrong', '--test', 'test/a.test.js', '--file', 'src/a.js']), { n: 1 });
+  assert.match(await text(['status']), /, 1 open finding\n/u);
+  const dismissed = await pass(['fix', 'dismiss', '1', '--reason', 'not wrong']);
+  assert.equal(dismissed.state, 'dismissed');
+  assert.deepEqual(dismissed.tests, ['test/a.test.js']);
+  const fixed = await pass(['step', 'fixed']);
+  assert.equal(fixed.step.step, 'fixed');
+  assert.deepEqual(fixed.current, { n: 4, of: 6, name: 'Review and Deslop' });
+
+  // Nothing committed since the start leaves nothing to review; a commit gives the Review and Deslop prompts.
+  assert.equal((await pass(['review'])).nothing, true);
+  assert.match(await text(['review']), /^Nothing to review: no commit since the run started at [0-9a-f]{7}\.\n$/u);
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 3;\n');
+  await commitAll(root, 'Change a');
+  const review = await pass(['review']);
+  assert.deepEqual(review.prompts.map(({ task }) => task), ['review', 'deslop']);
+  assert.equal(review.through, await head());
+  const reviewText = await text(['review']);
+  for (const { prompt } of review.prompts) assert.ok(reviewText.includes(prompt.trim()), 'each prompt is printed');
+  assert.match(reviewText, /^Review: /mu);
+  assert.match(reviewText, /^Deslop: /mu);
+  assert.equal(await text(['step', 'reviewed', '--through', await head()]), 'Step reviewed written; now Step 5 of 6: Verification\n');
+
+  const verified = await pass(['step', 'verified', '--head', await head(), '--tree', (await pass(['status'])).tree,
+    '--exit', '0', '--ref', 'run-1', '--by', 'host:test']);
+  assert.equal(verified.step.step, 'verified');
+  assert.equal(verified.step.evidence.ref, 'run-1');
+  assert.deepEqual(verified.current, { n: 6, of: 6, name: 'Finish' });
+
+  const finished = await pass(['finish']);
+  assert.equal(finished.recorded, true);
+  assert.equal(finished.recordCommit, await head());
+  assert.equal(finished.next, null);
+  assert.deepEqual((await pass(['status'])).run, null);
+  assert.equal((await readdir(path.join(stateDir, 'deslop', 'done'))).length, 1);
+  assert.equal(await text(['queue', 'next']), 'The queue has no pass left to start.\n');
+});
+
+test('a run abandoned and a queue through the CLI', async (t) => {
+  const { stateDir, root } = await passProject(t);
+  const at = ['--project-root', root, '--state-dir', stateDir];
+  const run = async (args) => runCliInProcess(['pass', ...args, ...at]);
+  const queued = await run(['queue', 'add', 'review', 'deslop', '--whole', '--verify', 'end', '--json']);
+  assert.equal(queued.code, 0, queued.stderr);
+  assert.deepEqual(JSON.parse(queued.stdout).items.map(({ pass }) => pass), ['review', 'deslop']);
+  assert.deepEqual(JSON.parse((await run(['queue', '--json'])).stdout).queue.items.map(({ state }) => state), ['queued', 'queued']);
+  assert.equal((await run(['queue'])).stdout, 'Queue: review (queued), deslop (queued); verify end\n');
+  const next = await run(['queue', 'next']);
+  assert.equal(next.code, 0, next.stderr);
+  assert.match(next.stdout, /^review: started review-\d{8}T\d{6}Z\ngenesis prompt --task review /u);
+  const abandoned = await run(['abandon', 'review', '--reason', 'not tonight', '--json']);
+  assert.equal(JSON.parse(abandoned.stdout).run.pass, 'review');
+  assert.equal((await run(['abandon', 'review', '--reason', 'again'])).code, 2);
+  assert.equal((await run(['queue', 'clear'])).stdout, 'The queue is cleared.\n');
+  const empty = await run(['queue']);
+  assert.equal(empty.code, 0, empty.stderr);
+  assert.equal(empty.stdout, 'The queue is empty.\n');
+  assert.deepEqual(JSON.parse((await run(['queue', '--json'])).stdout), { queue: null });
 });
 
 test('a malformed pass command line is refused by the CLI before any operation runs', async (t) => {
@@ -111,29 +150,16 @@ test('a malformed pass command line is refused by the CLI before any operation r
     [['review', '--by', 'person'], 'CLI_OPTION_NOT_APPLICABLE'],
     [['finish', '--no-such-option'], 'CLI_ARGUMENT_INVALID'],
   ];
+  // An operation that ran would fail in a folder of no project with a code of its own, not the CLI's.
+  const stateDir = path.join(empty, 'state');
   for (const [args, code] of cases) {
-    reset();
-    const result = await runCliInProcess(['pass', ...args, '--project-root', empty, '--json']);
+    const result = await runCliInProcess(['pass', ...args, '--project-root', empty, '--state-dir', stateDir, '--json']);
     const label = args.join(' ') || '(none)';
     assert.equal(result.code, 1, label);
+    assert.equal(result.stdout, '', label);
     assert.equal(JSON.parse(result.stderr).code, code, `${label}: ${result.stderr}`);
-    assert.deepEqual(globalThis.passCliCalls, [], label);
   }
-});
-
-test('a refusal exits 2: one { ok: false, code, message } object with --json, CODE: message without', async (t) => {
-  const empty = await emptyFolder(t);
-  reset();
-  globalThis.passCliRefusal = { code: 'PASS_STEPS_MISSING', message: 'Read every file first.', details: { missing: ['read'] } };
-  const json = await runCliInProcess(['pass', 'finish', '--project-root', empty, '--json']);
-  assert.equal(json.code, 2, json.stderr);
-  assert.deepEqual(JSON.parse(json.stdout), { ok: false, code: 'PASS_STEPS_MISSING', message: 'Read every file first.', missing: ['read'] });
-  assert.equal(json.stderr, '');
-  const text = await runCliInProcess(['pass', 'finish', '--project-root', empty]);
-  assert.equal(text.code, 2);
-  assert.equal(text.stdout, '');
-  assert.equal(text.stderr, 'PASS_STEPS_MISSING: Read every file first.\n');
-  reset();
+  assert.deepEqual(await readdir(empty), []);
 });
 
 test('--state-dir and GENESIS_PASS_STATE_DIR reach the pass state, and status reads as one line', async (t) => {
