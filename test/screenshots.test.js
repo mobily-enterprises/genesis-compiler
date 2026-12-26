@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { ChildProcess, execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -265,6 +265,61 @@ test('shots changed ignores pictures of commits HEAD does not descend from', asy
   await takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) });
   assert.deepEqual(await changedScreenshots({ projectRoot: root, pass: 'ui-pass' }), { commit: head, unchanged: [], seen: [],
     changed: shotsOf(head, 'home').map((name) => ({ name, path: path.join(shotsFolder(root), name) })) });
+});
+
+// The folder is in Git's own directory, which the agent writes: what its files hold is checked again when read, and a
+// link in place of the folder is refused, so no file of it makes Genesis pass an option to Git or the camera, or write
+// or delete outside the folder.
+test('shots changed passes Git only the index\'s commit ids, never an option planted there', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  const head = await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) });
+  const owned = path.join(root, '.git/owned');
+  const index = await readIndex(root);
+  const planted = { ...index[shotsOf(head, 'home')[0]], commit: `--output=${owned}` };
+  await writeFile(path.join(shotsFolder(root), 'index.json'), JSON.stringify({ shots: { ...index, 'planted.png': planted } }));
+  assert.deepEqual((await changedScreenshots({ projectRoot: root, pass: 'ui-pass' })).changed.length, shotsOf(head, 'home').length);
+  await assert.rejects(readFile(owned), { code: 'ENOENT' });
+});
+
+test('shots refuse a screen list entry addScreen would refuse, before any picture is taken or listed', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await commitAll(root);
+  await mkdir(shotsFolder(root), { recursive: true });
+  const list = path.join(shotsFolder(root), 'screens.json');
+  for (const screen of [
+    { name: 'x/../../../../owned', path: '/home', state: 'default', role: 'guest' },
+    { name: 'home', path: '--flag=1', state: 'default', role: 'guest' },
+    { name: 'home', path: '/home', state: '../up', role: 'guest' },
+    { name: 'home', path: '/home', state: 'default', role: 7 },
+  ]) {
+    await writeFile(list, JSON.stringify({ screens: [screen] }));
+    await assert.rejects(takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) }), { code: 'SHOTS_INVALID', message: /screens\.json/u }, JSON.stringify(screen));
+    await assert.rejects(listScreens({ projectRoot: root }), { code: 'SHOTS_INVALID' }, JSON.stringify(screen));
+  }
+  await writeFile(list, JSON.stringify({ screens: 'home' }));
+  await assert.rejects(listScreens({ projectRoot: root }), { code: 'SHOTS_INVALID', message: /screens\.json/u });
+  assert.deepEqual((await readdir(path.join(root, '.git'))).filter((name) => name.startsWith('owned')), []);
+  assert.deepEqual((await readdir(shotsFolder(root))).filter((name) => name.endsWith('.png')), []);
+});
+
+test('shots refuse a screenshots folder that is a link, deleting nothing where it points', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await commitAll(root);
+  const outside = path.join(root, '.git/outside');
+  await mkdir(path.join(outside, 'screens'), { recursive: true });
+  await writeFile(path.join(outside, 'screens/holiday.png'), PNG);
+  await writeFile(path.join(outside, 'holiday.png'), PNG);
+  for (const [link, target] of [[shotsFolder(root), outside], [path.dirname(shotsFolder(root)), outside]]) {
+    await rm(path.join(root, '.git/genesis'), { recursive: true, force: true });
+    await mkdir(path.dirname(link), { recursive: true });
+    await symlink(target, link);
+    await assert.rejects(pruneScreenshots({ projectRoot: root, all: true }), { code: 'SHOTS_FOLDER_LINKED' });
+    await assert.rejects(screenshotPath({ projectRoot: root, screen: 'home', width: 390, theme: 'dark' }), { code: 'SHOTS_FOLDER_LINKED' });
+    await assert.rejects(addScreen({ projectRoot: root, name: 'home', path: '/home' }), { code: 'SHOTS_FOLDER_LINKED' });
+  }
+  assert.deepEqual([(await readdir(outside)).sort(), await readdir(path.join(outside, 'screens'))], [['holiday.png', 'screens'], ['holiday.png']]);
 });
 
 // 21 Dec 2026: prune with no option deleted pictures a pass that followed still needed. Each prune names whose

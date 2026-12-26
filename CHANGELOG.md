@@ -15,6 +15,12 @@
 - A Claude session's render folder refuses a link in its place with
   `CLAUDE_SESSION_LINKED` (the hook warns and each part renders the guide
   itself), and its cleanup deletes only old regular `<session id>.json` files.
+- `genesis shots` checks the screen list again when it reads it, by the rules
+  `shots screens add` applies, refusing an entry they refuse with
+  `SHOTS_INVALID` and naming `screens.json`; passes Git only commit ids from
+  its index; and refuses a link in place of its folder with
+  `SHOTS_FOLDER_LINKED`. A crafted list or index no longer has it write or
+  delete outside its folder, or pass an option to Git or the camera.
 
 ## 1.11.1
 
