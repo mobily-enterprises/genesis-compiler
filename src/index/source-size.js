@@ -75,12 +75,22 @@ async function writeLineCounts({ location, counts: read, used, added }) {
 }
 
 /**
- * Whether a file named from the project's root is its own source: never Genesis's own files, a lockfile or a file in a
- * folder the Stack discovers packages in (`packageRoots`, from stackPackageRoots).
+ * Why a file named from the project's root is not its own source, or null when it is: `genesis` for Genesis's own
+ * files, `lockfile` for a lockfile, `dependency` for a file in a folder the Stack discovers packages in (`packageRoots`,
+ * from stackPackageRoots).
  */
-export const ownSource = (packageRoots) => (file) => isProjectContentPath(file)
-  && !LOCKFILES.has(path.posix.basename(file))
-  && !packageRoots.some((directory) => file === directory || file.startsWith(`${directory}/`));
+export const sourceExclusion = (packageRoots) => (file) => {
+  if (!isProjectContentPath(file)) return 'genesis';
+  if (LOCKFILES.has(path.posix.basename(file))) return 'lockfile';
+  if (packageRoots.some((directory) => file === directory || file.startsWith(`${directory}/`))) return 'dependency';
+  return null;
+};
+
+/** Whether a file named from the project's root is its own source: sourceExclusion gives no reason to leave it out. */
+export const ownSource = (packageRoots) => {
+  const excluded = sourceExclusion(packageRoots);
+  return (file) => excluded(file) === null;
+};
 
 // One repository's Git-visible text files outside Genesis's own files, the package folders and lockfiles, each with
 // its line count, named from `prefix`. A file Git knows unchanged is counted by its blob id, read only the first time
