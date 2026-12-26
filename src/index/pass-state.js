@@ -1,0 +1,310 @@
+import { open, readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import { GenesisError } from './errors.js';
+import { inspectionRoot } from './git.js';
+import { MASTER_PASS, PASSES } from './passes.js';
+import { gitOrEmpty, runGitText } from './process.js';
+import { codebaseHash } from './project-state.js';
+import { writeFileAtomic } from './utils.js';
+
+// A pass's one state, kept by Genesis whether a person, an agent or a host drives it: in the folder the caller names
+// (`--state-dir`), else GENESIS_PASS_STATE_DIR, else `genesis/passes` in Git's own directory for the worktree, never
+// tracked. `<root>/<pass>/run/` is the pass's open run, at most one, `<root>/<pass>/done/<runId>/` each run that
+// finished or was abandoned, moved there whole, and `<root>/queue.json` the queue. Lines are appended whole to the
+// `.tsv` and `.jsonl` files, and `.json` files replaced by rename; `run.json` is written last at start, so a folder
+// without it holds no run.
+
+export const PASS_SCHEMA = 'genesis.pass.v1';
+export const PASS_QUEUE_SCHEMA = 'genesis.pass-queue.v1';
+
+/** The six steps of a pass, in order, by the marker each writes. */
+export const PASS_STEPS = Object.freeze([
+  { step: 'started', name: 'Start' },
+  { step: 'read', name: 'Read every file' },
+  { step: 'fixed', name: 'Fix each finding' },
+  { step: 'reviewed', name: 'Review and Deslop' },
+  { step: 'verified', name: 'Verification' },
+  { step: 'finished', name: 'Finish' },
+]);
+
+/** The command prompts and refusals name: `genesis pass`, or the one a host gives in GENESIS_PASS_COMMAND. */
+export function passCommandName(environment = process.env) {
+  return environment.GENESIS_PASS_COMMAND?.trim() || 'genesis pass';
+}
+
+/**
+ * A refusal: the command changes nothing and says why. The CLI answers it with exit 2 and `{ ok: false, code,
+ * message }`.
+ */
+export function refuse(code, message, details = undefined) {
+  const error = new GenesisError(code, message, details);
+  error.refused = true;
+  throw error;
+}
+
+/** The pass a command names, by id; refused when this Genesis has none such. */
+export function passById(id) {
+  const pass = PASSES.find(({ task }) => task === id);
+  if (!pass) refuse('PASS_UNKNOWN', `${JSON.stringify(id)} is not a pass; use one of ${PASSES.map(({ task }) => task).join(', ')}.`);
+  return pass;
+}
+
+/** The Master order of `passes`; passes it does not name follow, in the order given. */
+export function masterOrdered(passes) {
+  const order = MASTER_PASS.order;
+  return [...passes.filter((id) => order.includes(id)).sort((a, b) => order.indexOf(a) - order.indexOf(b)),
+    ...passes.filter((id) => !order.includes(id))];
+}
+
+/**
+ * The project's root and the pass state's root folder.
+ * @returns {Promise<{ root: string, stateRoot: string }>}
+ */
+export async function passContext({ projectRoot, rootMode = 'repository', stateDir = null, environment = process.env } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Pass' });
+  const named = stateDir ?? (environment.GENESIS_PASS_STATE_DIR || null);
+  const stateRoot = named
+    ? path.resolve(named)
+    : path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/passes']));
+  return { root, stateRoot };
+}
+
+export const runFolder = (stateRoot, pass) => path.join(stateRoot, pass, 'run');
+export const doneFolder = (stateRoot, pass, runId) => path.join(stateRoot, pass, 'done', runId);
+
+async function readText(file) {
+  try { return await readFile(file, 'utf8'); } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+export async function readJson(file) {
+  const text = await readText(file);
+  return text === null ? null : JSON.parse(text);
+}
+
+export const writeJson = (file, value) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
+
+// A field of a `.tsv` line, with its tab, newline, carriage return and backslash escaped, and back.
+const escapeField = (value) => String(value ?? '').replace(/[\\\t\n\r]/gu, (character) => ({ '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' })[character]);
+const unescapeField = (value) => value.replace(/\\([\\tnr])/gu, (_, character) => ({ '\\': '\\', t: '\t', n: '\n', r: '\r' })[character]);
+
+/** Appends whole lines to a file in one write, opened to append, so concurrent writers never interleave a line. */
+export async function appendLines(file, lines) {
+  if (lines.length === 0) return;
+  const handle = await open(file, 'a');
+  try { await handle.write(lines.map((line) => `${line}\n`).join('')); } finally { await handle.close(); }
+}
+
+export const tsvLine = (fields) => fields.map(escapeField).join('\t');
+
+// A file's whole lines: a last line a writer is still writing, with no newline yet, is not one.
+async function wholeLines(file) {
+  const text = await readText(file);
+  if (!text) return [];
+  return text.slice(0, text.lastIndexOf('\n') + 1).split('\n').filter(Boolean);
+}
+
+const tsvRows = async (file) => (await wholeLines(file)).map((line) => line.split('\t').map(unescapeField));
+const jsonRows = async (file) => (await wholeLines(file)).map((line) => JSON.parse(line));
+
+/** The ledger: each path's state (`unread`, `left-out` or `waiting`) and info, the last line for a path winning. */
+export async function readLedger(folder) {
+  const ledger = new Map();
+  for (const [file, state, info = ''] of await tsvRows(path.join(folder, 'ledger.tsv'))) ledger.set(file, { state, info });
+  return ledger;
+}
+
+export const appendLedger = (folder, rows) => appendLines(path.join(folder, 'ledger.tsv'), rows.map(({ path: file, state, info }) => tsvLine([file, state, info])));
+
+/** Each ticked path's first tick: when, by whom, and the file's Git blob id then. */
+export async function readTicks(folder) {
+  const ticks = new Map();
+  for (const [file, at, by, blob] of await tsvRows(path.join(folder, 'ticks.tsv'))) if (!ticks.has(file)) ticks.set(file, { at, by, blob });
+  return ticks;
+}
+
+export const appendTicks = (folder, rows) => appendLines(path.join(folder, 'ticks.tsv'), rows.map(({ path: file, at, by, blob }) => tsvLine([file, at, by, blob])));
+
+/** The findings by number, the last line for a number winning. */
+export async function readFindings(folder) {
+  const findings = new Map();
+  for (const finding of await jsonRows(path.join(folder, 'findings.jsonl'))) findings.set(finding.n, finding);
+  return findings;
+}
+
+export const appendFinding = (folder, finding) => appendLines(path.join(folder, 'findings.jsonl'), [JSON.stringify(finding)]);
+
+export const readSteps = (folder) => jsonRows(path.join(folder, 'steps.jsonl'));
+
+export const appendStep = (folder, step, by, evidence = {}, now = new Date()) => appendLines(
+  path.join(folder, 'steps.jsonl'),
+  [JSON.stringify({ step, at: now.toISOString(), by, evidence })],
+);
+
+/** Who a command acts for: `agent` by default, `person`, or `host:<name>`. */
+export function checkedBy(by = 'agent', allowed = ['agent', 'person']) {
+  if (allowed.includes(by) || /^host:[\w.-]+$/u.test(by)) return by;
+  return refuse('PASS_BY_INVALID', `--by is ${allowed.join(', ')} or host:<name>, not ${JSON.stringify(by)}.`);
+}
+
+/** A pass's open run, or null. */
+export async function readRun(stateRoot, pass) {
+  return readJson(path.join(runFolder(stateRoot, pass), 'run.json'));
+}
+
+/** Every open run, the latest start first. */
+export async function openRuns(stateRoot) {
+  const entries = await readdir(stateRoot, { withFileTypes: true }).catch((error) => {
+    if (error?.code === 'ENOENT') return [];
+    throw error;
+  });
+  const runs = (await Promise.all(entries.filter((entry) => entry.isDirectory()).map((entry) => readRun(stateRoot, entry.name))))
+    .filter(Boolean);
+  return runs.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+}
+
+export const readQueue = (stateRoot) => readJson(path.join(stateRoot, 'queue.json'));
+export const writeQueue = (stateRoot, queue) => writeJson(path.join(stateRoot, 'queue.json'), queue);
+
+/**
+ * The run a command acts on: the named pass's open run, or with none named the open run, the queue's running item's
+ * first. Refused PASS_NO_RUN when there is none.
+ * @returns {Promise<{ run: object, folder: string }>}
+ */
+export async function openRun(stateRoot, pass = null) {
+  let run;
+  if (pass) {
+    passById(pass);
+    run = await readRun(stateRoot, pass);
+  } else {
+    const running = (await readQueue(stateRoot))?.items.find(({ state }) => state === 'running');
+    run = (running && await readRun(stateRoot, running.pass)) || (await openRuns(stateRoot))[0];
+  }
+  if (!run) refuse('PASS_NO_RUN', `${pass ? `The ${pass} pass has` : 'There is'} no open run; start one with \`${passCommandName()} start <pass> --whole\`.`);
+  return { run, folder: runFolder(stateRoot, run.pass) };
+}
+
+export const headCommit = (root) => gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+
+/** Whether Git's tracked files hold no uncommitted change. */
+export async function cleanTree(root) {
+  return (await runGitText(root, ['status', '--porcelain', '--untracked-files=no'])) === '';
+}
+
+/** Genesis's hash of the code as it is now, which a verification is recorded against. */
+export const treeHash = (root) => codebaseHash(root);
+
+/** Whether HEAD's history holds `commit`, a full id. */
+export async function inHistory(root, commit) {
+  return Boolean(commit) && (await gitOrEmpty(root, ['merge-base', commit, 'HEAD'])) === commit;
+}
+
+/** A commit in HEAD's history by its full id; refused otherwise. */
+export async function historyCommit(root, value, option) {
+  const commit = typeof value === 'string' && /^[0-9a-f]{4,64}$|^HEAD$/u.test(value)
+    ? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${value}^{commit}`]) : '';
+  if (!commit || !await inHistory(root, commit)) refuse('PASS_COMMIT_INVALID', `${option} ${JSON.stringify(value)} is not a commit in HEAD's history.`);
+  return commit;
+}
+
+/** The ledger's counts: every path, those ticked, those left out, those waiting for a person and those unread. */
+export function ledgerCounts(ledger, ticks) {
+  const counts = { total: ledger.size, ticked: 0, leftOut: [], waiting: [], unread: [] };
+  for (const [file, { state, info }] of ledger) {
+    if (state === 'left-out') counts.leftOut.push({ path: file, reason: info });
+    else if (state === 'waiting') counts.waiting.push({ path: file, reason: info });
+    else if (ticks.has(file)) counts.ticked += 1;
+    else counts.unread.push(file);
+  }
+  return counts;
+}
+
+// The latest marker of a step since the latest of `after`, or null.
+const latest = (steps, step) => steps.findLast((entry) => entry.step === step) ?? null;
+
+/**
+ * Which steps hold now, each checked against the state as it is, never only its marker: read, while every ledger path
+ * is ticked or left out and none waits; fixed, while no finding is open; reviewed, while it reviewed through HEAD;
+ * verified, while it passed on HEAD and the code still has the hash it passed with (a checkpoint, while HEAD is where
+ * it was taken). Each needs the one before it. `missing` names the markers that do not hold, finish's excepted;
+ * `current` is the first step that does not hold.
+ */
+export async function passSteps(root, folder, { ledger, ticks, findings, steps, head = null, tree = null } = {}) {
+  const [l, t, f, s] = await Promise.all([
+    ledger ?? readLedger(folder), ticks ?? readTicks(folder), findings ?? readFindings(folder), steps ?? readSteps(folder),
+  ]);
+  const now = { head: head ?? await headCommit(root), tree };
+  const counts = ledgerCounts(l, t);
+  const reviewed = latest(s, 'reviewed');
+  const verified = latest(s, 'verified');
+  const verifiedHolds = async () => {
+    if (!verified || verified.evidence.head !== now.head) return false;
+    if (verified.evidence.checkpoint) return true;
+    now.tree ??= await treeHash(root);
+    return verified.evidence.exit === 0 && verified.evidence.tree === now.tree;
+  };
+  const checks = {
+    started: () => Boolean(latest(s, 'started')),
+    read: () => Boolean(latest(s, 'read')) && counts.unread.length === 0 && counts.waiting.length === 0,
+    fixed: () => Boolean(latest(s, 'fixed')) && ![...f.values()].some(({ state }) => state === 'open'),
+    reviewed: () => Boolean(reviewed) && reviewed.evidence.through === now.head,
+    verified: verifiedHolds,
+    finished: () => Boolean(latest(s, 'finished')),
+  };
+  const holds = {};
+  let before = true;
+  for (const { step } of PASS_STEPS) {
+    holds[step] = before && await checks[step]();
+    before = holds[step];
+  }
+  const index = PASS_STEPS.findIndex(({ step }) => !holds[step]);
+  const current = index === -1 ? null : { n: index + 1, of: PASS_STEPS.length, name: PASS_STEPS[index].name };
+  const missing = PASS_STEPS.slice(0, -1).filter(({ step }) => !holds[step]).map(({ step }) => step);
+  return { holds, current, missing, counts, steps: s, findings: [...f.values()], head: now.head, tree: now.tree };
+}
+
+/** Writes the read marker once every ledger path is ticked or left out and none waits, when it does not hold yet. */
+export async function settleRead(root, folder, by) {
+  const state = await passSteps(root, folder);
+  if (state.holds.started && !state.holds.read && state.counts.unread.length === 0 && state.counts.waiting.length === 0) {
+    await appendStep(folder, 'read', by, { files: state.counts.total });
+  }
+}
+
+/**
+ * A pass's status: its open run, the step it is at, the markers written, its ledger's counts with the first 50 unread
+ * paths, its findings and the queue. With no pass named, the open run, the queue's running item first; with none,
+ * `{ run: null, queue }`.
+ */
+export async function passStatus({ pass = null, ...options } = {}) {
+  const { root, stateRoot } = await passContext(options);
+  const queue = await readQueue(stateRoot);
+  let opened;
+  try { opened = await openRun(stateRoot, pass); } catch (error) {
+    if (error.code === 'PASS_NO_RUN') return { run: null, queue, command: passCommandName() };
+    throw error;
+  }
+  const { run, folder } = opened;
+  const state = await passSteps(root, folder);
+  return {
+    run,
+    step: state.current,
+    steps: state.steps,
+    ledger: {
+      total: state.counts.total,
+      ticked: state.counts.ticked,
+      leftOut: state.counts.leftOut,
+      waiting: state.counts.waiting,
+      unread: state.counts.unread.slice(0, 50),
+      unreadCount: state.counts.unread.length,
+    },
+    findings: state.findings,
+    head: state.head,
+    tree: state.tree ?? await treeHash(root),
+    queue,
+    command: passCommandName(),
+  };
+}
