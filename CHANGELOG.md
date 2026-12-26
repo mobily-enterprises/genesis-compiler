@@ -12,6 +12,9 @@
   folders with `EXTRACTION_CACHE_LINKED`, and its pruning deletes only old
   regular files named as its entries, never entering or deleting a link: a link
   planted there no longer has `genesis index` delete or write where it points.
+- A Claude session's render folder refuses a link in its place with
+  `CLAUDE_SESSION_LINKED` (the hook warns and each part renders the guide
+  itself), and its cleanup deletes only old regular `<session id>.json` files.
 
 ## 1.11.1
 

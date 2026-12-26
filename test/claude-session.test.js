@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -70,4 +70,30 @@ test('writing a render removes the session renders older than a day', async (t) 
   await utimes(old, twoDaysAgo, twoDaysAgo);
   await writeClaudeSessionRender(file, { text: 'new', hostCharacters: 0 });
   assert.deepEqual((await readdir(path.dirname(file))).sort(), ['recent-session.json', 'session-1.json']);
+});
+
+// The Git directory is the agent's to write: its cleanup deletes only old renders, never through a link.
+test('writing a render deletes only old session renders, and refuses a linked folder', async (t) => {
+  const { root, file } = await renderFolder(t);
+  const folder = path.dirname(file);
+  const outside = path.join(root, 'outside');
+  await mkdir(outside);
+  await mkdir(folder);
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  const old = async (location, make) => { await make(location); await utimes(location, twoDaysAgo, twoDaysAgo); };
+  await old(path.join(outside, 'kept.json'), (location) => writeFile(location, 'keep'));
+  // A link named like a render, a file not named like one and a folder are left, however old.
+  await symlink(path.join(outside, 'kept.json'), path.join(folder, 'linked-session.json'));
+  await old(path.join(folder, 'notes.txt'), (location) => writeFile(location, 'mine'));
+  await old(path.join(folder, 'folder.json'), (location) => mkdir(location));
+  await old(path.join(folder, 'old-session.json'), (location) => writeFile(location, '{}'));
+  await writeClaudeSessionRender(file, { text: 'new', hostCharacters: 0 });
+  assert.deepEqual((await readdir(folder)).sort(), ['folder.json', 'linked-session.json', 'notes.txt', 'session-1.json']);
+  assert.equal(await readFile(path.join(outside, 'kept.json'), 'utf8'), 'keep');
+
+  // A linked render folder is refused before anything is written or deleted where it points.
+  await rm(folder, { recursive: true });
+  await symlink(outside, folder);
+  await assert.rejects(writeClaudeSessionRender(file, { text: 'new', hostCharacters: 0 }), { code: 'CLAUDE_SESSION_LINKED' });
+  assert.deepEqual(await readdir(outside), ['kept.json']);
 });
