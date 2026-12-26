@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { constants } from 'node:fs';
-import { mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import fsPromises, { mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -26,7 +27,7 @@ import { inspectVerification, writeVerification } from '../src/index/project-sta
 import { OPENCODE_PLUGIN_PATH } from '../src/index/paths.js';
 import { changedScreenshots, handoverScreenshots, listScreens } from '../src/index/screenshots.js';
 import { readStack } from '../src/index/stack.js';
-import { readRegularFile, sha256 } from '../src/index/utils.js';
+import { pathState, readRegularFile, sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
 import { passProject } from './pass-helpers.js';
 
@@ -324,4 +325,34 @@ test('the listings\' line counts are read only from a regular file, never throug
   await symlink(outside, path.dirname(path.join(root, relative)));
   await assert.rejects(listing(), { code: 'EXTRACTION_CACHE_LINKED' });
   assert.equal(await readFile(path.join(outside, 'lines.json'), 'utf8'), planted);
+});
+
+// 26 Dec 2026 (review): a file's state was opened after checking it was a file, waiting on a FIFO swapped in between.
+test('a file swapped for a FIFO while its state is read is answered as special, never waited on', async (t) => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-state-reads-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'swapped');
+  await writeFile(file, 'content\n');
+  const { lstat } = fsPromises;
+  let swapped = false;
+  let stop = null;
+  fsPromises.lstat = async function swapAfterLstat(target, ...rest) {
+    const info = await lstat.call(this, target, ...rest);
+    if (String(target) === file && !swapped) {
+      swapped = true;
+      await rm(file);
+      execFileSync('mkfifo', [file]);
+      stop = feedWhenRead(file, 'planted\n');
+    }
+    return info;
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(await pathState(file), { exists: true, special: true, mode: null, hash: null });
+  } finally {
+    fsPromises.lstat = lstat;
+    syncBuiltinESMExports();
+    await stop?.();
+  }
+  assert.ok(swapped);
 });
