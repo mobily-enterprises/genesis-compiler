@@ -357,17 +357,37 @@ function rubyVisibility(node) {
   return current === 'public' && !declaredName(node).startsWith('_') ? 'public' : 'internal';
 }
 
+// The text from each match of `opener`, which ends in `{`, to the next `}`,
+// when it holds anything; an opener inside an earlier list is that list's. The
+// `}` is found by hand: a regular expression rescans the rest of the source
+// from every brace that never closes.
+function bracedLists(source, opener) {
+  const lists = [];
+  const lastClose = source.lastIndexOf('}');
+  let resumeAt = 0;
+  for (const match of source.matchAll(opener)) {
+    const start = match.index + match[0].length;
+    if (start > lastClose) break;
+    if (match.index < resumeAt) continue;
+    const end = source.indexOf('}', start);
+    if (end === start) continue;
+    lists.push(source.slice(start, end));
+    resumeAt = end + 1;
+  }
+  return lists;
+}
+
 function javascriptExportedNames(source) {
   const names = new Set();
-  for (const match of source.matchAll(/\bexport\s*\{([^}]+)\}/gu)) {
-    for (const item of match[1].split(',')) {
+  for (const list of bracedLists(source, /\bexport\s*\{/gu)) {
+    for (const item of list.split(',')) {
       const local = item.trim().split(/\s+as\s+/u)[0];
       if (local) names.add(local);
     }
   }
   for (const match of source.matchAll(/\b(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/gu)) names.add(match[1]);
-  for (const match of source.matchAll(/\bmodule\.exports\s*=\s*\{([^}]+)\}/gu)) {
-    for (const item of match[1].split(',')) {
+  for (const list of bracedLists(source, /\bmodule\.exports\s*=\s*\{/gu)) {
+    for (const item of list.split(',')) {
       const value = item.trim().split(':').at(-1)?.trim();
       if (/^[A-Za-z_$][\w$]*$/u.test(value || '')) names.add(value);
     }
@@ -455,11 +475,25 @@ function scriptUnits(source, filePath, definition) {
     return [{ source, lineOffset: 0, parser }];
   }
   const units = [];
-  for (const match of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/giu)) {
-    const content = match[2] || '';
-    const contentIndex = (match.index || 0) + match[0].indexOf('>') + 1;
-    const typescript = /\blang\s*=\s*["']tsx?["']/iu.test(match[1] || '');
-    const jsx = /\blang\s*=\s*["'](?:jsx|tsx)["']/iu.test(match[1] || '');
+  // Each `<script ...>` tag's content runs to the first `</script>` after it.
+  // Both ends are found by hand: a regular expression rescans the rest of the
+  // file from every tag that never closes. A tag inside an earlier block is
+  // that block's, and once one tag finds no end, no later tag can.
+  const closing = /<\/script\s*>/giu;
+  let resumeAt = 0;
+  for (const tag of source.matchAll(/<script\b/giu)) {
+    if (tag.index < resumeAt) continue;
+    const tagEnd = source.indexOf('>', tag.index);
+    if (tagEnd < 0) break;
+    closing.lastIndex = tagEnd + 1;
+    const close = closing.exec(source);
+    if (!close) break;
+    resumeAt = close.index + close[0].length;
+    const attributes = source.slice(tag.index + tag[0].length, tagEnd);
+    const content = source.slice(tagEnd + 1, close.index);
+    const contentIndex = tagEnd + 1;
+    const typescript = /\blang\s*=\s*["']tsx?["']/iu.test(attributes);
+    const jsx = /\blang\s*=\s*["'](?:jsx|tsx)["']/iu.test(attributes);
     units.push({
       source: content,
       lineOffset: source.slice(0, contentIndex).split('\n').length - 1,
