@@ -100,7 +100,10 @@ export async function applyBreak({ projectRoot, rootMode = 'repository', pass, i
     const register = await readRegister(files.register);
     if (register.applied.some((entry) => entry.id === id)) fail('BREAK_INVALID', `A break named ${id} is already applied.`);
     const holder = register.applied.find((entry) => entry.pass !== pass);
-    if (holder) fail('BREAK_LOCKED', `${holder.pass} holds the break lock with ${holder.id} in ${holder.file}; wait until it reverts.`);
+    if (holder) {
+      fail('BREAK_LOCKED', `${holder.pass} holds the break lock with ${holder.id} in ${holder.file}; wait until it reverts. If no agent `
+        + `of ${holder.pass} is running, run genesis break revert ${holder.id}; the breaks applied are recorded in ${files.register}.`);
+    }
     const text = await breakText(location, file);
     const found = occurrences(text, find);
     if (found !== 1) fail('BREAK_MATCH', `The find text occurs ${found} times in ${file}; a break swaps text that occurs exactly once.`);
@@ -123,8 +126,15 @@ export async function revertBreak({ projectRoot, rootMode = 'repository', id } =
     const register = await readRegister(files.register);
     const entry = register.applied.find((candidate) => candidate.id === id);
     if (!entry) fail('BREAK_UNKNOWN', `No break named ${JSON.stringify(id)} is applied.`);
-    const location = await projectFile(root, entry.file);
-    const text = await breakText(location, entry.file);
+    // A break whose file can no longer be read safely stays recorded, holding every other pass's breaks, until the person
+    // clears it by hand.
+    const stuck = (error) => {
+      if (error?.code !== 'BREAK_INVALID') throw error;
+      fail('BREAK_INVALID', `${error.message} It cannot be reverted: put its find text back in place of its replace text by hand, `
+        + `then remove the entry ${JSON.stringify(id)} from ${files.register}.`);
+    };
+    const location = await projectFile(root, entry.file).catch(stuck);
+    const text = await breakText(location, entry.file).catch(stuck);
     const found = occurrences(text, entry.replace);
     // Recorded but never written (stopped between the two): the find text is still there once, so only the record goes.
     const unwritten = found === 0 && occurrences(text, entry.find) === 1;

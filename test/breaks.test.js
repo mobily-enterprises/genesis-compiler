@@ -364,6 +364,37 @@ test('a break, a revert and the status refuse a register folder that is a link, 
   assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
 });
 
+// 26 Dec 2026 (security pass review): a break whose file had since come to lie behind a link out of the project could
+// not be reverted, so its entry stayed and every other pass was refused BREAK_LOCKED, neither message naming a way out.
+test('a break that can no longer be reverted, and the lock it holds, each say how to clear it', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const register = path.join(root, '.git/genesis/passes/breaks.json');
+  const outside = `${root}-outside`;
+  await mkdir(outside);
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(path.join(outside, 'x.js'), 'return true;\n');
+  await mkdir(path.dirname(register), { recursive: true });
+  const stuck = { id: 'stuck', pass: 'security-pass', file: 'lib/x.js', find: 'return false;', replace: 'return true;', appliedAt: '2026-12-26T00:00:00Z' };
+  await writeFile(register, JSON.stringify({ applied: [stuck] }));
+  await symlink(outside, path.join(root, 'lib'));
+
+  await assert.rejects(applyBreak({ projectRoot: root, pass: 'data-pass', id: 'other', file: 'src/access.js', find: 'other = 1', replace: 'other = 2' }), (error) => {
+    assert.equal(error.code, 'BREAK_LOCKED', error.message);
+    assert.ok(error.message.includes('genesis break revert stuck'), error.message);
+    assert.ok(error.message.includes(register), error.message);
+    return true;
+  });
+  await assert.rejects(revertBreak({ projectRoot: root, id: 'stuck' }), (error) => {
+    assert.equal(error.code, 'BREAK_INVALID', error.message);
+    assert.match(error.message, /outside the project/u);
+    assert.match(error.message, /by hand/u);
+    assert.ok(error.message.includes(`remove the entry "stuck" from ${register}`), error.message);
+    return true;
+  });
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, [stuck]);
+  assert.equal(await readFile(path.join(outside, 'x.js'), 'utf8'), 'return true;\n');
+});
+
 // A break is the agent's JSON: from it Genesis takes the swap alone, never where or for which pass it runs.
 test('a break given on the command line with any key but id, file, find and replace is refused, writing nothing', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
