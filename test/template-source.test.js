@@ -134,3 +134,53 @@ test('reading a branch starts no automatic Git maintenance in the scratch reposi
   const started = events.filter(({ event }) => event === 'child_start').map(({ argv }) => argv.join(' '));
   assert.deepEqual(started.filter((command) => /\b(?:maintenance|gc)\b/u.test(command)), []);
 });
+
+// Runs a Git command in `cwd` with `input` on its standard input, and returns its trimmed output.
+function gitWithInput(cwd, args, input) {
+  return new Promise((resolve, reject) => {
+    const child = execFile('git', args, { cwd }, (error, stdout) => (error ? reject(error) : resolve(stdout.trim())));
+    child.stdin.end(input);
+  });
+}
+
+// A bare repository with one branch per path, each a commit whose tree holds that one file, built straight from Git
+// objects so that names Git's own index refuses can be committed.
+async function branchesOfPaths(t, paths) {
+  const repository = await scratch(t, 'genesis-template-source-paths-');
+  await exec('git', ['init', '--quiet', '--bare'], { cwd: repository });
+  const blob = await gitWithInput(repository, ['hash-object', '-w', '--stdin'], 'planted\n');
+  for (const [index, file] of paths.entries()) {
+    const parts = file.split('/');
+    let entry = `100644 blob ${blob}\t${parts.pop()}\n`;
+    while (parts.length) entry = `040000 tree ${await gitWithInput(repository, ['mktree'], entry)}\t${parts.pop()}\n`;
+    const tree = await gitWithInput(repository, ['mktree'], entry);
+    const commit = (await exec('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit-tree', tree, '-m', file], { cwd: repository })).stdout.trim();
+    await exec('git', ['update-ref', `refs/heads/path${index}`, commit], { cwd: repository });
+  }
+  return repository;
+}
+
+// 26 Dec 2026 (security pass): only a part lowercasing to `.git` was refused, while macOS (HFS+ ignores some code points)
+// and Windows (NTFS ignores trailing dots and spaces, and reads `git~1` and `.git::$INDEX_ALLOCATION` as `.git`) open
+// other names as the project's own `.git`, so a starter could plant hooks there. Git refuses the same names.
+test('a starter path that a file system opens as .git, . or .. is refused, whatever its spelling', async (t) => {
+  const refused = [
+    '.git‌/hooks/post-checkout', '﻿.Git/hooks/pre-commit', '.g‎it/config', '.GIT./x', '.git /x', '.git. . /x',
+    'git~1/x', 'GIT~1/hooks/post-checkout', '.git::$INDEX_ALLOCATION/x', 'nested/.Git ./x', 'a/.. /x', 'a/.../x',
+  ];
+  const accepted = ['.github/x', '.gitignore', 'git~2/x', 'git~1x/x', '.git-hooks/x', 'notes.git/x'];
+  const repository = await branchesOfPaths(t, [...refused, ...accepted]);
+  const scratchRoot = await scratch(t, 'genesis-template-source-scratch-');
+  const outcomes = [];
+  for (const index of [...refused, ...accepted].keys()) {
+    outcomes.push(await readGitSnapshot({ repository, branch: `path${index}`, scratchRoot }).then(
+      ({ files }) => files.map(({ path: name }) => name).join(),
+      (error) => `${error.code}: ${error.message}`,
+    ));
+  }
+  assert.deepEqual(outcomes, [
+    ...refused.map((name) => `TEMPLATE_TREE_INVALID: Template contains an unsupported path or file: ${name}.`),
+    ...accepted,
+  ]);
+  assert.deepEqual(await readdir(scratchRoot), []);
+});
