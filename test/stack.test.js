@@ -752,13 +752,13 @@ test('genesis check names a project resource that binds a name its component rea
     // The fixed names stay the piece's: the project's own Resources are written as before.
     assert.doesNotMatch(await readFile(path.join(kept, 'genesis/stack.md'), 'utf8'), /fixedBindings/u);
 
-    const moved = await testProject(t, { stack: pieces, resources: resource(kind, { testDatabase: 'WHS2_TEST_DB_NAME' }) });
+    const moved = await testProject(t, { stack: pieces, resources: resource(kind, { testDatabase: 'OTHER_TEST_DB_NAME' }) });
     const checked = await check({ projectRoot: moved });
     assert.deepEqual(changed(checked), [
       `Stack component ${piece} reads \`browserTestDatabase\` from exactly \`BROWSER_TEST_DB_NAME\`, but the project's `
         + '`database` resource does not bind it: bind it to `BROWSER_TEST_DB_NAME` in genesis/stack.md `## Resources`.',
       `Stack component ${piece} reads \`testDatabase\` from exactly \`TEST_DB_NAME\`, but the project's \`database\` `
-        + 'resource binds it to `WHS2_TEST_DB_NAME`: bind it to `TEST_DB_NAME` in genesis/stack.md `## Resources`.',
+        + 'resource binds it to `OTHER_TEST_DB_NAME`: bind it to `TEST_DB_NAME` in genesis/stack.md `## Resources`.',
     ], piece);
     assert.match(checked.guidance, /reads `testDatabase` from exactly `TEST_DB_NAME`/u);
 
