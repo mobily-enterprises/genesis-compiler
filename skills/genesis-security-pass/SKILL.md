@@ -262,13 +262,14 @@ outside this scope, with what it needs and who must act. End the report with
 one line: how many test runs the pass made, their total time and its longest
 single run.
 
-The pass never records itself: it ends with its report. It is finished only when
-the person, or the host on their behalf, declares it finished, which records it.
-The whole suite runs once, at the end, only with the person's OK, as `PASS
-REPORT` says; until the end, run focused checks only. Work as the engineering
-approach's "Your own test loop" says: fix in groups, run the narrow files that
-cover each group once, then lint and the tests covering the pass's changes in
-one run, and leave the full run to the pass's end.
+The pass records itself only with its own last step: it ends with its report,
+and it is finished once the Genesis `pass finish` operation records it, when
+every step its `PASS LEDGER` names holds; a run without that section is never
+recorded. The whole suite runs once, at the end, only with the person's OK, as
+`PASS REPORT` says; until the end, run focused checks only. Work as the
+engineering approach's "Your own test loop" says: fix in groups, run the narrow
+files that cover each group once, then lint and the tests covering the pass's
+changes in one run, and leave the full run to the pass's end.
 
 Break the product on purpose only through the Genesis `break` operation, as
 `PASS REPORT` says.

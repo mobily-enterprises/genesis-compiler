@@ -1,6 +1,6 @@
 ---
 name: genesis-ui-masterclass-pass
-description: Rebuild a whole app's UI and UX to its design system's own standard (for example Material 3) through a UI masterclass pass, one plan run to completion in which two fresh expert agents review every screen, shared and generated screens first, at four widths in light and dark, round after round until both find zero problems. It is rare, long and costly. Use only when asked for a UI masterclass pass by name; never for a UI pass, automatically, after a plan, or in a Master pass that does not name it.
+description: Rebuild a whole app's UI and UX to its design system's own standard (for example Material 3) through a UI masterclass pass, one run of its own carried through its every step in which two fresh expert agents review every screen, shared and generated screens first, at four widths in light and dark, round after round until both find zero problems. It is rare, long and costly. Use only when asked for a UI masterclass pass by name; never for a UI pass, automatically, after a plan, or in a Master pass that does not name it.
 ---
 
 # Genesis UI masterclass pass
@@ -8,8 +8,9 @@ description: Rebuild a whole app's UI and UX to its design system's own standard
 Make the app an absolute masterclass of its design system and immaculate UX.
 Treat the current UI as a disaster zone. Fix absolutely everything, every
 screen, including every screen that is generated or assembled from shared
-parts, whatever content it is showing. Do it as one plan, run to completion
-with no questions unless absolutely necessary.
+parts, whatever content it is showing. Do it as one run of its own, carried
+through its every step to completion, with no questions unless absolutely
+necessary.
 
 This is the UI pass's deep, expensive big brother: a whole-app rebuild of the
 UI and UX to the design system's own standard. It is rare, long and costly, so
@@ -155,15 +156,16 @@ customer/user configuration. Put this rule in the rubric and both briefs.
   every finding between rounds, then run a brand-new pair. Repeat until zero.
 
 Where the host cannot start fresh agents, the pass cannot give its tick: say
-so before the plan starts, as a question for the person.
+so before the run starts, as a question for the person.
 
-## The checklist (one plan)
+## The checklist (one run)
 
-When the host keeps a plan of its own that the person sees, this pass's plan
-is that plan, with no second copy; otherwise it is the file
+This pass's checklist is the file
 `git rev-parse --git-path genesis/passes/ui-masterclass-pass.md` names,
-outside the project's tracked files. Either way an interrupted run finds it
-again, and a pass run's checklist is the same plan. Its working files always
+outside the project's tracked files, with no second copy in a host's plan. An
+interrupted run finds it again, and a pass run's checklist is the same file;
+the run's ledger, findings and steps stay in the pass's own state, as `PASS
+LEDGER` says. Its working files always
 stay in the folder `git rev-parse --git-path genesis/passes/ui-masterclass-pass`
 names, never in the repository's tracked files: the rubric, the briefs, every
 expert's output and the screenshots.
@@ -262,16 +264,16 @@ The Stack guidance gives the design system's own values for each of these.
 - **Questions:** asking for this pass is the person saying to pick the
   recommendation, as `PASS REPORT` allows, so ask no questions unless
   absolutely necessary: take the recommended option, record every choice with
-  its time and reason in a decision ledger kept with the plan, and present the
+  its time and reason in a decision ledger kept with the checklist, and present the
   ledger at the end. Flag anything that changes behaviour (for example a new
   notification) clearly in the ledger. The whole-suite question stays the
   person's.
-- **Progress:** keep the plan's progress notes current (done, running, each
+- **Progress:** keep the checklist's progress notes current (done, running, each
   commit, each decision), so the work can continue after any interruption.
 - **These rules last:** so they survive an interruption and reach every
   helper, put these working rules in long-term memory, where the host keeps
   one, and in the project's agent instructions file (such as `AGENTS.md`), as
-  one short section that names this pass, this skill and where its plan is
+  one short section that names this pass, this skill and where its checklist is
   kept and says the rules hold while the pass runs. The closing step removes
   them.
 
@@ -310,19 +312,20 @@ decision ledger, files changed, and what lies outside this scope, with what it
 needs and who must act. End the report with one line: how many test runs the
 pass made, their total time and its longest single run.
 
-The pass never records itself: it ends with its report. It is finished only when
-the person, or the host on their behalf, declares it finished, which records it.
-The whole suite runs once, at the end, only with the person's OK, as `PASS
-REPORT` says; until the end, run focused checks only. Work as the engineering
-approach's "Your own test loop" says: fix in groups, run the narrow files that
-cover each group once, then lint and the tests covering the pass's changes in
-one run, and leave the full run to the pass's end.
+The pass records itself only with its own last step: it ends with its report,
+and it is finished once the Genesis `pass finish` operation records it, when
+every step its `PASS LEDGER` names holds; a run without that section is never
+recorded. The whole suite runs once, at the end, only with the person's OK, as
+`PASS REPORT` says; until the end, run focused checks only. Work as the
+engineering approach's "Your own test loop" says: fix in groups, run the narrow
+files that cover each group once, then lint and the tests covering the pass's
+changes in one run, and leave the full run to the pass's end.
 
 ## Pass ledger
 
 When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
 reads, what counts as read, the ledger, evidence, commits and report for every
-pass. Its checklist is this pass's plan. This pass adds to the checklist these items:
+pass. Its checklist is this pass's checklist file, above. This pass adds to the checklist these items:
 
 - every screen in the inventory, each in every state, width, colour scheme and
   permission level it must be seen in, ticked only with the round in which both

@@ -158,7 +158,7 @@ test('the UI masterclass pass runs only when a person names it: never recommende
   assert.deepEqual(master.recorded, ['master-pass', ID, 'deslop']);
 });
 
-test("the UI masterclass pass's skill is the portable method, whole: authority, rubric, BE BRAVE, the experts' tick, one plan, shared screens, theming and how it is executed", async (t) => {
+test("the UI masterclass pass's skill is the portable method, whole: authority, rubric, BE BRAVE, the experts' tick, one run, shared screens, theming and how it is executed", async (t) => {
   const root = await testProject(t, { stack: [] });
   const skill = await readFile(path.join(root, '.agents/skills/genesis-ui-masterclass-pass/SKILL.md'), 'utf8');
   const text = flat(skill);
@@ -166,7 +166,7 @@ test("the UI masterclass pass's skill is the portable method, whole: authority, 
   for (const phrase of [
     // Explicit only, and its own pass.
     'Treat the current UI as a disaster zone. Fix absolutely everything, every screen, including every screen that is generated or assembled from shared parts, whatever content it is showing.',
-    'Do it as one plan, run to completion with no questions unless absolutely necessary.',
+    'Do it as one run of its own, carried through its every step to completion, with no questions unless absolutely necessary.',
     "This is the UI pass's deep, expensive big brother: a whole-app rebuild of the UI and UX to the design system's own standard.",
     'it runs only when a person asks for a UI masterclass pass by name: never automatically, never after a plan or because implementation finished, and in a Master pass only when its request names it.',
     // The order of authority.
@@ -203,7 +203,7 @@ test("the UI masterclass pass's skill is the portable method, whole: authority, 
     'The experts judge visual quality as well as compliance. A screen that follows every rule but looks flat, lifeless or text-only is a finding: one neutral surface everywhere, no icons, no colour role carrying hierarchy, identity or state, no focal point, or plainer than a well-made app on the same design system.',
     "The Stack's UI guidance says how its design system carries these",
     'Put this rule in the rubric, as a check of its own, and in both briefs.',
-    // One plan, in order.
+    // One run, in order.
     'create realistic development data everywhere it is needed (through the app\'s own API, clearly marked, removed at the end)',
     '**Shared parts first,** because every screen is built from them',
     'any shared or generated screens (list/register, create, detail, edit)',
@@ -236,9 +236,9 @@ test("the UI masterclass pass's skill is the portable method, whole: authority, 
     'a failing test found along the way is a defect: explain it and fix it (in the product, or in the test when an approved change made it out of date), even if it predates this work.',
     'after every commit, tell any other active work streams so they can update; when they commit, update before building on their work.',
     "Use the strongest model for every helper, the experts included; don't limit quota.",
-    'ask no questions unless absolutely necessary: take the recommended option, record every choice with its time and reason in a decision ledger kept with the plan, and present the ledger at the end.',
+    'ask no questions unless absolutely necessary: take the recommended option, record every choice with its time and reason in a decision ledger kept with the checklist, and present the ledger at the end.',
     'Flag anything that changes behaviour (for example a new notification) clearly in the ledger.',
-    "keep the plan's progress notes current (done, running, each commit, each decision), so the work can continue after any interruption.",
+    "keep the checklist's progress notes current (done, running, each commit, each decision), so the work can continue after any interruption.",
     "put these working rules in long-term memory, where the host keeps one, and in the project's agent instructions file",
     // Fix at the owner, and the record.
     '**Fix at the owner.**',
