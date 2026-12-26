@@ -347,9 +347,9 @@ only what lies outside its scope, apart from its fixes. Its new tests are each
 seen to fail once; one locking in a protection that already held fails because
 the product was broken on purpose, and every such break is reverted, with the
 test seen passing again, before the pass ends. Every run of a pass
-reads every file of its scope and keeps a ledger of what it read: the host's,
-where the host provides ledger commands and ticks each read from its own record
-of what was read, or else one the run writes itself, opening with its request.
+reads every file of its scope and keeps a ledger of what it read,
+which the pass's own procedure keeps from the run's start, with its request,
+ticking each file once read.
 The run reads every file of that ledger in full under its own lens, once per
 pass, never counting a search as reading, and a tick is never undone: what its
 own commits change stays read, which one review of its diffs since it started
@@ -365,8 +365,8 @@ its changes passing in one run before the next starts and a pass's questions sto
 answered; the whole test suite runs once, at its end, only with the person's
 OK, and no pass inside it, the Test pass's measurement included, starts a whole
 run of its own, since the person decides when one happens; it keeps a ledger so an interrupted Master pass
-continues, gives one combined report, is recorded with every pass it ran once
-it is declared finished,
+continues, gives one combined report, has each pass record itself at its own
+last step and is recorded itself once it is declared finished,
 and, once one has completed, also runs over the changes since it, each pass
 checking the changed code, the code around it and the whole app for what
 those changes duplicate or leave dead. A run since a commit reads the changed
@@ -440,7 +440,7 @@ test budget, every failed part named by the run, and guidance that says exactly
 how the suite runs; it owns the tests' speed.
 The UI masterclass pass is the UI pass's deep, expensive big brother: a
 whole-app rebuild of the UI and UX to the design system's own standard, run as
-one plan to completion, in which two fresh expert agents review every screen,
+the pass's own run, through its every step to completion, in which two fresh expert agents review every screen,
 shared and generated screens first, at four widths in light and dark, until
 both find nothing, judging visual quality as well as compliance (a screen that
 keeps every rule but is flat or text-only is a finding), with the work
@@ -455,13 +455,15 @@ engineering approach and sanity checks guide; selected technologies add where
 each piece lives. A host lists the passes, with a title, a description and a
 recommendation hint each, from Genesis instead of naming them, and decides
 itself when to offer one; it offers the runs Genesis lists, sending each run's
-request as written. A pass is finished only when it is declared finished, by
-the person or by the host on their behalf, never by the agent's own last step,
-since the person's review and later fixes may follow the run's report; Vibe64
-declares it when the person archives a completed pass plan. Declaring it
-records the time in the project's committed pass record, with one command that
-can also commit the record alone, so a person without a host commits the pass's
-work and then records it; the listing reports that time, so a host can show
+request as written. A pass runs as its own procedure, with Genesis alone: it
+keeps one state of its own (its files and which are read, its findings and the
+steps done), takes its steps in a fixed order (read, fixed, reviewed, verified,
+finished), and cannot finish until every step is done, whatever its size. Its
+last step records it, in the project's committed pass record, in a commit of
+its own; a queue runs passes one after another in the Master order, and a host
+only hosts the procedure, never standing in for it with a plan of its own. The
+same record can still be written by hand, with one command that can also commit
+the record alone; the listing reports that time, so a host can show
 which passes have not run for too long, and the next run since the last one
 counts from the commit that carries the record, so a host keeps that commit
 apart from later work. A record may instead name the commit it counts from, to
