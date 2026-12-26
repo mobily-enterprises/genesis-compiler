@@ -64,7 +64,10 @@ Rails MySQL connection, Active Record migration, and database environment conven
   date by dropping and recreating it, so the user needs `CREATE` and `DROP`
   on that database name even when `TEST_DB_NAME` names it, and on the
   per-worker copies parallel tests create (`<name>-0`, `<name>-1`, ...), for
-  example a grant on `<name>` and `<name>-%`.
+  example a grant on `<name>` and `<name>-%`, with each `_` and `%` in the
+  name escaped as `\_` and `\%` (a grant reads an unescaped `_` as any one
+  character and `%` as any characters, so `app_test` also reaches
+  `app1test`).
 - Rails 8 production declares separate `cache`, `queue` and `cable`
   databases. When only one database is supplied, follow the Solid Cache, Solid
   Queue and Solid Cable single-database instructions (their schemas become

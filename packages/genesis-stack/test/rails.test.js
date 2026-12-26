@@ -169,6 +169,9 @@ test("rails lists the browser-facing development host and never clears host auth
 test("rails-mysql grants the test user the per-worker databases parallel tests create", async () => {
   const guidance = section(await piece("rails-mysql"), "Guidance").replace(/\s+/gu, " ");
   assert.match(guidance, /and on the per-worker copies parallel tests create \(`<name>-0`, `<name>-1`, \.\.\.\), for example a grant on `<name>` and `<name>-%`/u);
+  // MySQL reads `_` and `%` in a GRANT's database name as wildcards, so the proposed `<app>_test` would also grant
+  // `<app>1test`.
+  assert.match(guidance, /with each `_` and `%` in the name escaped as `\\_` and `\\%`/u);
 });
 
 // The interceptor is the Rails Action Mailer guide's example; the sanity checks guide, which "the guide" names
