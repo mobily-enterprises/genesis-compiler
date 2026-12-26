@@ -136,6 +136,8 @@ test('a malformed pass command line is refused by the CLI before any operation r
     [['fix', 'check', 'one', '--commit', 'abc1234'], 'CLI_ARGUMENT_INVALID'],
     [['fix', 'check', '1', '--commit', 'abc1234', '--red-exit', '1'], 'CLI_PASS_OPTION_REQUIRED'],
     [['fix', 'check', '1', '--commit', 'abc1234', '--command', 'x', '--red-exit', '1', '--red-ref', 'r', '--green-exit', '0', '--green-ref', 'g', '--by', 'host:test'], 'CLI_OPTION_NOT_APPLICABLE'],
+    [['fix', 'check', '1', '--commit', 'abc1234', '--results', '{}'], 'CLI_PASS_OPTION_REQUIRED'],
+    [['fix', 'check', '1', '--commit', 'abc1234', '--red-exit', '1', '--red-ref', 'r', '--green-exit', '0', '--green-ref', 'g', '--by', 'host:test', '--results', '{red'], 'CLI_ARGUMENT_INVALID'],
     [['fix', 'dismiss', '1'], 'CLI_PASS_OPTION_REQUIRED'],
     [['step', 'reviewed'], 'CLI_PASS_OPTION_REQUIRED'],
     [['step', 'verified'], 'CLI_PASS_OPTION_REQUIRED'],
@@ -187,6 +189,24 @@ test('--state-dir and GENESIS_PASS_STATE_DIR reach the pass state, and status re
   const none = await runCliInProcess(['pass', 'status', '--project-root', root], { environment: { GENESIS_PASS_STATE_DIR: undefined } });
   assert.equal(none.code, 0, none.stderr);
   assert.match(none.stdout, /^No pass run is open; start one with `genesis pass start <pass> --whole`\.\n$/u);
+});
+
+test('a fix check with a host\'s per-test results through the CLI', async (t) => {
+  const { root, stateDir } = await passProject(t);
+  const at = ['--project-root', root, '--state-dir', stateDir];
+  const pass = (args) => runCliInProcess(['pass', ...args, ...at]);
+  assert.equal((await pass(['start', 'deslop', '--whole'])).code, 0);
+  assert.equal((await pass(['fix', 'add', 'a is wrong', '--test', 'test/a.test.js'])).code, 0);
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 3;\n');
+  const fix = await commitAll(root, 'Fix a');
+  const host = ['fix', 'check', '1', '--commit', fix, '--red-exit', '1', '--red-ref', 'r', '--green-exit', '0', '--green-ref', 'g', '--by', 'host:test'];
+  const results = (red, green) => ['--results', JSON.stringify({ red, green })];
+  const none = await pass([...host, ...results({ runner: 'vitest', passed: 0, failed: 0 }, { runner: 'vitest', passed: 1, failed: 0 }), '--json']);
+  assert.equal(none.code, 2);
+  assert.equal(JSON.parse(none.stdout).code, 'PASS_FIX_NO_NAMED_TEST_RAN');
+  const proven = await pass([...host, ...results({ runner: 'vitest', passed: 0, failed: 1, failing: ['a is 3'] }, { runner: 'vitest', passed: 1, failed: 0 })]);
+  assert.equal(proven.code, 0, proven.stderr);
+  assert.equal(proven.stdout, 'Finding 1: proven (red: 1 failed, 0 passed; green: 0 failed, 1 passed)\n');
 });
 
 test('--state-dir applies only to pass', async (t) => {

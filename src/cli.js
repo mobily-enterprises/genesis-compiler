@@ -47,7 +47,7 @@ const USAGE = `Usage:
   genesis pass add <file...> [--by ...] | leave-out <file...> --reason <why> [--by ...]
   genesis pass fix add <summary> --test <file>... [--file <file>...]
   genesis pass fix check <n> --commit <sha> [--command <command>]
-  genesis pass fix check <n> --commit <sha> --red-exit <n> --red-ref <id> --green-exit <n> --green-ref <id> --by host:<name>
+  genesis pass fix check <n> --commit <sha> --red-exit <n> --red-ref <id> --green-exit <n> --green-ref <id> --by host:<name> [--results <JSON {red,green}>]
   genesis pass fix dismiss <n> --reason <why>
   genesis pass step fixed | reviewed --through <sha>
   genesis pass step verified (--head <sha> --tree <hash> --exit 0 --ref <id> --by host:<name> | --checkpoint)
@@ -213,7 +213,7 @@ const PASS_FORMS = {
   add: { operands: (n) => n >= 1, options: ['by', 'pass'] },
   'leave-out': { operands: (n) => n >= 1, options: ['reason', 'by', 'pass'], requires: ['reason'] },
   'fix add': { operands: (n) => n === 1, options: ['test', 'file'], requires: ['test'] },
-  'fix check': { operands: (n) => n === 1, options: ['commit', 'command', 'red-exit', 'red-ref', 'green-exit', 'green-ref', 'by'], requires: ['commit'] },
+  'fix check': { operands: (n) => n === 1, options: ['commit', 'command', 'red-exit', 'red-ref', 'green-exit', 'green-ref', 'by', 'results'], requires: ['commit'] },
   'fix dismiss': { operands: (n) => n === 1, options: ['reason'], requires: ['reason'] },
   'step fixed': { operands: (n) => n === 0 },
   'step reviewed': { operands: (n) => n === 0, options: ['through'], requires: ['through'] },
@@ -236,7 +236,7 @@ const PASS_OPTIONS = {
   'state-dir': { type: 'string' },
   ...Object.fromEntries(['whole', 'since-last', 'checkpoint', 'no-next'].map((name) => [name, { type: 'boolean' }])),
   ...Object.fromEntries(['since', 'request', 'by', 'pass', 'reason', 'commit', 'command', 'red-exit', 'red-ref', 'green-exit',
-    'green-ref', 'through', 'head', 'tree', 'exit', 'ref', 'verify'].map((name) => [name, { type: 'string' }])),
+    'green-ref', 'results', 'through', 'head', 'tree', 'exit', 'ref', 'verify'].map((name) => [name, { type: 'string' }])),
   ...Object.fromEntries(['test', 'file'].map((name) => [name, { type: 'string', multiple: true }])),
 };
 
@@ -279,7 +279,7 @@ function parsePassCommand(rest) {
       fail('CLI_PASS_SCOPE_REQUIRED', `Command pass ${form} requires one of ${scopes.map((name) => `--${name}`).join(', ')}.`);
     }
   }
-  if (form === 'fix check' && HOST_PROOF.some(given)) {
+  if (form === 'fix check' && (HOST_PROOF.some(given) || given('results'))) {
     if (given('command')) fail('CLI_OPTION_NOT_APPLICABLE', 'Option --command is not applicable to pass fix check with a host\'s red and green runs.');
     required(HOST_PROOF);
   }
@@ -298,6 +298,11 @@ function parsePassCommand(rest) {
   const options = { json: Boolean(values.json), stackPackages: values['stack-package'] ?? [], form };
   for (const [name, value] of Object.entries(values)) {
     if (!['json', 'stack-package'].includes(name)) options[camelCase(name)] = ['red-exit', 'green-exit', 'exit'].includes(name) ? Number(value) : value;
+  }
+  if (given('results')) {
+    try { options.results = JSON.parse(values.results); } catch {
+      fail('CLI_ARGUMENT_INVALID', 'Option --results takes one JSON object, {"red":{"runner":"…","passed":0,"failed":1,"skipped":0,"failing":["…"]},"green":{…}}.');
+    }
   }
   resolveRoot(options);
   return { command: 'pass', operands, options };
@@ -692,7 +697,11 @@ function writePass({ form, reason }, operands, result) {
       listed('unchanged:', result.already)];
     say(`${parts.filter(Boolean).join('; ')}${unread()}`);
   } else if (form === 'fix add') say(`Finding ${result.n}: ${operands[0]}`);
-  else if (form === 'fix check') say(`Finding ${result.n}: proven (red exit ${result.proof.red.exit}, green exit ${result.proof.green.exit})`);
+  else if (form === 'fix check') {
+    const side = (name, { exit, passed, failed }) => (passed === undefined ? `${name} exit ${exit}` : `${name}: ${failed} failed, ${passed} passed`);
+    const { red, green } = result.proof;
+    say(`Finding ${result.n}: proven (${side('red', red)}${red.passed === undefined ? ',' : ';'} ${side('green', green)})`);
+  }
   else if (form === 'fix dismiss') say(`Finding ${result.n}: dismissed (${result.reason})`);
   else if (form.startsWith('step ')) say(`Step ${result.step.step} written; now ${stepName(result.current)}`);
   else if (form === 'review') {

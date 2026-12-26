@@ -107,7 +107,8 @@ async function runPass({ form, ...options }, operands, at, stackPackages) {
     'fix add': () => addPassFinding({ ...at, summary: operands[0], tests: options.test, files: options.file ?? [] }),
     'fix check': () => checkPassFinding({
       ...at, stackPackages, n: Number(operands[0]), commit: options.commit, command: options.command,
-      redExit: options.redExit, redRef: options.redRef, greenExit: options.greenExit, greenRef: options.greenRef, by,
+      redExit: options.redExit, redRef: options.redRef, greenExit: options.greenExit, greenRef: options.greenRef,
+      results: options.results, by,
     }),
     'fix dismiss': () => dismissPassFinding({ ...at, n: Number(operands[0]), reason }),
     'step fixed': () => writePassStep({ ...at, step: 'fixed' }),

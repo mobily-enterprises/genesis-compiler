@@ -312,7 +312,7 @@ refusal exits 2, changes nothing, and with `--json` prints `{ "ok": false,
 | `genesis pass add <file>... [--by ...]` | Adds files to the ledger. |
 | `genesis pass leave-out <file>... --reason "<why>" [--by ...]` | Leaves files out. Unless by `person`, each waits (`waiting`) until a person decides. |
 | `genesis pass fix add "<summary>" --test <file>... [--file <file>...]` | Adds a finding with the test files that prove it and the files it changes. |
-| `genesis pass fix check <n> --commit <sha> [--command "<cmd>"]` | Proves finding `<n>`: Genesis runs the command (by default the Stack's first Verification command with the test files appended) in a throwaway copy of `<sha>^` with the commit's test files laid on it, expecting a non-zero exit, then at `<sha>`, expecting 0. Refuses `PASS_FIX_NOT_RED` or `PASS_FIX_NOT_GREEN`. A host that runs both on its own machines passes `--red-exit --red-ref --green-exit --green-ref --by host:<name>` instead. |
+| `genesis pass fix check <n> --commit <sha> [--command "<cmd>"]` | Proves finding `<n>`: Genesis runs the finding's test files with the project's test runner in a throwaway copy of `<sha>^` with the commit's test files laid on it, where at least one of them must execute and fail, then at `<sha>`, where every file must have tests that execute and all of them pass; see [Proving a fix](#proving-a-fix). Refuses `PASS_FIX_NOT_RED`, `PASS_FIX_NOT_GREEN`, `PASS_FIX_NO_NAMED_TEST_RAN`, `PASS_FIX_RUNNER_UNKNOWN` and `PASS_FIX_RESULTS_UNREADABLE`. A host that runs both on its own machines passes `--red-exit --red-ref --green-exit --green-ref --by host:<name>` instead, and with them `--results '<JSON>'`, each run's per-test results. |
 | `genesis pass fix dismiss <n> --reason "<why>"` | Dismisses a finding that is not one. |
 | `genesis pass step <fixed\|reviewed\|verified>` | Records a step. Refuses `PASS_STEP_OUT_OF_ORDER` and `PASS_STEP_UNPROVEN`. |
 | `genesis pass review` | Prints the prompt of the Review and Deslop of the run's changes. |
@@ -335,6 +335,54 @@ genesis pass step reviewed --through b2c3d4e
 genesis pass verify
 genesis pass finish
 ```
+
+### Proving a fix
+
+The verdict of `pass fix check` is the tests each run executed, never its
+exit alone: a runner that ran none of the files it was given exits 0 like
+one whose tests all passed.
+
+- **The command.** `--command`, split into words and run without a shell (no
+  quotes, pipes or variables); else the Stack's `## Test files` entry
+  (`- Files of \`<label>\`: ...`) for its first Verification's label; else
+  that Verification's own command, the test files after it. An npm script
+  (`npm test`, `npm run <script>`) is read as its one command in
+  `package.json` (no `&&`, pipes, quotes or variables), and the files go after
+  its `--`.
+- **The runner.** The command must be one Genesis reads, from one table:
+  `node --test`, `jskit test` (which takes node's options and runs
+  node:test), `vitest`, `playwright test` and `jest`, also through `npx`,
+  `npm exec`, `pnpm exec` or `yarn`. Anything else is refused
+  `PASS_FIX_RUNNER_UNKNOWN`, naming the command.
+- **The results.** Each run writes the runner's own machine-readable report
+  to a file of its own: node:test and JSKIT a JUnit report
+  (`--test-reporter=junit`, beside a spec report on standard error), Vitest
+  `--reporter=json --outputFile=<file>`, Playwright `--reporter=json` with
+  `PLAYWRIGHT_JSON_OUTPUT_NAME`, Jest `--json --outputFile=<file>`. Only the
+  tests of the finding's files count. A run that wrote no report, or one that
+  can't be read, is refused `PASS_FIX_RESULTS_UNREADABLE`: Genesis can't tell
+  which tests ran, and never guesses.
+- **Red** holds when at least one test of the finding's files executed and
+  failed on the parent with the fix's test files laid on. A file that failed
+  before any of its tests ran (such as one importing a module the fix adds)
+  counts as its own failing test.
+- **Green** holds when every one of the finding's files had at least one test
+  that executed, and every executed test passed, on the fix.
+- **None ran.** A run in which none of the finding's tests executed (every one
+  skipped or filtered out, or an empty file) is neither: it is refused
+  `PASS_FIX_NO_NAMED_TEST_RAN`, "runner <runner> ran none of <files>".
+- **The record.** The proof keeps each run's exit and reference, and its
+  runner, its counts of passed, failed and skipped tests, and its failing
+  test names (at most 20):
+  `{ "red": { "exit": 1, "ref": "...", "runner": "node --test", "passed": 0,
+  "failed": 1, "skipped": 0, "failing": ["a is 2"] }, "green": { ... } }`.
+- **A host's runs.** A host passes its exits and references as before, and
+  may pass `--results '{"red":{"runner":"vitest","passed":0,"failed":1,
+  "skipped":0,"failing":["..."]},"green":{...}}'`. Given, they are judged as
+  Genesis judges its own runs (red needs a failed test, green none failed and
+  one passed, none executed is refused), and the exits are recorded, not
+  judged. Without them, the exits decide as before. A proof recorded before
+  per-test results still reads as proven.
 
 ### The queue and the Master pass
 
