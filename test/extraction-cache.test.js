@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import { indexCodebase } from '../src/index.js';
 import { astGrepCodeIndexers, extractCodeIndexes, extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
-import { EXTRACTION_CACHE_RETENTION_MS, EXTRACTION_PRUNE_INTERVAL_MS, extractionCachePath, extractionCacheRoot, extractionPruneMarker, loadExtractions, pruneExtractions } from '../src/index/extraction-cache.js';
+import { EXTRACTION_CACHE_RETENTION_MS, EXTRACTION_PRUNE_INTERVAL_MS, extractionCachePath, extractionCacheRoot, extractionPruneMarker, loadExtractions, markExtractionsPruned, pruneExtractions, storeExtractions } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
 import { usageWebProject, withoutParsers } from './helpers.js';
 
@@ -121,6 +121,57 @@ test('the cache lives in the Git common directory and prunes unused old entries'
   await utimes(kept.location, past, past);
   await indexCodebase({ projectRoot: root, callWeb: true });
   assert.deepEqual((await readdir(path.dirname(kept.location))).includes(path.basename(kept.location)), false);
+});
+
+test('pruning and storing never go through a link planted in the cache, and pruning deletes only its own entries', async t => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'genesis-cache-links-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const cache = path.join(base, 'genesis-cache/call-sites');
+  const outside = path.join(base, 'outside');
+  const past = new Date(Date.now() - EXTRACTION_CACHE_RETENTION_MS - 60_000);
+  const named = `${'a'.repeat(64)}.json`;
+  // An old file named like an entry, in folders laid out like the cache's, outside it.
+  const plant = async folder => {
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, named), 'keep');
+    await utimes(path.join(folder, named), past, past);
+  };
+  await plant(path.join(outside, 'version/shell'));
+  await plant(path.join(outside, 'language'));
+  await mkdir(path.join(cache, '1/shell'), { recursive: true });
+  // A version folder and a language folder that are links, and an entry that is a link, are neither entered nor deleted.
+  await symlink(path.join(outside, 'version'), path.join(cache, '2'));
+  await symlink(path.join(outside, 'language'), path.join(cache, '1/python'));
+  await symlink(path.join(outside, 'language', named), path.join(cache, '1/shell', `${'b'.repeat(64)}.json`));
+  // A file the cache never names is left, however old.
+  await writeFile(path.join(cache, '1/shell/notes.txt'), 'mine');
+  await utimes(path.join(cache, '1/shell/notes.txt'), past, past);
+  assert.deepEqual(await pruneExtractions(cache, []), { removed: 0 });
+  assert.deepEqual((await readdir(path.join(cache, '1/shell'))).sort(), [`${'b'.repeat(64)}.json`, 'notes.txt']);
+  assert.equal(await readFile(path.join(outside, 'version/shell', named), 'utf8'), 'keep');
+  assert.equal(await readFile(path.join(outside, 'language', named), 'utf8'), 'keep');
+
+  // Storing under a linked folder is refused, and writes nothing there.
+  const linkedEntry = extractionCachePath(cache, { version: 2, language: 'shell', variant: 'shell', hash: 'sha256:x' });
+  await assert.rejects(storeExtractions(cache, [{ location: linkedEntry, value: {} }]), { code: 'EXTRACTION_CACHE_LINKED' });
+  assert.deepEqual(await readdir(path.join(outside, 'version/shell')), [named]);
+
+  // The pruned marker, swapped for a link, is replaced rather than written through.
+  await writeFile(path.join(outside, 'marker'), 'keep');
+  await symlink(path.join(outside, 'marker'), extractionPruneMarker(cache));
+  await markExtractionsPruned(cache);
+  assert.equal(await readFile(path.join(outside, 'marker'), 'utf8'), 'keep');
+
+  // A linked cache root, or a linked cache folder holding it, is refused before anything is listed, stored or marked.
+  for (const linked of [cache, path.dirname(cache)]) {
+    await rm(path.join(base, 'genesis-cache'), { recursive: true, force: true });
+    await mkdir(path.dirname(linked), { recursive: true });
+    await symlink(path.join(outside, 'version'), linked);
+    await assert.rejects(pruneExtractions(cache, []), { code: 'EXTRACTION_CACHE_LINKED' });
+    await assert.rejects(storeExtractions(cache, [{ location: extractionCachePath(cache, { version: 1, language: 'shell', variant: 'shell', hash: 'sha256:y' }), value: {} }]), { code: 'EXTRACTION_CACHE_LINKED' });
+    if (linked !== cache) await assert.rejects(markExtractionsPruned(cache), { code: 'EXTRACTION_CACHE_LINKED' });
+    assert.deepEqual([await readdir(path.join(outside, 'version')), await readdir(path.join(outside, 'version/shell'))], [['shell'], [named]]);
+  }
 });
 
 test('call sites of a file whose parser was unavailable are extracted again', async t => {

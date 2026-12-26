@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { extractionCacheRoot } from './extraction-cache.js';
+import { extractionCacheRoot, refuseLinkedCacheFolders } from './extraction-cache.js';
 import { isProjectContentPath } from './paths.js';
 import { runGit } from './process.js';
 import { gitVisibleFileChanges } from './project-files.js';
@@ -41,7 +41,8 @@ const parsedLineCounts = textCache({ keys: 64, versions: 1 });
 // Line counts by Git blob id, which names a file's content, so a count never goes stale. Kept in the Genesis cache of
 // the project's repository (never listed by Git, shared by its worktrees): `{ "<blob id>": <lines> | null }`.
 async function readLineCounts(root) {
-  const location = path.join(await extractionCacheRoot(root, 'source-lines'), 'lines.json');
+  const cacheRoot = await extractionCacheRoot(root, 'source-lines');
+  const location = path.join(cacheRoot, 'lines.json');
   let counts = {};
   try {
     const text = await readFile(location, 'utf8');
@@ -52,7 +53,7 @@ async function readLineCounts(root) {
   } catch (error) {
     if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
   }
-  return { location, counts, added: {}, used: new Set() };
+  return { cacheRoot, location, counts, added: {}, used: new Set() };
 }
 
 // A content's known line count (null for a binary file), or undefined when it was never counted.
@@ -63,8 +64,9 @@ function knownLines({ counts, added }, oid) {
 
 // Keeps the new counts, with the earlier ones while they are no more than the current source's, so the file follows
 // the code while worktrees on other commits keep most of theirs.
-async function writeLineCounts({ location, counts: read, used, added }) {
+async function writeLineCounts({ cacheRoot, location, counts: read, used, added }) {
   if (Object.keys(added).length === 0) return;
+  await refuseLinkedCacheFolders(cacheRoot, cacheRoot);
   const counts = { ...read, ...added };
   const kept = Object.keys(counts).length - used.size <= used.size ? counts
     : Object.fromEntries([...used].map((oid) => [oid, counts[oid]]));

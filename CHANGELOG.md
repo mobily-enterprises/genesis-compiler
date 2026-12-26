@@ -8,6 +8,10 @@
   a FIFO swapped in for one of them no longer hangs the call, and a link no
   longer reads what it points at. A project whose `genesis/stack.md` is a link
   must replace it with the file itself.
+- The extraction cache in Git's directory refuses a link in place of its
+  folders with `EXTRACTION_CACHE_LINKED`, and its pruning deletes only old
+  regular files named as its entries, never entering or deleting a link: a link
+  planted there no longer has `genesis index` delete or write where it points.
 
 ## 1.11.1
 

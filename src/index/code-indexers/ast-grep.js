@@ -1106,7 +1106,7 @@ export async function extractCodeIndexes({ indexers, files, projectRoot, signal,
     }
     return contribution;
   });
-  await storeExtractions(stored);
+  await storeExtractions(cacheRoot, stored);
   return { contributions, diagnostics: [...diagnostics, ...contributions.flatMap(value =>
     value.diagnostics.map(diagnostic => ({ ...diagnostic, extractor: value.extractor }))) ], cacheLocations };
 }

@@ -374,7 +374,7 @@ async function readCallSites(root, indexers, files, callSites, signal) {
     diagnostics.push(...found);
     const extracted = contributions.flatMap(contribution => contribution.files).filter(file => file.callSites);
     for (const file of extracted) values.set(file.path, file.callSites);
-    await storeExtractions(extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
+    await storeExtractions(callSites.cacheRoot, extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
     callSites.misses.push(...late);
     callSites.extracted += extracted.length;
   }
@@ -461,7 +461,7 @@ export async function buildProjectIndex({
     // Extraction is content-addressed, so it is cached even if this build later fails.
     const locations = new Map(callSites.misses.map(entry => [entry.path, entry.location]));
     const extracted = contributions.flatMap(contribution => contribution.files).filter(file => file.callSites && locations.has(file.path));
-    await storeExtractions(extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
+    await storeExtractions(callSites.cacheRoot, extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
     for (const file of extracted) delete file.callSites;
     callSites.extracted = extracted.length;
   }
