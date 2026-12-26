@@ -51,13 +51,16 @@ async function renderContext(projectRoot, sessionId, scope, parentSessionIds = [
   } catch (error) {
     let stderr = String(error.stderr || "");
     // The value of any variable whose name says it may hold a secret: keys, tokens, passwords, credentials, connection
-    // URLs and DSNs, personal access tokens, auth, cookies and sessions. PAT and SESSION only as whole parts of the
-    // name, so PATH and the session's own XDG_SESSION_ID are no secrets.
-    for (const [name, value] of Object.entries(process.env)) {
-      if (value && /KEY|TOKEN|SECRET|PASS|CREDENTIAL|DSN|URL|URI|AUTH|COOKIE|PRIVATE|(?:^|_)PAT(?:_|$)|(?:^|_)SESSION$/iu.test(name)) {
-        stderr = stderr.replaceAll(value, "[redacted]");
-      }
-    }
+    // URLs and DSNs, personal access tokens, auth, cookies and sessions. PAT only as a whole part of the name and
+    // SESSION only as its last part, so PATH and the session's own XDG_SESSION_ID are no secrets. Values shorter than
+    // four characters (the 0 of NODE_TLS_REJECT_UNAUTHORIZED) are no secrets and would garble the text, and the
+    // longest go first, so replacing a shorter value never breaks a longer one's match.
+    const secrets = Object.entries(process.env)
+      .filter(([name, value]) => value && value.length >= 4
+        && /KEY|TOKEN|SECRET|PASS|CREDENTIAL|DSN|URL|URI|AUTH|COOKIE|PRIVATE|(?:^|_)PAT(?:_|$)|(?:^|_)SESSION$/iu.test(name))
+      .map(([, value]) => value)
+      .sort((a, b) => b.length - a.length);
+    for (const value of secrets) stderr = stderr.replaceAll(value, "[redacted]");
     const elapsedMs = Date.now() - started;
     const details = {
       scope,
