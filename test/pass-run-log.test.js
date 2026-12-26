@@ -453,6 +453,21 @@ test('a logged step measures behindBy only on settled, pass-end and end, and ins
 // 24 Dec 2026 (test pass): no test refused a run Genesis does not know, an event before the run's start or a message
 // that is not text, or proved that a run's fixes add up per file and that a new start begins the run's files afresh.
 // Each step is a subtest, so a break of one fails that step and the rest still run.
+// 26 Dec 2026 (security pass): an event kind named like a property every object inherits (`toString`, `constructor`,
+// `__proto__`) was looked up among the kinds as if Genesis knew it, and logged with no field checked.
+test('the run log refuses an event kind named like an inherited property, writing nothing', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\n' } });
+  const start = await commit(root, 'src/b.js', 'b\n', 'Start');
+  await logPassRunEvent({ projectRoot: root, run: 'review', event: { kind: 'start', request: 'Review the whole app.', startCommit: start, passes: ['review'] } });
+  const files = ['review.events.jsonl', 'review.json'].map((name) => path.join(root, '.git/genesis/passes', name));
+  const before = await Promise.all(files.map((file) => readFile(file, 'utf8')));
+  for (const kind of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+    await assert.rejects(logPassRunEvent({ projectRoot: root, run: 'review', event: { kind, pass: 'review' } }),
+      (error) => error.code === 'PASS_RUN_EVENT_INVALID' && error.message.startsWith(`${JSON.stringify(kind)} is not an event kind`), kind);
+  }
+  assert.deepEqual(await Promise.all(files.map((file) => readFile(file, 'utf8'))), before);
+});
+
 test('the run log refuses what it cannot place, adds a run\'s fixes up per file, and a new start begins afresh', async (t) => {
   const root = await testProject(t, { files: { 'src/a.js': 'a\n', 'src/b.js': 'b\n' } });
   const start = await commit(root, 'src/c.js', 'c\n', 'Start');

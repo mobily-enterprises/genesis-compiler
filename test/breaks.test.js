@@ -58,6 +58,11 @@ test('a deliberate break swaps one exact text, is registered, and is reverted by
 
   // The command line refuses a wrong shape or a break that is not one JSON object, naming the form.
   assert.match((await runCliInProcess(['break', 'apply', 'security-pass', '--project-root', root])).stderr, /CLI_BREAK_ACTION_REQUIRED/u);
+  // 26 Dec 2026 (security pass): an action named like a property every object inherits passed for one and fell
+  // through to break run.
+  for (const action of ['constructor', 'valueOf', 'toString']) {
+    assert.match((await runCliInProcess(['break', action, 'security-pass', '{}', '--project-root', root, '--', 'true'])).stderr, /CLI_BREAK_ACTION_REQUIRED/u, action);
+  }
   assert.match((await runCliInProcess(['break', 'apply', 'security-pass', 'not json', '--project-root', root])).stderr, /BREAK_INVALID/u);
 
   // The command line applies, lists and reverts a break as the library does.
