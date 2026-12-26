@@ -5,7 +5,7 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { ENGINEERING_PATH } from './paths.js';
-import { normalizeRequirements, normalizeSource, outsideFences, readRegularFile, writeFileAtomic } from './utils.js';
+import { markdownHeading, normalizeRequirements, normalizeSource, outsideFences, readRegularFile, writeFileAtomic } from './utils.js';
 
 const PROFILE_ID_PATTERN = /^[a-z][a-z0-9-]*\.v[1-9][0-9]*$/u;
 const PROFILE_IDS = Object.freeze(['focused.v1', 'durable.v1', 'high-assurance.v1']);
@@ -49,15 +49,15 @@ function sections(source, { title, sourcePath }) {
   const result = new Map();
   let current = null;
   for (const [index, line] of lines.entries()) {
-    const heading = structural[index] && line.match(/^##\s+(.+?)\s*$/u);
+    const heading = structural[index] && markdownHeading(line, 2);
     if (heading) {
-      if (result.has(heading[1])) {
-        throw new GenesisError('ENGINEERING_INVALID', `Duplicate engineering section: ${heading[1]}.`, {
+      if (result.has(heading)) {
+        throw new GenesisError('ENGINEERING_INVALID', `Duplicate engineering section: ${heading}.`, {
           path: sourcePath,
         });
       }
       current = [];
-      result.set(heading[1], current);
+      result.set(heading, current);
     } else if (current) {
       current.push(line);
     } else if (line.trim() && line.trim() !== title) {
