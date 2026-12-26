@@ -87,7 +87,7 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
   assert.match(prompt, /\nPASS REPORT\n/u);
   assert.doesNotMatch(prompt, /PASS RECORD|passes done/u);
   const deep = await generatePrompt({ projectRoot: root, task: ID, request: RUN });
-  assert.match(deep.prompt, /\nPASS LEDGER\n\nThis run's checklist is the file `[^`]+\/\.git\/genesis\/passes\/ui-masterclass-pass\.md`, with no second copy in a host's plan\./u);
+  assert.match(deep.prompt, /\nPASS LEDGER\n\nThis run's checklist is the file `[^`]+\/\.git\/genesis\/passes\/ui-masterclass-pass\.md`, and no other\./u);
   // A narrowed request is the task, never the pass.
   const section = await generatePrompt({ projectRoot: root, task: ID, request: 'UI masterclass pass the Orders section' });
   assert.equal(requestOf(section.prompt), 'UI masterclass pass the Orders section');

@@ -12,7 +12,12 @@
   item of `pass queue`. Every command takes `--json`, exits 2 on a refusal and
   changes nothing then; a host may set `GENESIS_PASS_COMMAND` for its own
   command. It is additive: nothing changes for an existing host until it
-  switches, and `passes done` still records by hand. See docs/passes.md.
+  switches, and `passes done` still records by hand. Its `run.json` is schema
+  `genesis.pass.v1` (`genesis.pass-run.v1` stays the run log's status), a
+  run since a commit other than the pass's recorded one finishes unrecorded,
+  and `genesis prompt --task master-pass` stays read-only: its section tells
+  the agent to run `pass queue add ... --verify end` and `pass queue next`.
+  See docs/passes.md.
 - `PASS LEDGER`, `PASS REPORT`, the Master pass prompt and every pass skill
   name the pass's own steps instead of a host's plan: the run starts and ticks
   through `genesis pass` (or the host's `GENESIS_PASS_COMMAND`), its checklist

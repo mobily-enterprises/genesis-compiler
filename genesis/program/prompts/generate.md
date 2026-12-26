@@ -199,9 +199,9 @@ the pass's changes in one run, then one whole-suite run only with the person's
 OK at the end, a report that opens with the files read in full and the checklist
 count); each pass skill's own `## Pass ledger` adds only its lens's items. A prompt whose request is one of them, alone or as its last paragraph,
 gets a `PASS RUN` scope section, and no prompt asks the agent to record the
-pass: a run ends with its report, and the pass is finished only when the person,
-or the host on their behalf, declares it finished (Vibe64 when the person
-archives a completed pass plan). `genesis passes done <pass...>`,
+pass by hand: a run records itself only through its last step, `genesis pass
+finish` (see `genesis/program/passes/run.md`), and a person without that
+procedure records it with `genesis passes done <pass...>`,
 `genesis passes done master-pass <pass...>` or `genesis passes done --request
 <run request>` (`recordPassDone()`, which recognises a request's passes with
 `requestedPasses()`, as a prompt recognises its run, and returns `not-a-pass`,

@@ -1200,14 +1200,14 @@ test('a pass keeps a ledger of every file it reads, counts a file read only when
 // plan is the one the person sees; the agent split the two itself and wrote the split into the project's AGENTS.md.
 // Every place that says where a pass's plan lives gives one rule: the host's own plan first, with no second copy,
 // otherwise the file in Git's own directory; the working files always in the folder beside it, the Master ledger too.
-test('a pass\'s checklist is the plan the host keeps for the person, when it keeps one, and its working files stay in Git\'s own directory', async () => {
+test('a pass\'s checklist is its own file, and its working files stay in Git\'s own directory', async () => {
   const flat = (text) => text.replace(/\s+/gu, ' ');
   const runs = await deepRuns();
   for (const { pass, prompt } of runs) {
     const deep = flat(prompt.split('\nPASS LEDGER\n\n')[1]);
     assert.ok(deep.startsWith('This run\'s checklist is the file `'), pass.id);
     assert.ok(!deep.includes('{passCommand}') && !deep.includes('{pass}'), pass.id);
-    assert.match(deep, new RegExp(`^[^\`]*otherwise it is the file \`[^\`]+/\\.git/genesis/passes/${pass.id}\\.md\`\\. Its working files, such as the measurements and output it keeps, always stay in the folder \`[^\`]+/\\.git/genesis/passes/${pass.id}\`\\.`, 'u'), pass.id);
+    assert.match(deep, new RegExp(`^This run's checklist is the file \`[^\`]+/\\.git/genesis/passes/${pass.id}\\.md\`, and no other\\. Its working files, such as the measurements and output it keeps, always stay in the folder \`[^\`]+/\\.git/genesis/passes/${pass.id}\`\\.`, 'u'), pass.id);
     assert.doesNotMatch(deep, /Keep this run's checklist at|to the file named above|already in that file/u, pass.id);
   }
   const skill = async (name) => flat(await readFile(path.join(runs[0].root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8'));
@@ -1560,7 +1560,7 @@ test('a run since a base commit the host chose is scoped to that base, reads eve
   for (const [request, prompt] of [[ordinary, await promptFor(ordinary)], [deep, deepPrompt]]) {
     assert.deepEqual(promptContext(prompt).program, wholeProgram, request);
   }
-  assert.match(deepPrompt, /\nPASS LEDGER\n\nThis run's checklist is the file `[^`]+\/genesis\/passes\/security-pass\.md`, with no second copy in a host's plan\./u);
+  assert.match(deepPrompt, /\nPASS LEDGER\n\nThis run's checklist is the file `[^`]+\/genesis\/passes\/security-pass\.md`, and no other\./u);
   assert.doesNotMatch(deepPrompt, PASS_RECORD);
   // Nothing about it moves the pass's last completed run.
   assert.equal((await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'security-pass').lastRun, null);
@@ -2321,7 +2321,7 @@ test('the Master pass commits each pass before the next starts and gives each pa
   assert.match(skill, /Never skip, shorten or lighten a pass because it is long, hard or\s+slow: a slow check is a defect to fix first, as the engineering approach says\./u);
   assert.match(skill, /End it with one line: how\s+many test runs the Master pass made across every pass, their total time and its\s+longest single run\.\n/u);
   assert.match(skill, /once every pass\s+is done or skipped it continues at the whole-suite question\./u);
-  assert.match(skill, /Once every listed pass is done or skipped, ask the person about one whole-suite\s+run on the committed tree, as `PASS REPORT` says, and note the question and the\s+answer in the ledger\. Each pass records itself with its own `pass finish`; the\s+Master pass ends with its report, and it is finished only when the person, or\s+the host on their behalf, declares it finished, which records the Master pass\./u);
+  assert.match(skill, /Once every listed pass is done or skipped, ask the person about one whole-suite\s+run on the committed tree, as `PASS REPORT` says, and note the question and the\s+answer in the ledger\. Each pass records itself with its own `pass finish`, and\s+the queue's last `pass finish` also records the Master pass, with the passes it\s+ran, once every one of them finished \(none abandoned\)\./u);
   // 26 Dec 2026: the passes run from Genesis's queue, each starting the next with its own `pass finish`.
   assert.match(skill, /the Genesis `pass queue\s+add <passes\.\.\.> \(--whole \| --since-last\) --verify end` operation, then `pass\s+queue next`, which starts the first\./u);
   assert.doesNotMatch(skill, /final whole-suite run passed|committed and tested/u);

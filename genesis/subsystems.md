@@ -23,6 +23,7 @@ It also owns the passes: the pass listing and the requests Genesis writes for ea
 - `genesis/program/inspection/process-starter.md`
 - `genesis/program/inspection/shared-worktree.md`
 - `genesis/program/inspection/subsystems.md`
+- `genesis/program/passes/run.md`
 - `genesis/program/prompts/compose-session-context.md`
 - `genesis/program/prompts/generate.md`
 - `genesis/program/skills/manage.md`

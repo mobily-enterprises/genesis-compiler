@@ -431,7 +431,7 @@ async function sharedScreenshotRules() {
 // lens's items is its checklist file, whose first line, `Request: ` and the run's request, a host can match to the run.
 async function ledgerGuidance(root, task, request) {
   const [folder, guidance] = await Promise.all([passPath(root, task), readInstalledAsset('pass-ledger')]);
-  return `This run's checklist is the file \`${folder}.md\`, with no second copy in a host's plan. Its working files, such as the measurements and output `
+  return `This run's checklist is the file \`${folder}.md\`, and no other. Its working files, such as the measurements and output `
     + `it keeps, always stay in the folder \`${folder}\`. So does everything the run or its helper agents write and read `
     + 'again (briefs, findings, notes, logs, locks between agents, scripts, drafts, copies of files), and every helper '
     + 'agent\'s brief names that folder: never `/tmp`, `$TMPDIR` or another folder, which a restart wipes or other work '
