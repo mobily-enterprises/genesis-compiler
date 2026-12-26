@@ -72,3 +72,19 @@ for (const [name, source, expected] of [
     assert.deepEqual(file.functions.map(entry => [entry.name, entry.visibility]), expected);
   });
 }
+
+// Each Vue script block's line and column come from the line breaks before it. Counting them again from the start of
+// the file for every block took 8 to 18 s for 300 empty blocks after 1.5 million line breaks and a 1.5 MB line, and
+// at the size cap stalled the worker past its timeout; the positions are the same counted once.
+test('a .vue file with many script blocks after long text is indexed in linear time', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-script-blocks-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const lastLine = `${'x'.repeat(1_500_000)}</p></template>${'<script></script>'.repeat(300)}<script>`;
+  const source = `<template><p>${'\n'.repeat(1_500_000)}${lastLine}export function save() {}</script>\n`;
+  await writeFile(path.join(root, 'c.vue'), source);
+  const started = Date.now();
+  const result = await extractCodeIndexes({ indexers: ['javascript'], files: [{ path: 'c.vue', hash: sha256(source), mode: 0o100644 }], projectRoot: root });
+  assert.ok(Date.now() - started < 2000, `indexed in ${Date.now() - started} ms`);
+  const [file] = result.contributions.flatMap(contribution => contribution.files);
+  assert.deepEqual(file.functions.map(entry => [entry.name, entry.line, entry.column]), [['save', 1_500_001, lastLine.length + 'export '.length + 1]]);
+});

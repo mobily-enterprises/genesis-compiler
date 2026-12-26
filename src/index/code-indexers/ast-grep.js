@@ -478,9 +478,14 @@ function scriptUnits(source, filePath, definition) {
   // Each `<script ...>` tag's content runs to the first `</script>` after it.
   // Both ends are found by hand: a regular expression rescans the rest of the
   // file from every tag that never closes. A tag inside an earlier block is
-  // that block's, and once one tag finds no end, no later tag can.
+  // that block's, and once one tag finds no end, no later tag can. Line and
+  // column offsets come from a running count of the line breaks before each
+  // block, so no block rescans the file before it.
   const closing = /<\/script\s*>/giu;
   let resumeAt = 0;
+  let line = 0;
+  let lastBreak = -1;
+  let nextBreak = source.indexOf('\n');
   for (const tag of source.matchAll(/<script\b/giu)) {
     if (tag.index < resumeAt) continue;
     const tagEnd = source.indexOf('>', tag.index);
@@ -494,10 +499,15 @@ function scriptUnits(source, filePath, definition) {
     const contentIndex = tagEnd + 1;
     const typescript = /\blang\s*=\s*["']tsx?["']/iu.test(attributes);
     const jsx = /\blang\s*=\s*["'](?:jsx|tsx)["']/iu.test(attributes);
+    while (nextBreak >= 0 && nextBreak < contentIndex) {
+      line += 1;
+      lastBreak = nextBreak;
+      nextBreak = source.indexOf('\n', nextBreak + 1);
+    }
     units.push({
       source: content,
-      lineOffset: source.slice(0, contentIndex).split('\n').length - 1,
-      columnOffset: contentIndex - (source.lastIndexOf('\n', contentIndex - 1) + 1),
+      lineOffset: line,
+      columnOffset: contentIndex - (lastBreak + 1),
       parser: jsx ? 'Tsx' : typescript ? 'TypeScript' : 'JavaScript',
     });
   }
