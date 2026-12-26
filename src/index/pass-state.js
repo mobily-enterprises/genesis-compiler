@@ -171,8 +171,8 @@ export function checkedBy(by = 'agent', allowed = ['agent', 'person']) {
   return refuse('PASS_BY_INVALID', `--by is ${allowed.join(', ')} or host:<name>, not ${JSON.stringify(by)}.`);
 }
 
-// A run's id as start writes it: its pass and the UTC second it started.
-const RUN_ID = /^[a-z0-9-]+-\d{8}T\d{6}Z$/u;
+// A run's id as start writes it: its pass, then the UTC second it started.
+const RUN_STARTED = /^\d{8}T\d{6}Z$/u;
 
 /**
  * A pass's open run, or null; refused PASS_STATE_INVALID when its run.json names another pass, one this Genesis has
@@ -182,7 +182,8 @@ export async function readRun(stateRoot, pass) {
   const file = path.join(runFolder(stateRoot, pass), 'run.json');
   const run = await readJson(file);
   if (run === null) return null;
-  if (run?.pass !== pass || !PASSES.some(({ task }) => task === pass) || typeof run.runId !== 'string' || !RUN_ID.test(run.runId)) {
+  if (run?.pass !== pass || !PASSES.some(({ task }) => task === pass) || typeof run.runId !== 'string'
+    || !run.runId.startsWith(`${pass}-`) || !RUN_STARTED.test(run.runId.slice(pass.length + 1))) {
     refuse('PASS_STATE_INVALID', `${file} is not a run Genesis started: its pass must be ${JSON.stringify(pass)}, the folder it is in, and its runId <pass>-<YYYYMMDD>T<HHMMSS>Z; remove ${path.dirname(file)} to start the pass again.`);
   }
   return run;
