@@ -34,7 +34,9 @@ Git would store it, so recording or checking evidence reads only the files
 changed since the last commit or staging, and staging or committing verified
 code keeps it verified. Evidence an older Genesis recorded by content hashes
 (`schemaVersion` 1) reads as stale, never malformed, until verification runs
-again.
+again. The evidence file is read only as a regular file (a FIFO or link there
+reads as `invalid`), and it is a local record, not an attestation: anyone who can
+write the worktree can write a matching one.
 
 `inspectVerification()` returns the same declared commands, each `{ label, argv }`
 in order, and the Stack identity `verify()` records with them, from one Stack
