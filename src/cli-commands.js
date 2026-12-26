@@ -33,6 +33,22 @@ import {
   handoverScreenshots,
   inspectPassRun,
   logPassRunEvent,
+  startPass,
+  passStatus,
+  tickPassFiles,
+  setPassFiles,
+  addPassFinding,
+  checkPassFinding,
+  dismissPassFinding,
+  writePassStep,
+  verifyPass,
+  passReviewPrompt,
+  finishPass,
+  abandonPass,
+  passQueueAdd,
+  passQueue,
+  passQueueNext,
+  passQueueClear,
   recordPassDone,
   inspectProject,
   inspectSkills,
@@ -76,6 +92,45 @@ async function cliStackPackages(projectRoot, rootMode, supplied) {
   return installedFirstPartyStackPackages({ projectRoot: root });
 }
 
+// A `pass` command's operation, given its own options. `at` is the project and the pass state every one takes.
+async function runPass({ form, ...options }, operands, at, stackPackages) {
+  const { by, pass, reason } = options;
+  const forms = {
+    start: () => startPass({
+      ...at, stackPackages, pass: operands[0], request: options.request, since: options.since,
+      scope: options.whole ? 'whole' : options.sinceLast ? 'since-last' : 'since',
+    }),
+    status: () => passStatus({ ...at, pass: operands[0] ?? null }),
+    tick: () => tickPassFiles({ ...at, pass, files: operands, by }),
+    add: () => setPassFiles({ ...at, pass, action: 'add', files: operands, by }),
+    'leave-out': () => setPassFiles({ ...at, pass, action: 'leave-out', files: operands, reason, by }),
+    'fix add': () => addPassFinding({ ...at, summary: operands[0], tests: options.test, files: options.file ?? [] }),
+    'fix check': () => checkPassFinding({
+      ...at, stackPackages, n: Number(operands[0]), commit: options.commit, command: options.command,
+      redExit: options.redExit, redRef: options.redRef, greenExit: options.greenExit, greenRef: options.greenRef, by,
+    }),
+    'fix dismiss': () => dismissPassFinding({ ...at, n: Number(operands[0]), reason }),
+    'step fixed': () => writePassStep({ ...at, step: 'fixed' }),
+    'step reviewed': () => writePassStep({ ...at, step: 'reviewed', through: options.through }),
+    'step verified': () => writePassStep({
+      ...at, step: 'verified', head: options.head, tree: options.tree, exit: options.exit, ref: options.ref, by,
+      checkpoint: Boolean(options.checkpoint),
+    }),
+    // The review prompt is text; the CLI answers it as one result.
+    review: async () => ({ prompt: await passReviewPrompt({ ...at, stackPackages }) }),
+    verify: () => verifyPass({ ...at, stackPackages }),
+    finish: () => finishPass({ ...at, stackPackages, noNext: Boolean(options.noNext) }),
+    abandon: () => abandonPass({ ...at, pass: operands[0], reason }),
+    queue: () => passQueue(at),
+    'queue add': () => passQueueAdd({
+      ...at, passes: operands, scope: options.whole ? 'whole' : 'since-last', verify: options.verify, request: options.request,
+    }),
+    'queue next': () => passQueueNext({ ...at, stackPackages }),
+    'queue clear': () => passQueueClear(at),
+  };
+  return forms[form]();
+}
+
 async function execute({ command, operands, options }, { signal, hostContext = null, progress }) {
   if (command === 'parsers') {
     const parserOptions = {
@@ -88,6 +143,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   // `directory` takes projectRoot itself as the project, such as one nested inside another's repository.
   const rootMode = options.rootMode;
   const stackPackages = await cliStackPackages(projectRoot, rootMode, options.stackPackages || []);
+  if (command === 'pass') return runPass(options, operands, { projectRoot, rootMode, stateDir: options.stateDir }, stackPackages);
   if (command === 'init') return initialize({ projectRoot, rootMode, stackPackages });
   if (command === 'templates') {
     const templateOptions = { projectRoot, rootMode, stackPackages, templateSources: options.templateSources };
