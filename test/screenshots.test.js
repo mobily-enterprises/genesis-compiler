@@ -283,9 +283,42 @@ test('shots changed passes Git only the index\'s commit ids, never an option pla
   const owned = path.join(root, '.git/owned');
   const index = await readIndex(root);
   const planted = { ...index[shotsOf(head, 'home')[0]], commit: `--output=${owned}` };
-  await writeFile(path.join(shotsFolder(root), 'index.json'), JSON.stringify({ shots: { ...index, 'planted.png': planted } }));
-  assert.deepEqual((await changedScreenshots({ projectRoot: root, pass: 'ui-pass' })).changed.length, shotsOf(head, 'home').length);
+  await writeFile(path.join(shotsFolder(root), 'index.json'), JSON.stringify({ shots: { ...index, [`abcd${head}__home__default__390__dark__guest.png`]: planted } }));
+  await assert.rejects(changedScreenshots({ projectRoot: root, pass: 'ui-pass' }), { code: 'SHOTS_INVALID', message: /index\.json/u });
   await assert.rejects(readFile(owned), { code: 'ENOENT' });
+});
+
+// 26 Dec 2026 (security pass review): an index.json of {"shots":null} broke changed, viewed and take with a bare
+// TypeError, take writing null back, and a key with ../ made changed list a file outside the folder to open. The index
+// is refused, naming it, unless it holds pictures as take names and records them.
+test('shots refuse an index that holds anything but pictures as take records them, changing nothing', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  const head = await commitAll(root);
+  await takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) });
+  const index = await readIndex(root);
+  const name = shotsOf(head, 'home')[0];
+  const file = path.join(shotsFolder(root), 'index.json');
+  for (const held of [
+    {},
+    { shots: null },
+    { shots: [] },
+    { shots: { ...index, '../../../../outside.png': { ...index[name] } } },
+    { shots: { ...index, [name]: null } },
+    { shots: { ...index, [name]: { ...index[name], commit: 7 } } },
+  ]) {
+    const text = JSON.stringify(held);
+    await writeFile(file, text);
+    for (const [operation, run] of [
+      ['changed', () => changedScreenshots({ projectRoot: root, pass: 'ui-pass' })],
+      ['viewed', () => markViewed({ projectRoot: root, names: [name] })],
+      ['take', () => takeScreenshots({ projectRoot: root, pass: 'ui-pass', camera: camera(root) })],
+      ['handover', () => handoverScreenshots({ projectRoot: root, pass: 'ui-pass' })],
+    ]) {
+      await assert.rejects(run(), { code: 'SHOTS_INVALID', message: /index\.json/u }, `${operation} with ${text}`);
+      assert.equal(await readFile(file, 'utf8'), text, `${operation} leaves ${text} as it was`);
+    }
+  }
 });
 
 test('shots refuse a screen list entry addScreen would refuse, before any picture is taken or listed', async (t) => {

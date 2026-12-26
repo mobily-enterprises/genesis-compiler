@@ -25,6 +25,8 @@ export const SHOT_WIDTHS = Object.freeze([390, 768, 1280]);
 export const SHOT_THEMES = Object.freeze(['light', 'dark']);
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+// A commit as the index keeps it: a short id, Git's shortest abbreviation upward.
+const COMMIT = /^[0-9a-f]{4,64}$/u;
 const NAME = /^([0-9a-f]+)__([a-z0-9]+(?:-[a-z0-9]+)*)__([a-z0-9]+(?:-[a-z0-9]+)*)__([1-9][0-9]*)__(light|dark)__([a-z0-9]+(?:-[a-z0-9]+)*)\.png$/u;
 
 // The folder, the short HEAD and whether the tree is clean, read at once. A repository with no commit yet has no HEAD
@@ -101,7 +103,20 @@ const readScreens = async (folder) => {
   if (!Array.isArray(screens)) fail('SHOTS_INVALID', `${list} holds no list of screens: correct or remove it.`);
   return screens.map((screen) => screenEntry(screen && typeof screen === 'object' ? screen : { name: screen }, ` (in ${list}: correct or remove that entry)`));
 };
-const readIndex = async (folder) => (await readJson(path.join(folder, 'index.json'), { shots: {} })).shots;
+// The index as take records it, or refused, naming it: it too is in Git's own directory, which the agent writes. Each
+// key is a picture's name as take builds it, so no path made of one leaves the folder, and each entry an object with a
+// commit id, the only value of it that reaches Git.
+const readIndex = async (folder) => {
+  const file = path.join(folder, 'index.json');
+  const shots = (await readJson(file, { shots: {} }))?.shots;
+  if (!shots || typeof shots !== 'object' || Array.isArray(shots)) fail('SHOTS_INVALID', `${file} holds no index of screenshots: correct or remove it.`);
+  for (const [name, entry] of Object.entries(shots)) {
+    if (!NAME.test(name) || !entry || typeof entry !== 'object' || typeof entry.commit !== 'string' || !COMMIT.test(entry.commit)) {
+      fail('SHOTS_INVALID', `${file} has an entry shots take would not record, ${JSON.stringify(name)}: correct or remove that entry.`);
+    }
+  }
+  return shots;
+};
 const writeIndex = (folder, shots) => writeJson(path.join(folder, 'index.json'), { shots });
 
 async function pictures(folder) {
@@ -271,7 +286,7 @@ const shotKey = ({ screen, state, width, theme, role }) => [screen, state, width
 async function recentHistory(root, commits) {
   // Only commit ids reach Git: the index is in Git's own directory, which the agent writes, and any other value, such as
   // `--output=<file>`, could be an option.
-  const distinct = [...new Set(commits)].filter((commit) => typeof commit === 'string' && /^[0-9a-f]{4,64}$/u.test(commit));
+  const distinct = [...new Set(commits)].filter((commit) => typeof commit === 'string' && COMMIT.test(commit));
   if (!distinct.length) return [];
   const times = (await runGitText(root, ['log', '--no-walk', '--ignore-missing', '--format=%ct', '--end-of-options', ...distinct]).catch(() => ''))
     .split('\n').filter(Boolean).map(Number);
