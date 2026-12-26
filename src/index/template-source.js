@@ -17,6 +17,19 @@ const NO_AUTO_MAINTENANCE = ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0'];
 const scratchGit = (root, args, options) => runGit(root, [...NO_AUTO_MAINTENANCE, ...args], options);
 const scratchGitText = (root, args, options) => runGitText(root, [...NO_AUTO_MAINTENANCE, ...args], options);
 
+// Code points HFS+ (macOS) ignores in names, as Git's is_hfs_dotgit lists them.
+const HFS_IGNORABLE = /[\u200C-\u200F\u202A-\u202E\u206A-\u206F\uFEFF]/gu;
+
+/**
+ * Whether some file system opens a path part as the project's own `.git`, or as `.` or `..`, as Git's verify_path
+ * refuses them: HFS+ ignores case and the code points above; NTFS ignores case and trailing dots and spaces, reads
+ * `git~1` as the short name of `.git`, and `.git::$INDEX_ALLOCATION` (anything after a colon is a stream) as `.git`.
+ */
+function opensAsGitOrParent(part) {
+  const name = part.replace(HFS_IGNORABLE, '').split(':')[0].replace(/[. ]+$/u, '').toLowerCase();
+  return name === '' || name === '.git' || name === 'git~1';
+}
+
 function validateSource(repository, branch) {
   if (typeof repository !== 'string' || !repository || repository.startsWith('-')) {
     throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template repository is required.');
@@ -114,7 +127,7 @@ export async function readGitSnapshot({ repository, branch, folder = '', scratch
       if (prefix && !listed.startsWith(prefix)) continue;
       const name = listed.slice(prefix.length);
       if (!['100644', '100755', '120000'].includes(mode) || type !== 'blob' || path.isAbsolute(name)
-        || name.includes('\\') || name.split('/').some((part) => !part || ['.', '..', '.git'].includes(part.toLowerCase()))) {
+        || name.includes('\\') || name.split('/').some(opensAsGitOrParent)) {
         throw new GenesisError('TEMPLATE_TREE_INVALID', `Template contains an unsupported path or file: ${name}.`);
       }
       if (mode === '120000') {
