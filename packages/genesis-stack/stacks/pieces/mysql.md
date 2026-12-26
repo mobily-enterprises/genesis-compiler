@@ -35,7 +35,9 @@ MySQL persistence and migration conventions.
 - The framework pieces' database defaults (`root`, an empty password) suit only a
   local throwaway development server. Staging and production connect as a
   least-privilege application user with a non-empty password, granted only on
-  `<name>`.*, never `root` or another superuser.
+  the app's own database, `<db>`.* where `<db>` is its name with each `_` and
+  `%` escaped as `\_` and `\%` (a grant reads an unescaped `_` as any one
+  character and `%` as any characters), never `root` or another superuser.
 
 ## Adoption
 

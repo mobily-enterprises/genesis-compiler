@@ -199,6 +199,14 @@ test("django-mysql escapes the test database name in its grant", async () => {
   assert.match(guidance, /a grant on `<name>` and `<name>\\_%`, with each `_` and `%` in the name escaped as `\\_` and `\\%` too/u);
 });
 
+// 26 Dec 2026 (review): the production grant on `<name>`.* left `_` and `%` unescaped, so a grant on `app_prod`.* also
+// reached `app1prod`, which is no longer least privilege.
+test("django-mysql escapes the production database name in its least-privilege grant", async () => {
+  const guidance = section(await read("django-mysql"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /granted only on the app's own database, `<db>`\.\* where `<db>` is `DB_NAME` with each `_` and `%` escaped as `\\_` and `\\%`/u);
+  assert.doesNotMatch(guidance, /`<name>`\.\*/u);
+});
+
 // `--parallel` clones the supplied test database once per process, so it does not spare the permission to create
 // databases; and `--keepdb` keeps those clones as first copied, so a parallel Verification with it tests a stale schema
 // after every new migration.

@@ -20,3 +20,11 @@ test("the mysql and postgresql pieces keep a deployment to a least-privilege app
     assert.ok(guidance.includes(`never \`${superuser}\``), id);
   }
 });
+
+// 26 Dec 2026 (review): mysql's least-privilege grant was on an undefined `<name>`.* with `_` and `%` unescaped, which a
+// grant reads as wildcards: a grant on `app_prod`.* also reaches `app1prod`.
+test("the mysql piece escapes the database name in its least-privilege grant", async () => {
+  const guidance = section(await readFile(path.join(pieces, "mysql.md"), "utf8"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /granted only on the app's own database, `<db>`\.\* where `<db>` is its name with each `_` and `%` escaped as `\\_` and `\\%`/u);
+  assert.doesNotMatch(guidance, /`<name>`\.\*/u);
+});
