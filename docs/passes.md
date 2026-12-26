@@ -364,6 +364,21 @@ verified`, `finish`, `abandon` and the queue are the host's. Without it, the
 prompts are those of a run the agent drives alone. In `prompts/`, the text for
 each mode sits between `[standalone]`, `[host]` and `[end]` lines.
 
+`--by` is what the caller says it is: Genesis checks its form (`agent`,
+`person` or `host:<name>`), never who sent it, and a state folder anyone can
+write can be written directly. Standalone, that is the person at their own
+terminal. A host whose agent must not settle its own leave-outs, report its own
+fix checks or write the verified step keeps the state where the agent cannot
+write (`--state-dir` outside the worktree and Git's directory), gives the agent
+only its own command (`GENESIS_PASS_COMMAND`), and sends `--by person` and
+`--by host:<name>` only from its own record of what the person did and what it
+ran. Run that way, the host also runs every Genesis call on Git metadata the
+agent can write (`.git/config`, its hooks and attributes) only where the agent
+already runs its own commands: Git itself runs the clean and smudge filters
+and commit hooks a repository's own configuration names, and Genesis turns off
+only those it does not need (hooks, fsmonitor and signing for its own Git
+calls, and textconv and external diff programs where it reads a diff).
+
 ## Reports
 
 Every pass task's prompt, whatever its request, carries a `PASS REPORT`
