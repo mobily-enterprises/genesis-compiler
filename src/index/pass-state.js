@@ -84,12 +84,16 @@ export const runFolder = (stateRoot, pass) => path.join(stateRoot, pass, 'run');
 export const doneFolder = (stateRoot, pass, runId) => path.join(stateRoot, pass, 'done', runId);
 
 /**
- * Refused PASS_STATE_INVALID when the pass's folder or its run folder is a link: each append opens its file without
- * following a link, but a linked folder above it would still lead every write, and finish's move, where it points. The
- * state root itself may be a link, as a folder named with `--state-dir` may be.
+ * Refused PASS_STATE_INVALID when the pass's folder, its run folder or its done folder is a link: each append opens its
+ * file without following a link, but a linked folder above it would still lead every write, and finish's or abandon's
+ * move, where it points. The state root itself may be a link, as a folder named with `--state-dir` may be.
  */
 export async function refuseLinkedRun(stateRoot, pass) {
-  try { await refuseLinkedFolders(path.join(stateRoot, pass), runFolder(stateRoot, pass), 'PASS_STATE_INVALID'); } catch (error) {
+  try {
+    for (const folder of [runFolder(stateRoot, pass), path.join(stateRoot, pass, 'done')]) {
+      await refuseLinkedFolders(path.join(stateRoot, pass), folder, 'PASS_STATE_INVALID');
+    }
+  } catch (error) {
     if (error?.code === 'PASS_STATE_INVALID') error.refused = true;
     throw error;
   }

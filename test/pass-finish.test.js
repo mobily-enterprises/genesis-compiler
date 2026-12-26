@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -152,4 +153,17 @@ test('a run.json naming another pass, or an id start never writes, is refused be
   await writeJson(path.join(runFolder(stateDir, 'nonsense'), 'run.json'), { ...run, pass: 'nonsense', runId: 'nonsense-20261226T050000Z' });
   await writeJson(path.join(folder, 'run.json'), run);
   await assert.rejects(passStatus(at), refused('PASS_STATE_INVALID'));
+});
+
+test('finish and abandon refuse a done folder that is a link, moving nothing where it points', async (t) => {
+  const { root, stateDir, at } = await passProject(t);
+  const { folder } = await openRunOf(stateDir, root);
+  const elsewhere = await mkdtemp(path.join(os.tmpdir(), 'genesis-elsewhere-'));
+  t.after(() => rm(elsewhere, { recursive: true, force: true }));
+  await symlink(elsewhere, path.join(stateDir, 'deslop/done'));
+  await assert.rejects(abandonPass({ ...at, pass: 'deslop', reason: 'wrong scope' }), refused('PASS_STATE_INVALID'));
+  await throughVerified(folder, root);
+  await assert.rejects(finishPass(at), refused('PASS_STATE_INVALID'));
+  assert.deepEqual(await readdir(elsewhere), []);
+  assert.equal((await stepsOf(folder)).at(-1).step, 'verified');
 });
