@@ -87,7 +87,6 @@ test("rails proposes exact setup, Outputs, Verification and Deployment", async (
   const guidance = section(rails, "Guidance");
   for (const token of [
     "RAILS_DEVELOPMENT_HOSTS",
-    "config.hosts.clear",
     "X-Forwarded-Host",
     "forgery_protection_origin_check",
     "SECRET_KEY_BASE",
@@ -153,6 +152,16 @@ test("rails database pieces bind the framework's own names without a password de
     environmentAlternatives: [{ bindings: { database: "DB_DATABASE" }, preferred: true }]
   });
   assert.match(section(sqlite, "Guidance"), /production_cache\.sqlite3/u);
+});
+
+// Host authorization is Rails's DNS-rebinding protection, and a loopback development server (with web-console) is what
+// rebinding targets; clearing the list there lets any page the developer visits read the app.
+test("rails lists the browser-facing development host and never clears host authorization", async () => {
+  const guidance = section(await piece("rails"), "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /list that host \(or `\.parent\.domain`\) in `RAILS_DEVELOPMENT_HOSTS`/u);
+  assert.match(guidance, /never `config\.hosts\.clear`/u);
+  assert.match(guidance, /DNS-rebinding/u);
+  assert.doesNotMatch(guidance, /add `config\.hosts\.clear`/u);
 });
 
 // Rails's parallel tests create a database per worker, named after the test database with `-<n>`; a grant on the one name
