@@ -39,19 +39,20 @@ jobs:
       actions: read
       # npm trusted publishing: npm exchanges this job's OIDC token for a one-time publish credential.
       id-token: write
+    # Each action is its full commit SHA, the tag it was taken from in a comment: a tag can be moved to other code.
     steps:
       # The exact commit the run was started on: jskit-release refuses it unless it is still origin's main.
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
 
-      # No registry-url: setup-node's .npmrc would read NODE_AUTH_TOKEN, which trusted publishing never uses.
+      # No registry-url: setup-node's .npmrc would read NODE_AUTH_TOKEN, which trusted publishing never uses. No cache:
+      # any workflow's run on main can write one this job would restore, and this job can publish.
       - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          cache: npm
 
       - name: Install dependencies
         run: npm ci
@@ -59,13 +60,15 @@ jobs:
       # GH_TOKEN only lets the CI gate read this commit's runs: every run on push of it must have passed.
       - name: Publish
         shell: bash
+        # The input reaches the script as a variable, never spliced into its source (GitHub's script-injection guidance).
         env:
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           npm --version
           release=(npx --yes @jskit-ai/release@0.1.24 publish --trusted-publishing)
-          if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+          if [[ "$DRY_RUN" == "true" ]]; then
             "${release[@]}" --dry-run
           else
             "${release[@]}"
