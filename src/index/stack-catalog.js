@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { projectPackageName } from './agent-skills.js';
@@ -10,7 +10,7 @@ import {
   parseStackPieceSource,
   stackResourceDeclaration,
 } from './stack-piece.js';
-import { textCache } from './utils.js';
+import { readRegularFile, textCache } from './utils.js';
 
 const require = createRequire(import.meta.url);
 const PACKAGE_NAME = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/u;
@@ -64,7 +64,7 @@ export async function stackPackageDirectory(packageName, projectRoot) {
   for (const modulesRoot of [...new Set(roots)]) {
     const manifest = path.join(modulesRoot, packageName, 'package.json');
     try {
-      const value = JSON.parse(await readFile(manifest, 'utf8'));
+      const value = JSON.parse(await readRegularFile(manifest));
       if (value?.name === packageName) return { directory: path.dirname(manifest), manifest: value };
     } catch (error) {
       if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) {
@@ -138,7 +138,7 @@ async function readPieceDirectory(
   }
   return Promise.all(files.map(async (file) => {
     const id = normalizeStackPieceId(file.slice(0, -3));
-    const source = await readFile(path.join(directory, file), 'utf8');
+    const source = await readRegularFile(path.join(directory, file));
     const piece = parsedStackPiece(source, id, `${sourcePrefix}:${id}`);
     return {
       ...piece,

@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
@@ -6,6 +5,7 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { TEMPLATE_FOLDER, readGitFile } from './template-source.js';
 import { readStack } from './stack.js';
 import { stackPackageDirectory } from './stack-catalog.js';
+import { readRegularFile } from './utils.js';
 
 const NAME = /^[a-z][a-z0-9-]*$/u;
 const ID = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u;
@@ -60,7 +60,7 @@ async function installedCatalogs(stackPackages, projectRoot) {
     }
     let catalog;
     try {
-      catalog = JSON.parse(await readFile(path.join(resolved.directory, declaration.path), 'utf8'));
+      catalog = JSON.parse(await readRegularFile(path.join(resolved.directory, declaration.path)));
     } catch (error) {
       if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
       throw templateCatalogError(`${packageName}/genesis.templates.json is missing or not valid JSON.`);

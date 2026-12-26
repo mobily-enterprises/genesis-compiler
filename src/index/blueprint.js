@@ -1,9 +1,8 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { BLUEPRINT_PATH } from './paths.js';
-import { normalizeSource, outsideFences } from './utils.js';
+import { normalizeSource, outsideFences, readRegularFile } from './utils.js';
 
 export const BLUEPRINT_SKELETON_SOURCE = '# Blueprint\n\n';
 
@@ -29,7 +28,7 @@ export function parseBlueprintSource(value, { requireDescription = false } = {})
 
 export async function readBlueprint(projectRoot, { required = false, requireDescription = false } = {}) {
   try {
-    return parseBlueprintSource(await readFile(path.join(projectRoot, BLUEPRINT_PATH), 'utf8'), {
+    return parseBlueprintSource(await readRegularFile(path.join(projectRoot, BLUEPRINT_PATH)), {
       requireDescription,
     });
   } catch (error) {

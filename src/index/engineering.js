@@ -5,7 +5,7 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { ENGINEERING_PATH } from './paths.js';
-import { normalizeRequirements, normalizeSource, outsideFences, writeFileAtomic } from './utils.js';
+import { normalizeRequirements, normalizeSource, outsideFences, readRegularFile, writeFileAtomic } from './utils.js';
 
 const PROFILE_ID_PATTERN = /^[a-z][a-z0-9-]*\.v[1-9][0-9]*$/u;
 const PROFILE_IDS = Object.freeze(['focused.v1', 'durable.v1', 'high-assurance.v1']);
@@ -191,7 +191,7 @@ export async function readEngineering(projectRoot) {
   let parsed;
   let status = 'configured';
   try {
-    parsed = parseEngineeringSource(await readFile(location, 'utf8'));
+    parsed = parseEngineeringSource(await readRegularFile(location));
   } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
     parsed = parseEngineeringSource(ENGINEERING_SKELETON_SOURCE);
@@ -251,7 +251,7 @@ export async function selectEngineeringProfile({ profile, projectRoot, rootMode 
   const selected = await engineeringProfile(profile);
   // Only the file's grammar is read, not its recorded profile, so selecting one repairs a profile this Genesis lacks.
   let current = null;
-  try { current = parseEngineeringSource(await readFile(path.join(root, ENGINEERING_PATH), 'utf8')); } catch (error) {
+  try { current = parseEngineeringSource(await readRegularFile(path.join(root, ENGINEERING_PATH))); } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
   }
   const rendered = renderEngineering({

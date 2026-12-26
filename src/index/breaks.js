@@ -6,7 +6,7 @@ import { GenesisError } from './errors.js';
 import { gitContext, inspectionRoot } from './git.js';
 import { PASSES } from './passes.js';
 import { runGit, runGitText, runPassingOutput } from './process.js';
-import { writeFileAtomic } from './utils.js';
+import { readRegularFile, writeFileAtomic } from './utils.js';
 
 // A deliberate break proves a test that guards a protection which already held: the product is broken on purpose,
 // the test is seen failing, and the break is put back. Each break swaps one exact text that occurs once, is recorded in
@@ -44,7 +44,7 @@ async function locked(files, work) {
 }
 
 async function readRegister(file) {
-  try { return JSON.parse(await readFile(file, 'utf8')); } catch (error) {
+  try { return JSON.parse(await readRegularFile(file)); } catch (error) {
     if (error?.code === 'ENOENT') return { applied: [] };
     throw error;
   }

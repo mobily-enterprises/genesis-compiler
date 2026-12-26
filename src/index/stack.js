@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { syncProjectSkills } from './agent-skills.js';
@@ -320,7 +319,7 @@ async function customizePiece(projectRoot, piece) {
   const relative = `${STACK_CUSTOMIZATION_ROOT}/${piece.id}.md`;
   let source;
   try {
-    source = await readFile(path.join(projectRoot, relative), 'utf8');
+    source = await readRegularFile(path.join(projectRoot, relative));
   } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return piece;
     throw error;

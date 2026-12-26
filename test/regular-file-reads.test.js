@@ -1,51 +1,102 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { constants } from 'node:fs';
-import { mkdir, open, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { inspectPassRun } from '../src/index.js';
+import {
+  inspectClaudeHooks, inspectOpenCodePlugin, inspectPassRun, inspectProject, inspectProjectFormat, inspectSkills, inspectSubsystems,
+  listTemplates, syncOpenCodePlugin,
+} from '../src/index.js';
+import { ignoreManagedCopies, projectPackageName } from '../src/index/agent-skills.js';
+import { readBlueprint } from '../src/index/blueprint.js';
+import { breakStatus } from '../src/index/breaks.js';
+import { readClaudeSessionRender } from '../src/index/claude-session.js';
+import { inspectNpmPackages } from '../src/index/code-indexers/npm-packages.js';
+import { inspectCodexHooks } from '../src/index/codex-hooks.js';
+import { readCollaboration } from '../src/index/collaboration.js';
+import { readEngineering, selectEngineeringProfile } from '../src/index/engineering.js';
 import { inspectPassRecord } from '../src/index/pass-record.js';
+import { startPass } from '../src/index/pass-start.js';
+import { appendFinding, appendLedger, appendTicks, passStatus, runFolder, writeQueue } from '../src/index/pass-state.js';
+import { inspectVerification, writeVerification } from '../src/index/project-state.js';
+import { OPENCODE_PLUGIN_PATH } from '../src/index/paths.js';
+import { changedScreenshots, handoverScreenshots, listScreens } from '../src/index/screenshots.js';
 import { readStack } from '../src/index/stack.js';
+import { readRegularFile, sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
+import { passProject } from './pass-helpers.js';
 
 // Files Genesis reads from a working tree an agent can write, refused unless each is a regular file: a FIFO would hang
 // the read until something writes to it, and a link would read whatever it points at.
 
-// Opens `fifo` for writing once a reader has it open, then closes it, so a read that waits on it ends; a reader that
-// refused the FIFO leaves no one to open it for, and the writer gives up.
-async function releaseWhenRead(fifo) {
-  for (let tries = 0; tries < 40; tries += 1) {
-    try {
-      await (await open(fifo, constants.O_WRONLY | constants.O_NONBLOCK)).close();
-      return;
-    } catch (error) {
-      if (error.code !== 'ENXIO') throw error;
-      await new Promise((resolve) => { setTimeout(resolve, 50); });
+// Each time a reader has `fifo` open, opens it for writing, writes `content` and closes it, so a read that waits on it
+// ends, having read what the writer chose, however many reads there are; the returned stop ends the trying, as a reader
+// that refused the FIFO leaves no one to open it for.
+function feedWhenRead(fifo, content) {
+  let stopped = false;
+  const fed = (async () => {
+    while (!stopped) {
+      let handle;
+      try {
+        handle = await open(fifo, constants.O_WRONLY | constants.O_NONBLOCK);
+      } catch (error) {
+        if (error.code !== 'ENXIO') throw error;
+        await new Promise((resolve) => { setTimeout(resolve, 20); });
+        continue;
+      }
+      try { await handle.write(content); } catch (error) {
+        if (!['EPIPE', 'EAGAIN'].includes(error.code)) throw error;
+      } finally { await handle.close(); }
+      // The reader reads to the end before a next one comes, so the next is not fed while this one still reads.
+      await new Promise((resolve) => { setTimeout(resolve, 200); });
     }
-  }
+  })();
+  return () => { stopped = true; return fed; };
 }
 
-// `relative` swapped for a FIFO, then for a link to a regular file; each read must be refused as no regular file.
-async function refusesEach(root, relative, read) {
+// The read refused with `code`, its message saying the file is no regular file.
+const refusedAs = (code) => (read, how) => assert.rejects(read(), (error) => {
+  assert.equal(error.code, code, `as ${how}: ${error.message}`);
+  assert.match(error.message, /not a regular file/u);
+  return true;
+});
+
+// The read refused as no regular file, the message naming `relative`.
+const notRegular = (relative) => (read, how) => assert.rejects(read(), (error) => {
+  assert.equal(error.code, 'FILE_NOT_REGULAR', `${relative} as ${how}: ${error.message}`);
+  assert.match(error.message, new RegExp(relative.replaceAll('.', '\\.'), 'u'));
+  return true;
+});
+
+// `relative` swapped for a FIFO a writer feeds its own content, then for a link to a file outside the project holding
+// it (`{}` for a file that is not there); `refused(read, how)` checks each read was refused (by default as no regular
+// file), and the file is put back as it was.
+async function refusesEach(root, relative, read, refused = notRegular(relative)) {
   const file = path.join(root, relative);
+  const outside = path.join(root, '.git/outside', relative.replaceAll('/', '_'));
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(`${file}.real`, '{}\n');
-  await rm(file, { force: true });
-  execFileSync('mkfifo', [file]);
-  const released = releaseWhenRead(file);
-  await assert.rejects(read(), (error) => {
-    assert.equal(error.code, 'FILE_NOT_REGULAR', `${relative} as a FIFO: ${error.message}`);
-    assert.match(error.message, new RegExp(relative.replaceAll('.', '\\.'), 'u'));
-    return true;
+  await mkdir(path.dirname(outside), { recursive: true });
+  const existing = await readFile(file).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
   });
-  await released;
-  await rm(file);
-  await symlink(`${file}.real`, file);
-  await assert.rejects(read(), { code: 'FILE_NOT_REGULAR' }, `${relative} as a link`);
-  await rm(file);
-  await rename(`${file}.real`, file);
+  const content = existing ?? '{}\n';
+  await writeFile(outside, content);
+  try {
+    await rm(file, { force: true });
+    execFileSync('mkfifo', [file]);
+    const stop = feedWhenRead(file, content);
+    try { await refused(read, 'a FIFO'); } finally { await stop(); }
+    await rm(file);
+    await symlink(outside, file);
+    await refused(read, 'a link');
+  } finally {
+    await rm(file, { force: true });
+    if (existing !== null) await writeFile(file, existing);
+  }
 }
 
 test('the pass record files must be regular files', async (t) => {
@@ -56,15 +107,158 @@ test('the pass record files must be regular files', async (t) => {
 
 test('genesis/stack.md must be a regular file', async (t) => {
   const root = await testProject(t, { stack: [] });
-  const stack = path.join(root, 'genesis/stack.md');
-  const { readFile } = await import('node:fs/promises');
-  const source = await readFile(stack, 'utf8');
   await refusesEach(root, 'genesis/stack.md', () => readStack(root));
-  await writeFile(stack, source);
   await readStack(root);
 });
 
 test('a pass run\'s events file must be a regular file', async (t) => {
   const root = await testProject(t, { stack: [] });
   await refusesEach(root, '.git/genesis/passes/master-pass.events.jsonl', () => inspectPassRun({ projectRoot: root }));
+});
+
+test('the verification evidence must be a regular file, or it reads as invalid', async (t) => {
+  const root = await testProject(t, { stack: [], commands: ['- Verify `focused`: `node` `test.js`'] });
+  const stack = await readStack(root);
+  const evidence = await writeVerification({ projectRoot: root, stack });
+  assert.deepEqual(await inspectVerification({ projectRoot: root, stack }), { status: 'current', evidence });
+  await refusesEach(root, '.genesis/verification.json', () => inspectVerification({ projectRoot: root, stack }), async (read, how) => {
+    assert.deepEqual(await read(), { status: 'invalid', evidence: null }, `the evidence as ${how}`);
+  });
+  assert.equal((await inspectVerification({ projectRoot: root, stack })).status, 'current');
+});
+
+test('the project version must be a regular file, or the project needs repair', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await refusesEach(root, 'genesis/version', () => inspectProjectFormat({ projectRoot: root }), async (read, how) => {
+    const format = await read();
+    assert.equal(format.status, 'invalid', `genesis/version as ${how}`);
+    assert.equal(format.action, 'repair');
+    assert.equal(format.diagnostic.details.cause, 'FILE_NOT_REGULAR');
+  });
+  assert.equal((await inspectProjectFormat({ projectRoot: root })).status, 'current');
+});
+
+test('the Blueprint, subsystem map, collaboration, engineering and Stack customization files must be regular files', async (t) => {
+  const root = await testProject(t);
+  for (const [relative, read] of [
+    ['genesis/blueprint.md', () => readBlueprint(root)],
+    ['genesis/subsystems.md', () => inspectSubsystems({ projectRoot: root })],
+    ['genesis/collaboration.md', () => readCollaboration(root)],
+    ['genesis/engineering.md', () => readEngineering(root)],
+    ['genesis/engineering.md', () => selectEngineeringProfile({ profile: 'focused.v1', projectRoot: root })],
+    ['genesis/stack/nodejs.md', () => readStack(root)],
+  ]) await t.test(relative, () => refusesEach(root, relative, read));
+  assert.deepEqual((await inspectProject({ projectRoot: root })).diagnostics, []);
+});
+
+test('the opening inspection reports a Stack that is no regular file', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await refusesEach(root, 'genesis/stack.md', () => inspectProject({ projectRoot: root }), async (read, how) => {
+    const { diagnostics } = await read();
+    assert.ok(diagnostics.some(({ code }) => code === 'FILE_NOT_REGULAR'), `genesis/stack.md as ${how}`);
+  });
+});
+
+test('a pass\'s state files must be regular files', async (t) => {
+  const { stateDir, at } = await passProject(t);
+  await startPass({ ...at, pass: 'deslop', scope: 'whole' });
+  await writeQueue(stateDir, { schema: 'genesis.pass-queue.v1', id: 'q1', request: 'Deslop.', scope: 'whole', verify: 'each', items: [] });
+  await appendTicks(runFolder(stateDir, 'deslop'), [{ path: 'src/a.js', at: '2026-12-26T05:00:00Z', by: 'agent', blob: 'b' }]);
+  await appendFinding(runFolder(stateDir, 'deslop'), { n: 1, state: 'open' });
+  for (const relative of ['queue.json', ...['run.json', 'ledger.tsv', 'ticks.tsv', 'findings.jsonl', 'steps.jsonl'].map((file) => `deslop/run/${file}`)]) {
+    await t.test(relative, () => refusesEach(stateDir, relative, () => passStatus({ ...at, pass: 'deslop' })));
+  }
+  assert.equal((await passStatus({ ...at, pass: 'deslop' })).run.pass, 'deslop');
+});
+
+test('a pass\'s state lines are never appended through a link or to a FIFO', async (t) => {
+  const { stateDir, at } = await passProject(t);
+  await startPass({ ...at, pass: 'deslop', scope: 'whole' });
+  const folder = runFolder(stateDir, 'deslop');
+  const ledger = path.join(folder, 'ledger.tsv');
+  const outside = path.join(stateDir, 'bashrc');
+  await writeFile(outside, 'export PATH=/usr/bin\n');
+  await rm(ledger);
+  await symlink(outside, ledger);
+  await assert.rejects(appendLedger(folder, [{ path: 'src/a.js', state: 'unread', info: '' }]), { code: 'FILE_NOT_REGULAR' });
+  assert.equal(await readFile(outside, 'utf8'), 'export PATH=/usr/bin\n');
+  await rm(ledger);
+  // A reader holding the FIFO open lets a write to it go ahead at once, so a write that should have been refused
+  // shows rather than waits.
+  execFileSync('mkfifo', [ledger]);
+  const reader = await open(ledger, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    await assert.rejects(appendLedger(folder, [{ path: 'src/a.js', state: 'unread', info: '' }]), { code: 'FILE_NOT_REGULAR' });
+  } finally { await reader.close(); }
+});
+
+test('Genesis\'s other state in Git\'s directory and the agents\' hook files must be regular files', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await syncOpenCodePlugin({ projectRoot: root });
+  await mkdir(path.join(root, '.git/genesis/passes/screens'), { recursive: true });
+  await writeFile(path.join(root, '.git/genesis/passes/breaks.json'), '{ "applied": [] }\n');
+  await writeFile(path.join(root, '.git/genesis/passes/screens/screens.json'), '{ "screens": [] }\n');
+  await writeFile(path.join(root, '.git/genesis/passes/screens/index.json'), '{ "shots": {} }\n');
+  await writeFile(path.join(root, '.git/genesis/passes/master-pass.md'), '# Master pass\n\n## Steps\n\nPass: deslop\n');
+  await mkdir(path.join(root, '.claude'), { recursive: true });
+  await writeFile(path.join(root, '.claude/settings.json'), '{}\n');
+  await mkdir(path.join(root, '.codex'), { recursive: true });
+  await writeFile(path.join(root, '.codex/hooks.json'), '{}\n');
+  await writeFile(path.join(root, '.git/genesis/claude-render.json'), JSON.stringify({ renderedAt: Date.now(), text: 'x', hash: sha256('x'), hostCharacters: 0 }));
+  const render = path.join(root, '.git/genesis/claude-render.json');
+  for (const [relative, read, refused] of [
+    ['.git/genesis/passes/breaks.json', () => breakStatus({ projectRoot: root })],
+    ['.git/genesis/passes/screens/screens.json', () => listScreens({ projectRoot: root })],
+    ['.git/genesis/passes/screens/index.json', () => changedScreenshots({ projectRoot: root, pass: 'deslop' })],
+    ['.git/genesis/passes/master-pass.md', () => handoverScreenshots({ projectRoot: root, pass: 'deslop' })],
+    ['.git/genesis/claude-render.json', () => readClaudeSessionRender(render, { since: 0, waitMs: 0 }), async (read, how) => {
+      assert.deepEqual(await read(), { status: 'mismatch' }, `the render as ${how}`);
+    }],
+    ['.agents/skills/.genesis-managed.json', () => inspectSkills({ projectRoot: root }), refusedAs('AGENT_SKILLS_MANIFEST_INVALID')],
+    ['.claude/settings.json', () => inspectClaudeHooks({ projectRoot: root }), refusedAs('CLAUDE_SETTINGS_INVALID')],
+    ['.codex/hooks.json', () => inspectCodexHooks({ projectRoot: root }), refusedAs('CODEX_HOOKS_INVALID')],
+    [OPENCODE_PLUGIN_PATH, () => inspectOpenCodePlugin({ projectRoot: root }), async (read, how) => {
+      assert.deepEqual(await read(), { status: 'outdated' }, `the plugin as ${how}`);
+    }],
+    ['.gitignore', () => ignoreManagedCopies(root)],
+  ]) await t.test(relative, () => refusesEach(root, relative, read, refused));
+  assert.deepEqual(await inspectOpenCodePlugin({ projectRoot: root }), { status: 'current' });
+});
+
+test('package files read from node_modules and the project must be regular files', async (t) => {
+  const root = await testProject(t, { stack: [], stackPackages: ['editable-stack'] });
+  await writeFile(path.join(root, 'package.json'), '{ "name": "some-app" }\n');
+  for (const [relative, read, refused] of [
+    ['node_modules/editable-stack/package.json', () => readStack(root, { stackPackages: ['editable-stack'] }), refusedAs('STACK_PACKAGE_INVALID')],
+    ['node_modules/editable-stack/genesis.templates.json', () => listTemplates({ projectRoot: root, stackPackages: ['editable-stack'] })],
+    ['package.json', () => projectPackageName(root), async (read, how) => {
+      assert.equal(await read(), null, `package.json as ${how}`);
+    }],
+  ]) await t.test(relative, () => refusesEach(root, relative, read, refused));
+  assert.equal(await projectPackageName(root), 'some-app');
+});
+
+test('an npm declaration is read only as a regular file, and only up to its cap', async (t) => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-npm-reads-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const manifest = '{ "dependencies": {} }\n';
+  await writeFile(path.join(root, 'package.json'), manifest);
+  const discovery = { adapter: 'npm', packageRoot: 'node_modules', manifests: ['package.json', 'huge/package.json'] };
+  const files = [{ path: 'package.json', hash: sha256(manifest), mode: 0o100644 }];
+  const unavailable = async () => (await inspectNpmPackages({ projectRoot: root, discovery, files })).diagnostics
+    .filter(({ code }) => code === 'NPM_MANIFEST_UNAVAILABLE').map(({ path: file }) => file);
+  await refusesEach(root, 'package.json', unavailable, async (read, how) => {
+    assert.deepEqual(await read(), ['package.json'], `package.json as ${how}`);
+  });
+  assert.deepEqual(await unavailable(), []);
+  // A declaration far past the cap, sparse so it takes no disk, is never read whole.
+  await mkdir(path.join(root, 'huge'));
+  const huge = await open(path.join(root, 'huge/package.json'), 'w');
+  await huge.truncate(3 * 1024 ** 3);
+  await huge.close();
+  files.push({ path: 'huge/package.json', hash: sha256(''), mode: 0o100644 });
+  assert.deepEqual(await unavailable(), ['huge/package.json']);
+  await writeFile(path.join(root, 'small'), '0123456789');
+  assert.equal(await readRegularFile(path.join(root, 'small'), { maxBytes: 10 }), '0123456789');
+  await assert.rejects(readRegularFile(path.join(root, 'small'), { maxBytes: 9 }), { code: 'FILE_TOO_LARGE' });
 });

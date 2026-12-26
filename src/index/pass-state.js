@@ -1,4 +1,4 @@
-import { open, readdir, readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
@@ -6,14 +6,15 @@ import { inspectionRoot } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { gitOrEmpty, runGitText } from './process.js';
 import { codebaseHash } from './project-state.js';
-import { writeFileAtomic } from './utils.js';
+import { appendRegularFile, readRegularFile, writeFileAtomic } from './utils.js';
 
 // A pass's one state, kept by Genesis whether a person, an agent or a host drives it: in the folder the caller names
 // (`--state-dir`), else GENESIS_PASS_STATE_DIR, else `genesis/passes` in Git's own directory for the worktree, never
 // tracked. `<root>/<pass>/run/` is the pass's open run, at most one, `<root>/<pass>/done/<runId>/` each run that
 // finished or was abandoned, moved there whole, and `<root>/queue.json` the queue. Lines are appended whole to the
 // `.tsv` and `.jsonl` files, and `.json` files replaced by rename; `run.json` is written last at start, so a folder
-// without it holds no run.
+// without it holds no run. Each file is read and appended to only as a regular file: an agent can write this folder,
+// and a FIFO there would hang the command, a link lead its reads and appends elsewhere.
 
 export const PASS_SCHEMA = 'genesis.pass.v1';
 export const PASS_QUEUE_SCHEMA = 'genesis.pass-queue.v1';
@@ -83,7 +84,7 @@ export const runFolder = (stateRoot, pass) => path.join(stateRoot, pass, 'run');
 export const doneFolder = (stateRoot, pass, runId) => path.join(stateRoot, pass, 'done', runId);
 
 async function readText(file) {
-  try { return await readFile(file, 'utf8'); } catch (error) {
+  try { return await readRegularFile(file); } catch (error) {
     if (error?.code === 'ENOENT') return null;
     throw error;
   }
@@ -103,8 +104,7 @@ const unescapeField = (value) => value.replace(/\\([\\tnr])/gu, (_, character) =
 /** Appends whole lines to a file in one write, opened to append, so concurrent writers never interleave a line. */
 export async function appendLines(file, lines) {
   if (lines.length === 0) return;
-  const handle = await open(file, 'a');
-  try { await handle.write(lines.map((line) => `${line}\n`).join('')); } finally { await handle.close(); }
+  await appendRegularFile(file, lines.map((line) => `${line}\n`).join(''));
 }
 
 export const tsvLine = (fields) => fields.map(escapeField).join('\t');
@@ -159,9 +159,21 @@ export function checkedBy(by = 'agent', allowed = ['agent', 'person']) {
   return refuse('PASS_BY_INVALID', `--by is ${allowed.join(', ')} or host:<name>, not ${JSON.stringify(by)}.`);
 }
 
-/** A pass's open run, or null. */
+// A run's id as start writes it: its pass and the UTC second it started.
+const RUN_ID = /^[a-z0-9-]+-\d{8}T\d{6}Z$/u;
+
+/**
+ * A pass's open run, or null; refused PASS_STATE_INVALID when its run.json names another pass, one this Genesis has
+ * none of, or an id start never writes, since finish and abandon move the run to a folder named by both.
+ */
 export async function readRun(stateRoot, pass) {
-  return readJson(path.join(runFolder(stateRoot, pass), 'run.json'));
+  const file = path.join(runFolder(stateRoot, pass), 'run.json');
+  const run = await readJson(file);
+  if (run === null) return null;
+  if (run?.pass !== pass || !PASSES.some(({ task }) => task === pass) || typeof run.runId !== 'string' || !RUN_ID.test(run.runId)) {
+    refuse('PASS_STATE_INVALID', `${file} is not a run Genesis started: its pass must be ${JSON.stringify(pass)}, the folder it is in, and its runId <pass>-<YYYYMMDD>T<HHMMSS>Z; remove ${path.dirname(file)} to start the pass again.`);
+  }
+  return run;
 }
 
 /** Every open run, the latest start first. */

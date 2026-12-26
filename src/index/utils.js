@@ -174,6 +174,9 @@ export function normalizeRelative(value) {
   return normalized === '.' ? '' : normalized;
 }
 
+// The refusal of a file that is no regular file: a FIFO, device or link where Genesis reads or writes one.
+const notRegularFile = (filePath) => new GenesisError('FILE_NOT_REGULAR', `${filePath} is not a regular file; Genesis reads it only as one. Replace it with a regular file.`, { path: filePath });
+
 /**
  * Refuses with `code` when `base`, or a folder between it and `folder`, is a link. Genesis writes and deletes in folders
  * of its own in the Git directory, which an agent can write, and a link planted there would lead it elsewhere. Folders
@@ -195,20 +198,60 @@ export async function refuseLinkedFolders(base, folder, code) {
 /**
  * A file's text, read only when it is a regular file: opened without following a link and without waiting, so a FIFO,
  * device or link put in its place, as an agent writing the working tree could, is refused with FILE_NOT_REGULAR rather
- * than hanging the read or reading what it points at. A missing file fails as readFile does (ENOENT).
+ * than hanging the read or reading what it points at. A missing file fails as readFile does (ENOENT), and so does a
+ * directory (EISDIR), which neither waits nor leads elsewhere, so each caller keeps its own answer for one. With
+ * `maxBytes`, at most one byte more than that is read, and a longer file refused with FILE_TOO_LARGE, so a huge file
+ * is never read whole; `encoding: null` gives the bytes.
  */
-export async function readRegularFile(filePath) {
-  const refused = () => new GenesisError('FILE_NOT_REGULAR', `${filePath} is not a regular file; Genesis reads it only as one. Replace it with a regular file.`, { path: filePath });
+export async function readRegularFile(filePath, { maxBytes = null, encoding = 'utf8' } = {}) {
   let handle;
   try {
     handle = await open(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0) | (fsConstants.O_NONBLOCK || 0));
   } catch (error) {
-    if (error?.code === 'ELOOP') throw refused();
+    if (error?.code === 'ELOOP') throw notRegularFile(filePath);
     throw error;
   }
   try {
-    if (!(await handle.stat()).isFile()) throw refused();
-    return await handle.readFile('utf8');
+    const info = await handle.stat();
+    if (!info.isFile() && !info.isDirectory()) throw notRegularFile(filePath);
+    if (maxBytes === null) return await handle.readFile(encoding);
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const buffer = Buffer.alloc(Math.min(64 * 1024, maxBytes + 1 - total));
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+      if (bytesRead === 0) break;
+      chunks.push(buffer.subarray(0, bytesRead));
+      total += bytesRead;
+      if (total > maxBytes) {
+        throw new GenesisError('FILE_TOO_LARGE', `${filePath} is larger than ${maxBytes} bytes; Genesis reads no more of it.`, { path: filePath, maxBytes });
+      }
+    }
+    const bytes = Buffer.concat(chunks, total);
+    return encoding === null ? bytes : bytes.toString(encoding);
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
+/**
+ * Appends `text` to a file, created when missing, in one write opened to append, so concurrent writers never
+ * interleave; only to a regular file, opened without following a link and without waiting, so a link put in its place
+ * (to ~/.bashrc, say) is never written through and a FIFO never waited on: either is refused with FILE_NOT_REGULAR.
+ */
+export async function appendRegularFile(filePath, text) {
+  let handle;
+  try {
+    handle = await open(filePath, fsConstants.O_WRONLY | fsConstants.O_APPEND | fsConstants.O_CREAT
+      | (fsConstants.O_NOFOLLOW || 0) | (fsConstants.O_NONBLOCK || 0), 0o666);
+  } catch (error) {
+    // ELOOP is a link; ENXIO a FIFO no one reads.
+    if (['ELOOP', 'ENXIO'].includes(error?.code)) throw notRegularFile(filePath);
+    throw error;
+  }
+  try {
+    if (!(await handle.stat()).isFile()) throw notRegularFile(filePath);
+    await handle.write(text);
   } finally {
     await handle.close().catch(() => {});
   }
