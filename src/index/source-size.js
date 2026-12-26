@@ -6,7 +6,7 @@ import { extractionCacheRoot, refuseLinkedCacheFolders } from './extraction-cach
 import { isProjectContentPath } from './paths.js';
 import { runGit } from './process.js';
 import { gitVisibleFileChanges } from './project-files.js';
-import { textCache, writeFileAtomic } from './utils.js';
+import { readRegularFile, textCache, writeFileAtomic } from './utils.js';
 
 // Written by package managers, never the project's own source.
 const LOCKFILES = new Set([
@@ -39,19 +39,21 @@ const UNWRITABLE = new Set(['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT']);
 const parsedLineCounts = textCache({ keys: 64, versions: 1 });
 
 // Line counts by Git blob id, which names a file's content, so a count never goes stale. Kept in the Genesis cache of
-// the project's repository (never listed by Git, shared by its worktrees): `{ "<blob id>": <lines> | null }`.
+// the project's repository (never listed by Git, shared by its worktrees): `{ "<blob id>": <lines> | null }`. A linked
+// cache folder is refused before the read, as the write refuses it; a file there that is no regular file holds none.
 async function readLineCounts(root) {
   const cacheRoot = await extractionCacheRoot(root, 'source-lines');
   const location = path.join(cacheRoot, 'lines.json');
+  await refuseLinkedCacheFolders(cacheRoot, cacheRoot);
   let counts = {};
   try {
-    const text = await readFile(location, 'utf8');
+    const text = await readRegularFile(location);
     counts = parsedLineCounts(location, text, () => {
       const parsed = JSON.parse(text);
       return Object.freeze(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {});
     });
   } catch (error) {
-    if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+    if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR', 'FILE_NOT_REGULAR'].includes(error?.code)) throw error;
   }
   return { cacheRoot, location, counts, added: {}, used: new Set() };
 }

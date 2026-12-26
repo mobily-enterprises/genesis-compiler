@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
-  inspectClaudeHooks, inspectOpenCodePlugin, inspectPassRun, inspectProject, inspectProjectFormat, inspectSkills, inspectSubsystems,
+  inspectChanges, inspectClaudeHooks, inspectOpenCodePlugin, inspectPassRun, inspectProject, inspectProjectFormat, inspectSkills, inspectSubsystems,
   listTemplates, syncOpenCodePlugin,
 } from '../src/index.js';
 import { ignoreManagedCopies, projectPackageName } from '../src/index/agent-skills.js';
@@ -295,4 +295,33 @@ test('an extraction cache entry that is no regular file is extracted again', asy
     const { values, misses } = await read();
     assert.deepEqual([[...values], misses], [[], [entry]], `the entry as ${how}`);
   });
+});
+
+// 26 Dec 2026 (review): the listings' line counts are in the same cache: a FIFO for them hung every listing, and a
+// linked folder was read through before the write refused it, or not refused at all when nothing new was counted.
+test('the listings\' line counts are read only from a regular file, never through a linked folder', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\nb\nc\n' } });
+  const git = (args) => execFileSync('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root, encoding: 'utf8' }).trim();
+  const commitAll = () => { git(['add', '-A']); git(['commit', '-q', '-m', 'Snapshot']); return git(['rev-parse', 'HEAD']); };
+  const since = commitAll();
+  await writeFile(path.join(root, 'src/a.js'), 'a\nchanged\nc\n');
+  commitAll();
+  const relative = path.relative(root, path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']), 'genesis-cache/source-lines/lines.json'));
+  const listing = () => inspectChanges({ projectRoot: root, since });
+  const { sourceLines } = await listing();
+  // Counts no listing wrote: read, they would make every file a thousand lines long.
+  const counted = JSON.parse(await readFile(path.join(root, relative), 'utf8'));
+  const planted = JSON.stringify(Object.fromEntries(Object.keys(counted).map((oid) => [oid, 1000])));
+  await writeFile(path.join(root, relative), planted);
+  await refusesEach(root, relative, listing, async (read, how) => {
+    assert.equal((await read()).sourceLines, sourceLines, `lines.json as ${how}`);
+  });
+  // Every file counted, the listing writes nothing, and still never reads through the link.
+  const outside = path.join(root, '.git/outside-lines');
+  await mkdir(outside);
+  await writeFile(path.join(outside, 'lines.json'), planted);
+  await rm(path.dirname(path.join(root, relative)), { recursive: true });
+  await symlink(outside, path.dirname(path.join(root, relative)));
+  await assert.rejects(listing(), { code: 'EXTRACTION_CACHE_LINKED' });
+  assert.equal(await readFile(path.join(outside, 'lines.json'), 'utf8'), planted);
 });
