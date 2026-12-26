@@ -32,6 +32,10 @@ MySQL persistence and migration conventions.
   keep the pools of all copies together under the server's `max_connections`.
   A job that must run once can hold a named lock from `GET_LOCK()` while it
   runs.
+- The framework pieces' database defaults (`root`, an empty password) suit only a
+  local throwaway development server. Staging and production connect as a
+  least-privilege application user with a non-empty password, granted only on
+  `<name>`.*, never `root` or another superuser.
 
 ## Adoption
 
