@@ -155,7 +155,7 @@ async function validateMarkdownReferences(directory, files) {
     const location = path.join(root, file.path);
     let destinations;
     try {
-      destinations = markdownDestinationsOf(await readFile(location, 'utf8'));
+      destinations = markdownDestinationsOf(await readRegularFile(location));
     } catch (error) {
       invalidSkill(`Agent Skill Markdown is invalid: ${location}.`, {
         cause: error.message,
@@ -209,7 +209,13 @@ async function skillTree(directory, relative = '') {
     }
     if (!entry.isFile()) invalidSkill(`Agent Skill contains a non-file entry: ${child}.`);
     const location = path.join(directory, child);
-    const [content, info] = await Promise.all([readFile(location), lstat(location)]);
+    let content;
+    let info;
+    try { [content, info] = await Promise.all([readRegularFile(location, { encoding: null }), lstat(location)]); } catch (error) {
+      // Swapped for a FIFO, device or link since it was listed.
+      if (error?.code === 'FILE_NOT_REGULAR') invalidSkill(`Agent Skill contains a non-file entry: ${child}.`, { cause: error.code });
+      throw error;
+    }
     files.push({
       path: child,
       hash: sha256(content),
@@ -230,8 +236,10 @@ async function describeSkill(directory, source) {
   }
   const skillFile = path.join(directory, 'SKILL.md');
   let skillSource;
-  try { skillSource = await readFile(skillFile, 'utf8'); } catch (error) {
-    invalidSkill(`Agent Skill is missing SKILL.md: ${directory}.`, { cause: error.code || error.message });
+  try { skillSource = await readRegularFile(skillFile); } catch (error) {
+    invalidSkill(error?.code === 'FILE_NOT_REGULAR'
+      ? `Agent Skill SKILL.md is not a regular file: ${skillFile}.`
+      : `Agent Skill is missing SKILL.md: ${directory}.`, { cause: error.code || error.message });
   }
   const metadata = frontmatter(skillSource, skillFile);
   const unexpected = Object.keys(metadata).filter((field) => !SKILL_FIELDS.has(field));

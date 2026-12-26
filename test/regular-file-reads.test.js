@@ -262,3 +262,19 @@ test('an npm declaration is read only as a regular file, and only up to its cap'
   assert.equal(await readRegularFile(path.join(root, 'small'), { maxBytes: 10 }), '0123456789');
   await assert.rejects(readRegularFile(path.join(root, 'small'), { maxBytes: 9 }), { code: 'FILE_TOO_LARGE' });
 });
+
+// 26 Dec 2026 (review): the managed skill copies are working-tree files an agent can replace, and SKILL.md was read
+// before the copy's tree refused anything but files: a FIFO there hung skills sync, session start and check.
+test('a managed skill copy\'s files must be regular files, or the copy is invalid', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  // Copies Git does not ignore are checked as source, so an invalid one is reported rather than counted stale.
+  await writeFile(path.join(root, '.gitignore'), '');
+  const invalid = (diagnostics) => diagnostics.filter(({ code }) => code === 'AGENT_SKILL_INVALID');
+  assert.deepEqual(invalid((await inspectSkills({ projectRoot: root })).diagnostics), []);
+  await refusesEach(root, '.agents/skills/genesis-project/SKILL.md', () => inspectSkills({ projectRoot: root }), async (read, how) => {
+    const found = invalid((await read()).diagnostics);
+    assert.equal(found.length, 1, `SKILL.md as ${how}: ${JSON.stringify(found)}`);
+    assert.equal(found[0].details.cause, 'FILE_NOT_REGULAR', `SKILL.md as ${how}: ${found[0].message}`);
+  });
+  assert.deepEqual(invalid((await inspectSkills({ projectRoot: root })).diagnostics), []);
+});
