@@ -30,7 +30,10 @@ and answer one JSON object. State lives in `--state-dir`, else
 `<pass>/run/` (run.json `genesis.pass.v1`, ledger.tsv, ticks.tsv,
 findings.jsonl, steps.jsonl), `<pass>/done/<runId>/` and `queue.json`
 (`genesis.pass-queue.v1`). A refusal changes nothing and exits 2 with
-`{ ok: false, code, message }`.
+`{ ok: false, code, message }`. State files are read and appended only as
+regular files, never through a link or FIFO; a `run.json` whose `pass` is not
+its folder or whose `runId` is not `<pass>-<UTC time>` is refused with
+`PASS_STATE_INVALID`, and `start` refuses a pass folder that is a link.
 
 The steps are started, read, fixed, reviewed, verified and finished. Each is
 derived from the state whenever it is read, never trusted from its marker alone:

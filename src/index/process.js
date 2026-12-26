@@ -293,12 +293,17 @@ export async function runProcess(command, args, {
   }
 }
 
+/** The options every Genesis Git call runs with, so that no hook, signing or fsmonitor program the configuration names runs. */
+export const GIT_SAFETY_CONFIG = Object.freeze([
+  '-c', 'core.hooksPath=/dev/null',
+  '-c', 'commit.gpgSign=false',
+  '-c', 'core.fsmonitor=false',
+]);
+
 export async function runGit(cwd, args, options = {}) {
   const trustedRoot = trustedGitRepository.getStore();
   return runProcess('git', [
-    '-c', 'core.hooksPath=/dev/null',
-    '-c', 'commit.gpgSign=false',
-    '-c', 'core.fsmonitor=false',
+    ...GIT_SAFETY_CONFIG,
     ...(trustedRoot ? ['-c', `safe.directory=${trustedRoot}`] : []),
     ...args,
   ], {

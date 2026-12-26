@@ -300,7 +300,7 @@ const flat = (text) => String(text).replace(/\s+/gu, " ");
 
 test("jskit's test databases are exactly TEST_DB_NAME and BROWSER_TEST_DB_NAME, each copied per file or worker from one snapshot", async () => {
   const guidance = flat(section("Guidance"));
-  // A binding to any other name (whs2 bound TEST_DB_NAMES) is never read by JSKIT.
+  // A binding to any other name (such as TEST_DB_NAMES) is never read by JSKIT.
   assert.match(guidance, /binds `testDatabase` to exactly `TEST_DB_NAME` and `browserTestDatabase` to exactly `BROWSER_TEST_DB_NAME`/u);
   assert.match(guidance, /`<name>_1`, `<name>_2`, \.\.\. up to the machine's test budget/u);
   assert.match(guidance, /restored from one stored snapshot/u);

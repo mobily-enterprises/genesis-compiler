@@ -236,3 +236,12 @@ test('the publish job restores no cache', async () => {
   assert.deepEqual(found['publish.yml'].steps.filter((step) => step.with?.cache !== undefined).map((step) => step.name), []);
   assert.ok(found['verify.yml'].steps.some((step) => step.with?.cache === 'npm'));
 });
+
+// 26 Dec 2026 (review): Publish ran `npm ci` with dependency install scripts (package-lock.json has dependencies with
+// hasInstallScript), so a compromised dependency's postinstall could mint the job's OIDC token and publish. The release
+// tool packs and uploads files and the packages declare no lifecycle script, so nothing there needs an install script.
+test('the publish job installs dependencies without their install scripts', async () => {
+  const installs = (await workflows())['publish.yml'].steps.filter((step) => /\bnpm (?:ci|install|i)\b/u.test(step.run ?? ''));
+  assert.ok(installs.length > 0);
+  for (const step of installs) assert.match(step.run, /^npm ci --ignore-scripts$/u, step.name);
+});

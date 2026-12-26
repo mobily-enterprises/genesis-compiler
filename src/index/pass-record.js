@@ -4,7 +4,7 @@ import { fail } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { loggedPassRun } from './pass-run-log.js';
 import { MASTER_PASS, PASSES } from './passes.js';
-import { gitOrEmpty, runGitText, runProcess } from './process.js';
+import { GIT_SAFETY_CONFIG, gitOrEmpty, runGitText, runProcess } from './process.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { readRegularFile, stableJson, writeFileAtomic } from './utils.js';
 
@@ -232,11 +232,35 @@ async function commitPassRecord(root, recorded, commit, files) {
   const at = commit ?? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
   const titles = recorded.map((id) => (id === MASTER_PASS.task ? MASTER_PASS : PASSES.find(({ task }) => task === id)).title);
   const message = `Pass finished: ${titles.join(', ')}${at ? ` at ${await runGitText(root, ['rev-parse', '--short', at])}` : ''}`;
-  const git = (args) => runProcess('git', args, { cwd: root, env: process.env, code: 'PASS_RECORD_COMMIT_FAILED' });
+  // Genesis's own bookkeeping, which a host makes too: no program the repository's configuration names runs (hooks,
+  // fsmonitor, signing), and no Git variable of the caller's environment sends it to another index or repository. The
+  // commit is unsigned even where the person signs every commit, as a repository's own configuration could name the
+  // signing program; the person's identity and their other global settings still apply.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !GIT_LOCATION_VARIABLES.has(key)));
+  const git = (args) => runProcess('git', [...GIT_SAFETY_CONFIG, ...args], { cwd: root, env, code: 'PASS_RECORD_COMMIT_FAILED' });
+  await refuseFilteredRecord(root, files);
   await git(['add', '--', ...files]);
-  await git(['commit', '--quiet', '--message', message, '--only', '--', ...files]);
+  await git(['commit', '--quiet', '--no-verify', '--message', message, '--only', '--', ...files]);
   return runGitText(root, ['rev-parse', 'HEAD']);
 }
+
+// Adding and committing a file runs the clean filter the repository's attributes give it, a program its configuration
+// names. Genesis's own JSON needs none, so a record file given a filter is refused before Git runs anything on it.
+async function refuseFilteredRecord(root, files) {
+  const fields = (await runGitText(root, ['check-attr', '-z', 'filter', '--', ...files])).split('\0');
+  for (let index = 0; index + 2 < fields.length; index += 3) {
+    const [file, , value] = fields.slice(index, index + 3);
+    if (!['unspecified', 'unset', 'set'].includes(value)) {
+      fail('PASS_RECORD_COMMIT_FAILED', `${file} has the Git attribute filter=${value}, whose clean program Git would run to commit it; the pass record needs no filter, so remove that attribute for ${file} from the repository's attributes and commit the record again.`, { path: file });
+    }
+  }
+}
+
+// The Git variables that choose which repository, index or objects a command acts on, or add configuration.
+const GIT_LOCATION_VARIABLES = new Set([
+  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT',
+]);
 
 // The full id of the commit `--at` names, which HEAD's history must hold.
 async function atCommit(root, at) {

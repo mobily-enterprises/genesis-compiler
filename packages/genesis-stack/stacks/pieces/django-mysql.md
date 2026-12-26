@@ -66,7 +66,9 @@ https://docs.djangoproject.com/en/stable/ref/databases/
 - The `DB_USER` default `root` and an empty password suit only a local
   throwaway development server. Staging and production supply their own
   `DB_USER` and a non-empty `DB_PASSWORD`: a least-privilege application user
-  granted only on the app's own database (`<name>`.*), never `root` or a
+  granted only on the app's own database, `<db>`.* where `<db>` is `DB_NAME`
+  with each `_` and `%` escaped as `\_` and `\%` (a grant reads an unescaped
+  `_` as any one character and `%` as any characters), never `root` or a
   global grant.
 - Set `OPTIONS: {"charset": "utf8mb4", "init_command": "SET sql_mode='STRICT_TRANS_TABLES'"}`
   so text is stored losslessly and invalid values fail instead of being

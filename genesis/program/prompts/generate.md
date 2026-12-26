@@ -209,7 +209,9 @@ exit status 3, for any other request) writes `{ "lastRun": <UTC time> }`, with
 `"commit": <full id>` for `--at`, to the committed `genesis/passes.json` for
 the passes Genesis 1.10.21 knew, which it reads, and to
 `genesis/passes-added.json` for every pass added since (`passRecordPath()`);
-`--commit` commits those files alone, "Pass finished: <titles> at <commit>".
+`--commit` commits those files alone, "Pass finished: <titles> at <commit>", with
+no repository hook, fsmonitor or signing program and no Git location variable
+of the environment (`GIT_DIR`, `GIT_INDEX_FILE`, ...).
 A pass recorded without `--at` counts from the commit that carries its entry,
 so a host keeps that commit apart from later work; an entry no commit carries
 yet offers no run since it and the listing warns with

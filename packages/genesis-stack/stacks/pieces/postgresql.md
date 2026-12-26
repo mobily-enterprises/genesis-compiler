@@ -33,6 +33,10 @@ PostgreSQL persistence and migration conventions.
 - With more than one copy of the app, each copy opens its own connection pool:
   keep the pools of all copies together under the server's `max_connections`.
   A job that must run once can hold a `pg_try_advisory_lock` while it runs.
+- The framework pieces' database defaults (`postgres`, an empty password) suit only a
+  local throwaway development server. Staging and production connect as a
+  least-privilege application user with a non-empty password, granted only on
+  its own database and schema, never `postgres` or another superuser.
 
 ## Adoption
 

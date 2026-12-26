@@ -29,13 +29,16 @@ https://docs.djangoproject.com/
   the bind on loopback. Absolute URLs, redirects and `request.is_secure()`
   then use the browser-facing origin. Without `SECURE_PROXY_SSL_HEADER`, an
   HTTPS browser origin makes every form POST fail Django's CSRF origin check.
-- Read `ALLOWED_HOSTS` from a comma-separated `DJANGO_ALLOWED_HOSTS`. In
-  development, list the browser-facing host there (or `.parent.domain` for its
-  subdomains); when it is unset, default to `["127.0.0.1", "localhost"]`,
+- Read `ALLOWED_HOSTS` from a comma-separated `DJANGO_ALLOWED_HOSTS`.
+  Development lists the browser-facing host there (or `.parent.domain` for its
+  subdomains), production its public host names. Every environment keeps
+  `127.0.0.1` and `localhost` beside its own hosts, so the loopback readiness
+  probe is admitted: the list replaces the default, and the probe sends
+  `Host: 127.0.0.1:<port>`, which Django otherwise answers with
+  `DisallowedHost`. When it is unset, default to `["127.0.0.1", "localhost"]`,
   never `["*"]`, even while `DEBUG` is on: host validation is Django's
   DNS-rebinding protection, and a debug server on loopback is what rebinding
-  targets. Production lists its public host names and keeps `127.0.0.1` so a
-  loopback readiness probe is admitted.
+  targets.
 - Read `CSRF_TRUSTED_ORIGINS` from a comma-separated
   `DJANGO_CSRF_TRUSTED_ORIGINS`. It is usually unnecessary once the
   forwarded host and protocol are trusted, because Django then compares the
@@ -95,10 +98,14 @@ https://docs.djangoproject.com/
   environment. When `SECURE_SSL_REDIRECT` is on, exempt the
   readiness path so a plain loopback probe is not redirected; entries are
   regexes matched against the path without its leading slash, so use
-  `SECURE_REDIRECT_EXEMPT = [r"^admin/login/$"]`.
-- The proposed readiness path is the admin login page `/admin/login/`. An
-  application without `django.contrib.admin` adds a small unauthenticated
-  health view and updates its Outputs and Deployment readiness to it.
+  `SECURE_REDIRECT_EXEMPT = [r"^healthz$"]`. An exempt path is served over
+  plain HTTP, so exempt only the health view; never exempt the admin login or
+  any other sign-in page.
+- The proposed readiness path is `/healthz`: the app adds a
+  `path("healthz", ...)` view that answers `200` without authentication,
+  sessions or database writes (no trailing slash, so `APPEND_SLASH` does not
+  redirect it). An app with a health view at another path updates its Outputs
+  and Deployment readiness and the exemption to it.
 - The proposals install from `requirements.txt` into `.venv`. Poetry, uv or
   other `pyproject.toml` workflows replace the install lines in the project's
   sections with that tool's equivalent.
@@ -191,8 +198,11 @@ https://docs.djangoproject.com/
   before changing project contracts. Preserve the pinned Django major.
 - Record the real install, migrate, seed, test, static and serving commands.
   Replace any proposed line that does not match (ASGI servers such as
-  Uvicorn or Daphne, a different settings module, a non-admin readiness path)
+  Uvicorn or Daphne, a different settings module, another readiness path)
   before claiming readiness.
+- When the app has no health view, add the `/healthz` view the Guidance
+  describes before claiming readiness: the proposed Outputs and Deployment
+  wait on it.
 - Confirm how settings read the secret key, debug flag, allowed hosts, CSRF
   origins and proxy headers; move committed values into the environment
   without changing their meaning.
@@ -219,7 +229,7 @@ https://docs.djangoproject.com/
 - Kind: `web`
 - Preferred port: `8000`
 - URL path: `/`
-- Ready when: `GET` `/admin/login/` returns `200`
+- Ready when: `GET` `/healthz` returns `200`
 
 ## Verification
 
@@ -229,7 +239,7 @@ https://docs.djangoproject.com/
 
 - Runtimes: `python`
 - Recreate on restore: `.venv`
-- Ready when: `GET` `/admin/login/` returns `200`
+- Ready when: `GET` `/healthz` returns `200`
 - Prepare `Create virtual environment`: `python3` `-m` `venv` `.venv`
 - Prepare `Install dependencies`: `.venv/bin/python` `-m` `pip` `install` `-r` `requirements.txt`
 - Build `Collect static files`: `.venv/bin/python` `manage.py` `collectstatic` `--noinput`
