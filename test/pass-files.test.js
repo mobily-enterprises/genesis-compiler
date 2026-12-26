@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -83,6 +84,24 @@ test('ticks refuse a path outside the project, a left-out one and an unknown by,
   assert.match(offLedger.message, /src\/none\.js.*genesis pass add/su);
   await assert.rejects(tickPassFiles({ ...at, files: ['src/a.js'], by: 'robot' }), refused('PASS_BY_INVALID'));
   assert.equal((await readTicks(folder)).size, 0);
+});
+
+test('a tick, add or leave-out is refused when the run folder is a link, writing nothing where it points', async (t) => {
+  const { root, stateDir, at } = await passProject(t);
+  const folder = await started(root, stateDir);
+  // The run moved elsewhere whole, a link to it left in its place, as an agent writing the state folder could.
+  const outside = await mkdtemp(path.join(os.tmpdir(), 'genesis-outside-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  const moved = path.join(outside, 'run');
+  await rename(folder, moved);
+  await symlink(moved, folder);
+  const files = async () => Object.fromEntries(await Promise.all((await readdir(moved)).sort()
+    .map(async (name) => [name, await readFile(path.join(moved, name), 'utf8')])));
+  const before = await files();
+  await assert.rejects(tickPassFiles({ ...at, files: ['src/a.js'] }), refused('PASS_STATE_INVALID'));
+  await assert.rejects(setPassFiles({ ...at, action: 'add', files: ['package-lock.json'] }), refused('PASS_STATE_INVALID'));
+  await assert.rejects(setPassFiles({ ...at, action: 'leave-out', files: ['src/b.js'], reason: 'x', by: 'person' }), refused('PASS_STATE_INVALID'));
+  assert.deepEqual(await files(), before);
 });
 
 test('leave-out needs a reason and keeps a ticked file read; add refuses a link, a missing file and an empty one', async (t) => {

@@ -6,7 +6,7 @@ import { inspectionRoot } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { gitOrEmpty, runGitText } from './process.js';
 import { codebaseHash } from './project-state.js';
-import { appendRegularFile, readRegularFile, writeFileAtomic } from './utils.js';
+import { appendRegularFile, readRegularFile, refuseLinkedFolders, writeFileAtomic } from './utils.js';
 
 // A pass's one state, kept by Genesis whether a person, an agent or a host drives it: in the folder the caller names
 // (`--state-dir`), else GENESIS_PASS_STATE_DIR, else `genesis/passes` in Git's own directory for the worktree, never
@@ -82,6 +82,18 @@ export async function passContext({ projectRoot, rootMode = 'repository', stateD
 
 export const runFolder = (stateRoot, pass) => path.join(stateRoot, pass, 'run');
 export const doneFolder = (stateRoot, pass, runId) => path.join(stateRoot, pass, 'done', runId);
+
+/**
+ * Refused PASS_STATE_INVALID when the pass's folder or its run folder is a link: each append opens its file without
+ * following a link, but a linked folder above it would still lead every write, and finish's move, where it points. The
+ * state root itself may be a link, as a folder named with `--state-dir` may be.
+ */
+export async function refuseLinkedRun(stateRoot, pass) {
+  try { await refuseLinkedFolders(path.join(stateRoot, pass), runFolder(stateRoot, pass), 'PASS_STATE_INVALID'); } catch (error) {
+    if (error?.code === 'PASS_STATE_INVALID') error.refused = true;
+    throw error;
+  }
+}
 
 async function readText(file) {
   try { return await readRegularFile(file); } catch (error) {
@@ -192,7 +204,7 @@ export const writeQueue = (stateRoot, queue) => writeJson(path.join(stateRoot, '
 
 /**
  * The run a command acts on: the named pass's open run, or with none named the open run, the queue's running item's
- * first. Refused PASS_NO_RUN when there is none.
+ * first. Refused PASS_NO_RUN when there is none, PASS_STATE_INVALID when its folder is reached through a link.
  * @returns {Promise<{ run: object, folder: string }>}
  */
 export async function openRun(stateRoot, pass = null) {
@@ -205,6 +217,7 @@ export async function openRun(stateRoot, pass = null) {
     run = (running && await readRun(stateRoot, running.pass)) || (await openRuns(stateRoot))[0];
   }
   if (!run) refuse('PASS_NO_RUN', `${pass ? `The ${pass} pass has` : 'There is'} no open run; start one with \`${passCommandName()} start <pass> --whole\`.`);
+  await refuseLinkedRun(stateRoot, run.pass);
   return { run, folder: runFolder(stateRoot, run.pass) };
 }
 
