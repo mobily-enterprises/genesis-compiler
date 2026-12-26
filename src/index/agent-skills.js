@@ -13,7 +13,7 @@ import { inspectOpenCodePlugin, installOpenCodePlugin } from './opencode-plugin.
 import { MASTER_PASS, PASSES } from './passes.js';
 import { OPENCODE_PLUGIN_PATH } from './paths.js';
 import { runGit } from './process.js';
-import { isAtomicTemporary, sha256, stableJson, writeFileAtomic } from './utils.js';
+import { isAtomicTemporary, readRegularFile, sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -288,7 +288,7 @@ async function packageDirectory(packageName, resolveFrom = null) {
   for (const modulesRoot of [...new Set(roots)]) {
     const manifest = path.join(modulesRoot, packageName, 'package.json');
     try {
-      const value = JSON.parse(await readFile(manifest, 'utf8'));
+      const value = JSON.parse(await readRegularFile(manifest));
       if (value?.name === packageName) return path.dirname(manifest);
     } catch (error) {
       if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) {
@@ -339,9 +339,9 @@ async function projectGenesisRoot(projectRoot) {
  */
 export async function projectPackageName(projectRoot) {
   try {
-    return JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8'))?.name ?? null;
+    return JSON.parse(await readRegularFile(path.join(projectRoot, 'package.json')))?.name ?? null;
   } catch (error) {
-    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR'].includes(error?.code)) return null;
+    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR', 'FILE_NOT_REGULAR'].includes(error?.code)) return null;
     throw error;
   }
 }
@@ -435,9 +435,9 @@ async function servingGenesisVersion(projectRoot) {
   const { root } = await projectGenesis({ projectRoot });
   let version;
   try {
-    ({ version } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')));
+    ({ version } = JSON.parse(await readRegularFile(path.join(root, 'package.json'))));
   } catch (error) {
-    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR'].includes(error?.code)) return null;
+    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR', 'FILE_NOT_REGULAR'].includes(error?.code)) return null;
     throw error;
   }
   return typeof version === 'string' && VERSION.test(version) ? version : null;
@@ -479,7 +479,7 @@ function newerGenesisDiagnostic(written, running) {
 async function readManifest(projectRoot) {
   const location = path.join(projectRoot, MANIFEST_PATH);
   let value;
-  try { value = JSON.parse(await readFile(location, 'utf8')); } catch (error) {
+  try { value = JSON.parse(await readRegularFile(location)); } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) {
       return { location, value: { schemaVersion: MANIFEST_VERSION, skills: {} } };
     }
@@ -655,7 +655,7 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
   if (running) manifest.value.genesisVersion = running;
   const rendered = stableJson(manifest.value);
   let previous = null;
-  try { previous = await readFile(manifest.location, 'utf8'); } catch (error) {
+  try { previous = await readRegularFile(manifest.location); } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
   }
   if (rendered !== previous) {
@@ -690,7 +690,7 @@ export async function syncManagedCopies({ projectRoot, stack } = {}) {
 export async function ignoreManagedCopies(projectRoot) {
   const location = path.join(projectRoot, '.gitignore');
   let source = '';
-  try { source = await readFile(location, 'utf8'); } catch (error) {
+  try { source = await readRegularFile(location); } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
   }
   const present = new Set(source.split(/\r?\n/u).map((line) => line.trim()));

@@ -25,6 +25,35 @@
   project through a link with `BREAK_INVALID`, and a break's JSON may hold only
   `id`, `file`, `find` and `replace`: another key, such as `projectRoot` or
   `pass`, is refused rather than overriding where and for whom the break runs.
+- The project's other Genesis files are read the same way: the Blueprint,
+  `genesis/subsystems.md`, `genesis/collaboration.md`,
+  `genesis/engineering.md`, `genesis/version`, each `genesis/stack/<id>.md`
+  customization, each Program module and `.genesis/verification.json`. A FIFO
+  or link in place of one is refused with `FILE_NOT_REGULAR` (the verification
+  evidence then reads as `invalid`, the project format as `invalid` with action
+  `repair`); a directory in place of one fails as before.
+- A pass's state (`run.json`, `queue.json`, `ledger.tsv`, `ticks.tsv`,
+  `findings.jsonl`, `steps.jsonl`) is read only from regular files, and its
+  lines are appended only to regular files, never through a link. A `run.json`
+  whose `pass` is not the folder it is in, or whose `runId` is not
+  `<pass>-<YYYYMMDD>T<HHMMSS>Z`, is refused with `PASS_STATE_INVALID` before
+  finish or abandon could move the run elsewhere, and `pass start` refuses a
+  pass folder that is a link rather than remove what it points at.
+- Genesis's other files in Git's directory (the break register, the screen
+  list and screenshot index, the Master pass ledger, the Claude session
+  render) and the files it reads back in the project (the managed skills
+  manifest, `.gitignore`, `.claude/settings.json`, `.codex/hooks.json`, the
+  OpenCode plugin) are read only as regular files. A FIFO or link there is
+  refused with `FILE_NOT_REGULAR`, or answered as each caller answers a file
+  it cannot use: an invalid skills manifest, Claude settings or Codex hooks, a
+  render that does not match, an outdated OpenCode plugin.
+- Package files are read only as regular files too: a Stack package's
+  `package.json`, its pieces and `genesis.templates.json`, a skill package's
+  `package.json`, and the project's own `package.json` (one that is no regular
+  file names no package). The code index reads at most 4 MiB and one byte of an
+  npm declaration or entry file, so a larger one is skipped without being read
+  whole; `readRegularFile` takes `maxBytes`, refusing a longer file with
+  `FILE_TOO_LARGE`.
 
 ## 1.11.1
 

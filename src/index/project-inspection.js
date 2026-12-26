@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -14,6 +13,7 @@ import { inspectProjectFormatAtRoot, projectFormatDiagnostic } from './project-f
 import { inspectProgram } from './program.js';
 import { runGit } from './process.js';
 import { readStack, stackPendingDiagnostics } from './stack.js';
+import { readRegularFile } from './utils.js';
 
 // These are initialization outputs, not whole directories that may contain user code.
 export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
@@ -46,11 +46,11 @@ const GENESIS_GITIGNORE_LINES = new Set([...GENESIS_DERIVED_ARTIFACTS_GITIGNORE_
 async function isBootstrapGitignore(projectRoot, paths) {
   if (!paths.includes('.gitignore')) return false;
   try {
-    const lines = (await readFile(path.join(projectRoot, '.gitignore'), 'utf8')).split('\n');
+    const lines = (await readRegularFile(path.join(projectRoot, '.gitignore'))).split('\n');
     return lines.pop() === '' && lines.length > 0 && new Set(lines).size === lines.length
       && lines.every(line => GENESIS_GITIGNORE_LINES.has(line));
   } catch (error) {
-    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error?.code)) return false;
+    if (['ENOENT', 'ENOTDIR', 'EISDIR', 'FILE_NOT_REGULAR'].includes(error?.code)) return false;
     throw error;
   }
 }
@@ -92,7 +92,7 @@ async function classifyContent(projectRoot, visible, deleted, ignored) {
   if (opencodePaths.every((file) => ignoredPaths.has(file))) {
     try {
       const [ignoreSource, packageSource, lockSource] = await Promise.all(
-        opencodePaths.map((file) => readFile(path.join(projectRoot, file), 'utf8')),
+        opencodePaths.map((file) => readRegularFile(path.join(projectRoot, file))),
       );
       const manifest = JSON.parse(packageSource);
       const lock = JSON.parse(lockSource);
@@ -105,7 +105,7 @@ async function classifyContent(projectRoot, visible, deleted, ignored) {
         opencodeBootstrap = opencodePaths;
       }
     } catch (error) {
-      if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+      if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR', 'FILE_NOT_REGULAR'].includes(error.code)) throw error;
     }
   }
   const gitignoreBootstrap = await isBootstrapGitignore(projectRoot, paths);
@@ -165,7 +165,7 @@ export async function inspectProjectAtRoot(root, { stackPackages = [], count = t
   let stack;
   try {
     // Missing Stack must not be hidden by readStack's optional default.
-    await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+    await readRegularFile(path.join(root, 'genesis/stack.md'));
     stack = await readStack(root, { stackPackages });
     result.stackComponents = stack.components.map(({ id }) => id);
     // Unadopted component proposals are offered, never a reason to repair.

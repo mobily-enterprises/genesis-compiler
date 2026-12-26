@@ -3,15 +3,18 @@ import path from 'node:path';
 
 import { inspectionRoot } from './git.js';
 import { OPENCODE_PLUGIN_PATH } from './paths.js';
-import { writeFileAtomic } from './utils.js';
+import { readRegularFile, writeFileAtomic } from './utils.js';
 
 const OPENCODE_PLUGIN_SOURCE = new URL('../../plugins/opencode/project-guidance.js', import.meta.url);
 
 async function existingSource(location) {
   try {
-    return await readFile(location, 'utf8');
+    return await readRegularFile(location);
   } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return null;
+    // A FIFO or link in the plugin's place holds no plugin of Genesis's: it reads as outdated, and installing
+    // replaces it with the file itself.
+    if (error?.code === 'FILE_NOT_REGULAR') return '';
     throw error;
   }
 }

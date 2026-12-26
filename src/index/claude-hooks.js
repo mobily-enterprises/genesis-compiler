@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, readlink, rename, rm, symlink } from 'node:fs/promises';
+import { mkdir, readdir, readlink, rename, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
 
 import { CLAUDE_SESSION_PARTS } from './claude-session.js';
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { genesisHookCommand } from './hook-command.js';
-import { isAtomicTemporary, writeFileAtomic } from './utils.js';
+import { isAtomicTemporary, readRegularFile, writeFileAtomic } from './utils.js';
 
 const SETTINGS_PATH = '.claude/settings.json';
 // One hook per part, sized from the guide's cap and the host's bound; an earlier release's fewer parts are among them.
@@ -22,7 +22,7 @@ async function renderedSettings(projectRoot, rootMode = 'repository') {
   let source = null;
   let value = {};
   try {
-    source = await readFile(location, 'utf8');
+    source = await readRegularFile(location);
     value = JSON.parse(source);
   } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error.code)) {

@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { asDiagnostic, GenesisError } from './errors.js';
@@ -11,7 +10,7 @@ import {
   PROJECT_VERSION_PATH,
   STACK_PATH,
 } from './paths.js';
-import { normalizeSource, pathState, writeFileAtomic } from './utils.js';
+import { normalizeSource, pathState, readRegularFile, writeFileAtomic } from './utils.js';
 
 export const CURRENT_PROJECT_FORMAT_VERSION = 3;
 export const CURRENT_PROJECT_FORMAT_SOURCE = `${CURRENT_PROJECT_FORMAT_VERSION}\n`;
@@ -57,7 +56,7 @@ async function hasGenesisSource(projectRoot) {
 export async function inspectProjectFormatAtRoot(projectRoot) {
   let source;
   try {
-    source = await readFile(path.join(projectRoot, PROJECT_VERSION_PATH), 'utf8');
+    source = await readRegularFile(path.join(projectRoot, PROJECT_VERSION_PATH));
   } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) {
       const genesisSource = await hasGenesisSource(projectRoot);

@@ -1,10 +1,10 @@
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { inspectSubsystemsAtRoot, subsystemOwning } from './subsystems.js';
 import { GenesisError } from './errors.js';
 import { isProjectContentPath, PROGRAM_ROOT } from './paths.js';
-import { normalizeRelative, outsideFences, textCache } from './utils.js';
+import { normalizeRelative, outsideFences, readRegularFile, textCache } from './utils.js';
 
 const SOURCE_LINE = /^- (Main: )?`([^`]+)`$/u;
 const TITLE_LINE = /^#\s+\S/u;
@@ -257,7 +257,7 @@ export async function inspectProgram(projectRoot, { stackPackages = [] } = {}) {
   const modules = [];
   const isCitedFile = citedFiles(projectRoot);
   for (const programPath of files) {
-    const source = await readFile(path.join(projectRoot, programPath), 'utf8');
+    const source = await readRegularFile(path.join(projectRoot, programPath));
     const { identity, contents } = parsedModules(programPath, source, () => parseModule(source, programPath));
     if (!assignments.has(programPath)) {
       refuse('SUBSYSTEMS_PROGRAM_UNASSIGNED', programPath, undefined, 'no subsystem lists this module; add '

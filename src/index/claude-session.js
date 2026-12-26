@@ -1,10 +1,10 @@
-import { lstat, readdir, readFile, rm } from 'node:fs/promises';
+import { lstat, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { HOST_CONTEXT_MAX_BYTES } from './host-context.js';
 import { runGitText } from './process.js';
-import { isAtomicTemporary, refuseLinkedFolders, sha256, writeFileAtomic } from './utils.js';
+import { isAtomicTemporary, readRegularFile, refuseLinkedFolders, sha256, writeFileAtomic } from './utils.js';
 
 // Claude spills each hook output over 10,000 characters to a file, so its session hooks deliver the guide in parts of
 // at most this many characters, each below that spill with its heading.
@@ -128,8 +128,10 @@ export async function readClaudeSessionRender(file, { since, waitMs = CLAUDE_SES
   for (;;) {
     let record = null;
     try {
-      record = JSON.parse(await readFile(file, 'utf8'));
+      record = JSON.parse(await readRegularFile(file));
     } catch (error) {
+      // A render in a FIFO or behind a link is none Genesis wrote: it does not match, and is never waited on or followed.
+      if (error.code === 'FILE_NOT_REGULAR') return { status: 'mismatch' };
       if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
     }
     if (typeof record?.renderedAt === 'number' && record.renderedAt >= since) {

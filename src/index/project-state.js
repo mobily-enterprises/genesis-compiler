@@ -1,9 +1,9 @@
-import { readFile, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { isProjectContentPath, VERIFICATION_PATH } from './paths.js';
 import { gitVisibleFileIdentities } from './project-files.js';
-import { sha256, stableJson, writeFileAtomic } from './utils.js';
+import { readRegularFile, sha256, stableJson, writeFileAtomic } from './utils.js';
 
 // Version 2 names each file by its Git object id; evidence version 1 recorded the code by content hashes it can no
 // longer be compared with, so it reads as stale until verification runs again.
@@ -24,7 +24,7 @@ export async function codebaseHash(projectRoot) {
 
 async function readEvidence(projectRoot) {
   try {
-    const value = JSON.parse(await readFile(path.join(projectRoot, VERIFICATION_PATH), 'utf8'));
+    const value = JSON.parse(await readRegularFile(path.join(projectRoot, VERIFICATION_PATH)));
     const exactFields = value && typeof value === 'object'
       && Object.keys(value).sort().join(',') === 'codeHash,commands,schemaVersion,stackHash';
     const validCommands = Array.isArray(value?.commands) && value.commands.every((command) => (
@@ -47,7 +47,8 @@ async function readEvidence(projectRoot) {
     return { status: 'recorded', evidence: value };
   } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return { status: 'missing', evidence: null };
-    if (error instanceof SyntaxError) return { status: 'invalid', evidence: null };
+    // Evidence in a FIFO or behind a link is no evidence Genesis wrote: it reads as invalid, never waited on or followed.
+    if (error instanceof SyntaxError || error?.code === 'FILE_NOT_REGULAR') return { status: 'invalid', evidence: null };
     throw error;
   }
 }
