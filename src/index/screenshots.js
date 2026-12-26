@@ -7,7 +7,7 @@ import { inspectionRoot } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { loggedPassRun } from './pass-run-log.js';
 import { runGitText, runProcess } from './process.js';
-import { writeFileAtomic } from './utils.js';
+import { refuseLinkedFolders, writeFileAtomic } from './utils.js';
 
 // A pass's screenshots of a committed state are kept in Git's own directory, never committed, and named after the
 // commit they show, so a later pass reuses a picture only while HEAD is that commit and the tree is clean. A picture of
@@ -28,7 +28,9 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const NAME = /^([0-9a-f]+)__([a-z0-9]+(?:-[a-z0-9]+)*)__([a-z0-9]+(?:-[a-z0-9]+)*)__([1-9][0-9]*)__(light|dark)__([a-z0-9]+(?:-[a-z0-9]+)*)\.png$/u;
 
 // The folder, the short HEAD and whether the tree is clean, read at once. A repository with no commit yet has no HEAD
-// and nothing a screenshot could show, so it counts as not clean.
+// and nothing a screenshot could show, so it counts as not clean. The folder is in Git's own directory, which the agent
+// writes: a link in place of it, or of `genesis` or `passes` above it, is refused, so nothing is written or deleted
+// where the link leads.
 async function screenshotState(projectRoot, rootMode) {
   const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Screenshot' });
   const [folder, commit, status] = await Promise.all([
@@ -36,7 +38,9 @@ async function screenshotState(projectRoot, rootMode) {
     runGitText(root, ['rev-parse', '--short', 'HEAD']).catch(() => null),
     runGitText(root, ['status', '--porcelain', '--untracked-files=normal']),
   ]);
-  return { root, folder: path.resolve(root, folder), commit, clean: commit !== null && status === '' };
+  const resolved = path.resolve(root, folder);
+  await refuseLinkedFolders(path.dirname(path.dirname(resolved)), resolved, 'SHOTS_FOLDER_LINKED');
+  return { root, folder: resolved, commit, clean: commit !== null && status === '' };
 }
 
 function screenshotParts({ screen, state = 'default', width, theme, role = 'guest' }) {
@@ -77,8 +81,26 @@ async function readJson(file, empty) {
   }
 }
 
+// A screen as the list keeps it, or refused. The list is in Git's own directory, which the agent writes, so each entry
+// read back is held to the same rules, `from` naming the list: a name with `/` or `..` would lead a picture out of the
+// folder, and a path that is not one would reach the camera as an option.
+function screenEntry({ name, path: screenPath, state = 'default', role = 'guest' }, from = '') {
+  for (const [part, value] of Object.entries({ name, state, role })) {
+    if (typeof value !== 'string' || !SLUG.test(value)) fail('SHOTS_INVALID', `A screen's ${part} is lowercase letters, digits and hyphens: ${JSON.stringify(value)}${from}.`);
+  }
+  if (typeof screenPath !== 'string' || !/^\/\S*$/u.test(screenPath)) {
+    fail('SHOTS_INVALID', `A screen's path starts with / and has no spaces: ${JSON.stringify(screenPath)}${from}.`);
+  }
+  return { name, path: screenPath, state, role };
+}
+
 const writeJson = (file, value) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
-const readScreens = async (folder) => (await readJson(path.join(folder, 'screens.json'), { screens: [] })).screens;
+const readScreens = async (folder) => {
+  const list = path.join(folder, 'screens.json');
+  const screens = (await readJson(list, { screens: [] }))?.screens;
+  if (!Array.isArray(screens)) fail('SHOTS_INVALID', `${list} holds no list of screens: correct or remove it.`);
+  return screens.map((screen) => screenEntry(screen && typeof screen === 'object' ? screen : { name: screen }, ` (in ${list}: correct or remove that entry)`));
+};
 const readIndex = async (folder) => (await readJson(path.join(folder, 'index.json'), { shots: {} })).shots;
 const writeIndex = (folder, shots) => writeJson(path.join(folder, 'index.json'), { shots });
 
@@ -162,17 +184,11 @@ export async function pruneScreenshots({ projectRoot, rootMode = 'repository', s
  * the path that shows it.
  * @returns {Promise<{ screens: Array<{ name: string, path: string, state: string, role: string }> }>}
  */
-export async function addScreen({ projectRoot, rootMode = 'repository', name, path: screenPath, state = 'default', role = 'guest' } = {}) {
-  for (const [part, value] of Object.entries({ name, state, role })) {
-    if (typeof value !== 'string' || !SLUG.test(value)) fail('SHOTS_INVALID', `A screen's ${part} is lowercase letters, digits and hyphens: ${JSON.stringify(value)}.`);
-  }
-  if (typeof screenPath !== 'string' || !/^\/\S*$/u.test(screenPath)) {
-    fail('SHOTS_INVALID', `A screen's path starts with / and has no spaces: ${JSON.stringify(screenPath)}.`);
-  }
+export async function addScreen({ projectRoot, rootMode = 'repository', name, path: screenPath, state, role } = {}) {
+  const entry = screenEntry({ name, path: screenPath, state, role });
   const { folder } = await screenshotState(projectRoot, rootMode);
   const screens = await readScreens(folder);
-  const entry = { name, path: screenPath, state, role };
-  const at = screens.findIndex((screen) => screen.name === name && screen.state === state && screen.role === role);
+  const at = screens.findIndex((screen) => screen.name === entry.name && screen.state === entry.state && screen.role === entry.role);
   if (at < 0) screens.push(entry);
   else screens[at] = entry;
   await writeJson(path.join(folder, 'screens.json'), { screens });
@@ -210,6 +226,7 @@ export async function takeScreenshots({ projectRoot, rootMode = 'repository', pa
         for (const theme of SHOT_THEMES) {
           const name = shotName(commit, [screen.name, screen.state, width, theme, screen.role]);
           const output = path.join(folder, name);
+          if (path.dirname(output) !== folder) fail('SHOTS_INVALID', `The screenshot ${name} would be written outside ${folder}.`);
           // An earlier picture at the same path must not pass for the camera's; what is known of it is kept only when
           // the new picture is identical.
           const earlier = shots[name];
@@ -252,9 +269,11 @@ const shotKey = ({ screen, state, width, theme, role }) => [screen, state, width
 // time, so the walk costs what those commits span, never the whole history: an index commit's place among them, or
 // none for a commit HEAD does not descend from. Commits Git no longer has are left out; with none left, no walk.
 async function recentHistory(root, commits) {
-  const distinct = [...new Set(commits)];
+  // Only commit ids reach Git: the index is in Git's own directory, which the agent writes, and any other value, such as
+  // `--output=<file>`, could be an option.
+  const distinct = [...new Set(commits)].filter((commit) => typeof commit === 'string' && /^[0-9a-f]{4,64}$/u.test(commit));
   if (!distinct.length) return [];
-  const times = (await runGitText(root, ['log', '--no-walk', '--ignore-missing', '--format=%ct', ...distinct]).catch(() => ''))
+  const times = (await runGitText(root, ['log', '--no-walk', '--ignore-missing', '--format=%ct', '--end-of-options', ...distinct]).catch(() => ''))
     .split('\n').filter(Boolean).map(Number);
   if (!times.length) return [];
   return (await runGitText(root, ['rev-list', '--topo-order', `--max-age=${Math.min(...times)}`, 'HEAD'])).split('\n');
