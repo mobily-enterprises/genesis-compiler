@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.0
 
 - `genesis pass` runs a pass as its own procedure, with Genesis alone: `pass
   start` writes the run's ledger in Git's own directory (`--state-dir`,
