@@ -222,7 +222,7 @@ export function ledgerCounts(ledger, ticks) {
   return counts;
 }
 
-// The latest marker of a step since the latest of `after`, or null.
+// The latest marker of a step, or null.
 const latest = (steps, step) => steps.findLast((entry) => entry.step === step) ?? null;
 
 /**
