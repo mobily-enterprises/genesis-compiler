@@ -192,3 +192,12 @@ test("the python piece sizes pytest-xdist from the machine's test budget, never 
   const guidance = section(await read("python"), "Guidance").replace(/\s+/gu, " ");
   assert.match(guidance, /`-n <budget>`, the machine's test budget the sanity checks guide's "Tests: time" section names, never `-n auto` alone/u);
 });
+
+// Host validation is Django's DNS-rebinding protection: a debug server on loopback is what rebinding targets, so it
+// lists its browser-facing host rather than accept every one.
+test("django lists the browser-facing development host and never allows every host", async () => {
+  const guidance = section(await read("django"), "Guidance").replace(/\s+/gu, " ");
+  assert.doesNotMatch(guidance, /allow `\["\*"\]`/u);
+  assert.match(guidance, /never `\["\*"\]`/u);
+  assert.match(guidance, /DNS-rebinding/u);
+});
