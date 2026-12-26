@@ -10,9 +10,12 @@ import { readBlueprint } from '../src/index/blueprint.js';
 import { readCollaboration } from '../src/index/collaboration.js';
 import { readEngineering, selectEngineeringProfile } from '../src/index/engineering.js';
 import { inspectPassRecord } from '../src/index/pass-record.js';
+import { startPass } from '../src/index/pass-start.js';
+import { appendFinding, appendLedger, appendTicks, passStatus, runFolder, writeQueue } from '../src/index/pass-state.js';
 import { inspectVerification, writeVerification } from '../src/index/project-state.js';
 import { readStack } from '../src/index/stack.js';
 import { testProject } from './helpers.js';
+import { passProject } from './pass-helpers.js';
 
 // Files Genesis reads from a working tree an agent can write, refused unless each is a regular file: a FIFO would hang
 // the read until something writes to it, and a link would read whatever it points at.
@@ -134,4 +137,37 @@ test('the opening inspection reports a Stack that is no regular file', async (t)
     const { diagnostics } = await read();
     assert.ok(diagnostics.some(({ code }) => code === 'FILE_NOT_REGULAR'), `genesis/stack.md as ${how}`);
   });
+});
+
+test('a pass\'s state files must be regular files', async (t) => {
+  const { stateDir, at } = await passProject(t);
+  await startPass({ ...at, pass: 'deslop', scope: 'whole' });
+  await writeQueue(stateDir, { schema: 'genesis.pass-queue.v1', id: 'q1', request: 'Deslop.', scope: 'whole', verify: 'each', items: [] });
+  await appendTicks(runFolder(stateDir, 'deslop'), [{ path: 'src/a.js', at: '2026-12-26T05:00:00Z', by: 'agent', blob: 'b' }]);
+  await appendFinding(runFolder(stateDir, 'deslop'), { n: 1, state: 'open' });
+  for (const relative of ['queue.json', ...['run.json', 'ledger.tsv', 'ticks.tsv', 'findings.jsonl', 'steps.jsonl'].map((file) => `deslop/run/${file}`)]) {
+    await t.test(relative, () => refusesEach(stateDir, relative, () => passStatus({ ...at, pass: 'deslop' })));
+  }
+  assert.equal((await passStatus({ ...at, pass: 'deslop' })).run.pass, 'deslop');
+});
+
+test('a pass\'s state lines are never appended through a link or to a FIFO', async (t) => {
+  const { stateDir, at } = await passProject(t);
+  await startPass({ ...at, pass: 'deslop', scope: 'whole' });
+  const folder = runFolder(stateDir, 'deslop');
+  const ledger = path.join(folder, 'ledger.tsv');
+  const outside = path.join(stateDir, 'bashrc');
+  await writeFile(outside, 'export PATH=/usr/bin\n');
+  await rm(ledger);
+  await symlink(outside, ledger);
+  await assert.rejects(appendLedger(folder, [{ path: 'src/a.js', state: 'unread', info: '' }]), { code: 'FILE_NOT_REGULAR' });
+  assert.equal(await readFile(outside, 'utf8'), 'export PATH=/usr/bin\n');
+  await rm(ledger);
+  // A reader holding the FIFO open lets a write to it go ahead at once, so a write that should have been refused
+  // shows rather than waits.
+  execFileSync('mkfifo', [ledger]);
+  const reader = await open(ledger, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    await assert.rejects(appendLedger(folder, [{ path: 'src/a.js', state: 'unread', info: '' }]), { code: 'FILE_NOT_REGULAR' });
+  } finally { await reader.close(); }
 });

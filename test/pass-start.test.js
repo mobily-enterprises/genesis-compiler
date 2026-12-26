@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -145,4 +146,16 @@ test('a run whose ledger has nothing to read is read at once, so it can reach it
   await rm(path.join(stateDir, 'deslop'), { recursive: true });
   await startPass({ ...at, pass: 'deslop', scope: 'whole' });
   assert.equal((await passStatus(at)).step.name, 'Read every file');
+});
+
+test('pass start refuses a pass folder that is a link, removing nothing it points at', async (t) => {
+  const { stateDir, at } = await passProject(t);
+  const outside = await mkdtemp(path.join(os.tmpdir(), 'genesis-outside-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await mkdir(path.join(outside, 'run'));
+  await writeFile(path.join(outside, 'run/keep'), 'kept\n');
+  await mkdir(stateDir, { recursive: true });
+  await symlink(outside, path.join(stateDir, 'deslop'));
+  await assert.rejects(startPass({ ...at, pass: 'deslop', scope: 'whole' }), refused('PASS_STATE_INVALID'));
+  assert.equal(await readFile(path.join(outside, 'run/keep'), 'utf8'), 'kept\n');
 });

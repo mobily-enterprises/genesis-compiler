@@ -174,6 +174,9 @@ export function normalizeRelative(value) {
   return normalized === '.' ? '' : normalized;
 }
 
+// The refusal of a file that is no regular file: a FIFO, device or link where Genesis reads or writes one.
+const notRegularFile = (filePath) => new GenesisError('FILE_NOT_REGULAR', `${filePath} is not a regular file; Genesis reads it only as one. Replace it with a regular file.`, { path: filePath });
+
 /**
  * A file's text, read only when it is a regular file: opened without following a link and without waiting, so a FIFO,
  * device or link put in its place, as an agent writing the working tree could, is refused with FILE_NOT_REGULAR rather
@@ -181,18 +184,40 @@ export function normalizeRelative(value) {
  * directory (EISDIR), which neither waits nor leads elsewhere, so each caller keeps its own answer for one.
  */
 export async function readRegularFile(filePath) {
-  const refused = () => new GenesisError('FILE_NOT_REGULAR', `${filePath} is not a regular file; Genesis reads it only as one. Replace it with a regular file.`, { path: filePath });
   let handle;
   try {
     handle = await open(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0) | (fsConstants.O_NONBLOCK || 0));
   } catch (error) {
-    if (error?.code === 'ELOOP') throw refused();
+    if (error?.code === 'ELOOP') throw notRegularFile(filePath);
     throw error;
   }
   try {
     const info = await handle.stat();
-    if (!info.isFile() && !info.isDirectory()) throw refused();
+    if (!info.isFile() && !info.isDirectory()) throw notRegularFile(filePath);
     return await handle.readFile('utf8');
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
+/**
+ * Appends `text` to a file, created when missing, in one write opened to append, so concurrent writers never
+ * interleave; only to a regular file, opened without following a link and without waiting, so a link put in its place
+ * (to ~/.bashrc, say) is never written through and a FIFO never waited on: either is refused with FILE_NOT_REGULAR.
+ */
+export async function appendRegularFile(filePath, text) {
+  let handle;
+  try {
+    handle = await open(filePath, fsConstants.O_WRONLY | fsConstants.O_APPEND | fsConstants.O_CREAT
+      | (fsConstants.O_NOFOLLOW || 0) | (fsConstants.O_NONBLOCK || 0), 0o666);
+  } catch (error) {
+    // ELOOP is a link; ENXIO a FIFO no one reads.
+    if (['ELOOP', 'ENXIO'].includes(error?.code)) throw notRegularFile(filePath);
+    throw error;
+  }
+  try {
+    if (!(await handle.stat()).isFile()) throw notRegularFile(filePath);
+    await handle.write(text);
   } finally {
     await handle.close().catch(() => {});
   }

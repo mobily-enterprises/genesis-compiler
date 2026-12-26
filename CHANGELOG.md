@@ -15,6 +15,13 @@
   or link in place of one is refused with `FILE_NOT_REGULAR` (the verification
   evidence then reads as `invalid`, the project format as `invalid` with action
   `repair`); a directory in place of one fails as before.
+- A pass's state (`run.json`, `queue.json`, `ledger.tsv`, `ticks.tsv`,
+  `findings.jsonl`, `steps.jsonl`) is read only from regular files, and its
+  lines are appended only to regular files, never through a link. A `run.json`
+  whose `pass` is not the folder it is in, or whose `runId` is not
+  `<pass>-<YYYYMMDD>T<HHMMSS>Z`, is refused with `PASS_STATE_INVALID` before
+  finish or abandon could move the run elsewhere, and `pass start` refuses a
+  pass folder that is a link rather than remove what it points at.
 
 ## 1.11.1
 
