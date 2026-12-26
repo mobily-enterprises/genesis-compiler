@@ -12,6 +12,27 @@
   a FIFO swapped in for one of them no longer hangs the call, and a link no
   longer reads what it points at. A project whose `genesis/stack.md` is a link
   must replace it with the file itself.
+- The project's other Genesis files are read the same way: the Blueprint,
+  `genesis/subsystems.md`, `genesis/collaboration.md`,
+  `genesis/engineering.md`, `genesis/version`, each `genesis/stack/<id>.md`
+  customization, each Program module and `.genesis/verification.json`. A FIFO
+  or link in place of one is refused with `FILE_NOT_REGULAR` (the verification
+  evidence then reads as `invalid`, the project format as `invalid` with action
+  `repair`); a directory in place of one fails as before.
+- Genesis's other files in Git's directory (the break register, the screen
+  list and screenshot index, the Master pass ledger, the Claude session
+  render) and the files it reads back in the project (the managed skills
+  manifest, `.gitignore`, `.claude/settings.json`, `.codex/hooks.json`, the
+  OpenCode plugin) are read only as regular files. A FIFO or link there is
+  refused with `FILE_NOT_REGULAR`, or answered as each caller answers a file
+  it cannot use: an invalid skills manifest, Claude settings or Codex hooks, a
+  render that does not match, an outdated OpenCode plugin.
+- Package files are read only as regular files too: a Stack package's
+  `package.json`, its pieces and `genesis.templates.json`, a skill package's
+  `package.json`, and the project's own `package.json` (one that is no regular
+  file names no package). The code index reads at most 4 MiB and one byte of an
+  npm declaration or entry file, so a larger one is skipped without being read
+  whole.
 - The extraction cache in Git's directory refuses a link in place of its
   folders with `EXTRACTION_CACHE_LINKED`, and its pruning deletes only old
   regular files named as its entries, never entering or deleting a link: a link
@@ -29,13 +50,6 @@
   project through a link with `BREAK_INVALID`, and a break's JSON may hold only
   `id`, `file`, `find` and `replace`: another key, such as `projectRoot` or
   `pass`, is refused rather than overriding where and for whom the break runs.
-- The project's other Genesis files are read the same way: the Blueprint,
-  `genesis/subsystems.md`, `genesis/collaboration.md`,
-  `genesis/engineering.md`, `genesis/version`, each `genesis/stack/<id>.md`
-  customization, each Program module and `.genesis/verification.json`. A FIFO
-  or link in place of one is refused with `FILE_NOT_REGULAR` (the verification
-  evidence then reads as `invalid`, the project format as `invalid` with action
-  `repair`); a directory in place of one fails as before.
 - A pass's state (`run.json`, `queue.json`, `ledger.tsv`, `ticks.tsv`,
   `findings.jsonl`, `steps.jsonl`) is read only from regular files, and its
   lines are appended only to regular files, never through a link. A `run.json`
@@ -43,21 +57,46 @@
   `<pass>-<YYYYMMDD>T<HHMMSS>Z`, is refused with `PASS_STATE_INVALID` before
   finish or abandon could move the run elsewhere, and `pass start` refuses a
   pass folder that is a link rather than remove what it points at.
-- Genesis's other files in Git's directory (the break register, the screen
-  list and screenshot index, the Master pass ledger, the Claude session
-  render) and the files it reads back in the project (the managed skills
-  manifest, `.gitignore`, `.claude/settings.json`, `.codex/hooks.json`, the
-  OpenCode plugin) are read only as regular files. A FIFO or link there is
-  refused with `FILE_NOT_REGULAR`, or answered as each caller answers a file
-  it cannot use: an invalid skills manifest, Claude settings or Codex hooks, a
-  render that does not match, an outdated OpenCode plugin.
-- Package files are read only as regular files too: a Stack package's
-  `package.json`, its pieces and `genesis.templates.json`, a skill package's
-  `package.json`, and the project's own `package.json` (one that is no regular
-  file names no package). The code index reads at most 4 MiB and one byte of an
-  npm declaration or entry file, so a larger one is skipped without being read
-  whole; `readRegularFile` takes `maxBytes`, refusing a longer file with
-  `FILE_TOO_LARGE`.
+- `inspect changes`, the pass record history, a pass run's `behindBy` and the
+  changed-since size check run no textconv filter or external diff program the
+  repository's attributes or config name: such a program no longer runs on
+  Genesis's reads, and `inspect changes` lists the line ranges of the files
+  themselves, which can differ from what it listed with a textconv filter set.
+- The OpenCode hook's error diagnostic also redacts the values of variables
+  named for connection URLs and URIs, passwords (`PASS`), auth, cookies,
+  private keys, access tokens (`PAT`) and sessions. Projects must act: each
+  project's generated `.opencode/plugins/genesis-project-guidance.js` reads as
+  outdated until `genesis migrate` (or `genesis init`) rewrites it.
+- A starter path that macOS or Windows opens as `.git`, `.` or `..` (such as
+  `.GIT.`, `git~1`, `.git::$INDEX_ALLOCATION` or `.git` with a code point HFS+
+  ignores) is refused, by Git's own rules, so a starter can no longer write
+  into the project's `.git`.
+- Event kinds, Stack resource bindings and the `break` and `shots` actions are
+  looked up among their own names only: names of inherited properties such as
+  `toString`, `constructor` or `__proto__` are refused, and `genesis check` no
+  longer reports `STACK_RESOURCE_BINDING_CHANGED` for a fixed binding so named
+  that the project binds as the piece does.
+- minimatch is 11.0.27, past its two advisories (a denial of service through
+  pattern amplification, reachable from a project's workspace patterns, and
+  `escape()` output, which Genesis does not use).
+- genesis-stack: Django readies on a `/healthz` view in its Outputs and
+  Deployment instead of `/admin/login/`, and only that view is exempt from the
+  HTTPS redirect, so the admin sign-in is never served over plain HTTP. Apps
+  must add the view (the `official:django/basic` starter needs it too).
+  `ALLOWED_HOSTS` is never `*`, even in development: every environment lists
+  its own hosts beside `127.0.0.1` and `localhost`.
+- genesis-stack: Rails lists the browser-facing development host in
+  `RAILS_DEVELOPMENT_HOSTS` or `config.hosts`, and never clears host
+  authorization.
+- genesis-stack: every MySQL and PostgreSQL piece says a deployment connects as
+  a least-privilege application user with a non-empty password, never the
+  superuser its defaults name; a MySQL grant on the app's own database escapes
+  each `_` and `%` in its name, and so do the test database grants of
+  `django-mysql`, `jskit` and `rails-mysql`, since a grant reads them as
+  wildcards.
+- genesis-stack: an Express CORS allow-list admits only the app's real browser
+  origins, never loopback: the health probe sends no `Origin`, and only the host
+  allow-list needs to admit it.
 
 ## 1.11.1
 
