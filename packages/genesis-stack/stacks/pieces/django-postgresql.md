@@ -62,6 +62,11 @@ https://docs.djangoproject.com/en/stable/ref/databases/
   `DB_HOST` and `DB_PORT`, or parse `DATABASE_URL` with the app's existing
   parser (for example `dj-database-url`) when it is set. Keep one source of
   truth; do not merge partial values from both.
+- The `DB_USER` default `postgres` and an empty password suit only a local
+  throwaway development server. Staging and production supply their own
+  `DB_USER` and a non-empty `DB_PASSWORD`: a least-privilege application user
+  that owns only the app's own database, without `SUPERUSER`, `CREATEROLE`
+  or `CREATEDB`.
 - When `TEST_DB_NAME` is supplied, set `DATABASES["default"]["TEST"]["NAME"]`
   to it. With `--keepdb` Django reuses the existing database, so a serial run
   needs no permission to create one. `--parallel` clones it once per process

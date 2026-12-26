@@ -63,6 +63,11 @@ https://docs.djangoproject.com/en/stable/ref/databases/
   `DB_HOST` and `DB_PORT`, or parse `DATABASE_URL` with the app's existing
   parser (for example `dj-database-url`) when it is set. Keep one source of
   truth; do not merge partial values from both.
+- The `DB_USER` default `root` and an empty password suit only a local
+  throwaway development server. Staging and production supply their own
+  `DB_USER` and a non-empty `DB_PASSWORD`: a least-privilege application user
+  granted only on the app's own database (`<name>`.*), never `root` or a
+  global grant.
 - Set `OPTIONS: {"charset": "utf8mb4", "init_command": "SET sql_mode='STRICT_TRANS_TABLES'"}`
   so text is stored losslessly and invalid values fail instead of being
   truncated.

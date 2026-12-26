@@ -153,6 +153,16 @@ test("django database pieces declare framework names without password defaults",
   }
 });
 
+// The proposed user defaults are each server's superuser with an empty password allowed, and they sit under every
+// environment that does not override them; only a local throwaway server may run the app that way.
+test("django's MySQL and PostgreSQL pieces keep their superuser default to a local throwaway server", async () => {
+  for (const id of ["django-postgresql", "django-mysql"]) {
+    const guidance = section(await read(id), "Guidance").replace(/\s+/gu, " ");
+    assert.match(guidance, /suit only a local throwaway development server/u, id);
+    assert.match(guidance, /Staging and production supply their own `DB_USER` and a non-empty `DB_PASSWORD`: a least-privilege application user/u, id);
+  }
+});
+
 // MySQL reads `_` and `%` in a GRANT's database name as wildcards, so an unescaped `app_test` also grants `app1test`.
 test("django-mysql escapes the test database name in its grant", async () => {
   const guidance = section(await read("django-mysql"), "Guidance").replace(/\s+/gu, " ");
