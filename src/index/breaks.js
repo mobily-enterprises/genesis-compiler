@@ -146,6 +146,38 @@ async function linkedFolder(from, to, top, copy) {
   }
 }
 
+// A detached worktree of `commit` in the temporary folder, under `top`'s repository, its tracked files written by
+// `fill` (checked out when none is given), and links to the working tree's ignored files (dependencies, `.env`, build
+// output) wherever the copy has nothing of its own. Returns the copy's folder and `remove`, which deletes it, never
+// following its links.
+async function worktreeCopy(top, commit, prefix, fill = null) {
+  const copy = await realpath(await mkdtemp(path.join(os.tmpdir(), prefix)));
+  const remove = async () => {
+    const removed = await runGit(top, ['worktree', 'remove', '--force', '--force', copy]).then(() => true, () => false);
+    if (!removed) {
+      await rm(copy, { recursive: true, force: true });
+      await runGit(top, ['worktree', 'prune']).catch(() => {});
+    }
+  };
+  try {
+    await runGit(top, ['worktree', 'add', '--detach', ...(fill ? ['--no-checkout'] : []), '--quiet', copy, commit]);
+    if (fill) await fill(copy);
+    // An ignored folder is a folder of the copy's own holding links, never one link, which Git sees as a file that a
+    // folder's ignore pattern (`dist/`) does not match, so a command in the copy would see it as new work.
+    for (const entry of await listed(top, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])) {
+      const file = entry.replace(/\/$/u, '');
+      const source = path.join(top, file);
+      if (await lstat(path.join(copy, file)).catch(() => null)) continue;
+      if ((await lstat(source)).isDirectory()) await linkedFolder(source, path.join(copy, file), top, copy);
+      else await link(source, path.join(copy, file));
+    }
+  } catch (error) {
+    await remove();
+    throw error;
+  }
+  return { copy, remove };
+}
+
 /**
  * The working tree as it is now, in a copy of its own in the temporary folder, so a break made there is never seen by
  * the agents reading and testing the working tree: a worktree of HEAD holding the working tree's tracked and untracked
@@ -157,37 +189,28 @@ async function privateCopy(root) {
   if (!(await runGitText(top, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).catch(() => ''))) {
     fail('BREAK_NO_COMMIT', 'A break runs in a copy of the tree made from HEAD, and this repository has no commit yet.');
   }
-  const copy = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-break-')));
-  const remove = async () => {
-    const removed = await runGit(top, ['worktree', 'remove', '--force', '--force', copy]).then(() => true, () => false);
-    if (!removed) {
-      await rm(copy, { recursive: true, force: true });
-      await runGit(top, ['worktree', 'prune']).catch(() => {});
-    }
-  };
-  try {
-    await runGit(top, ['worktree', 'add', '--detach', '--no-checkout', '--quiet', copy, 'HEAD']);
+  const { copy, remove } = await worktreeCopy(top, 'HEAD', 'genesis-break-', async (into) => {
     // Copied in concurrent batches, so a large tree costs its copying, not one file's latency after another.
     const files = await listed(top, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
     for (let index = 0; index < files.length; index += COPY_BATCH) {
       await Promise.all(files.slice(index, index + COPY_BATCH).map(async (file) => {
         const source = path.join(top, file);
-        if (await lstat(source).catch(() => null)) await cp(source, path.join(copy, file), { recursive: true, verbatimSymlinks: true });
+        if (await lstat(source).catch(() => null)) await cp(source, path.join(into, file), { recursive: true, verbatimSymlinks: true });
       }));
     }
-    await runGit(copy, ['reset', '--quiet']);
-    // An ignored folder is a folder of the copy's own holding links, never one link, which Git sees as a file that a
-    // folder's ignore pattern (`dist/`) does not match, so a command in the copy would see it as new work.
-    for (const entry of await listed(top, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])) {
-      const file = entry.replace(/\/$/u, '');
-      const source = path.join(top, file);
-      if ((await lstat(source)).isDirectory()) await linkedFolder(source, path.join(copy, file), top, copy);
-      else await link(source, path.join(copy, file));
-    }
-  } catch (error) {
-    await remove();
-    throw error;
-  }
+    await runGit(into, ['reset', '--quiet']);
+  });
+  return { top, copy, root: path.join(copy, path.relative(top, root)), remove };
+}
+
+/**
+ * The project as `commit` holds it, in a copy of its own in the temporary folder: a worktree of that commit, checked
+ * out, with links to the working tree's ignored files, so a command there runs with the project's dependencies.
+ * Returns the copy's folders, `root` the project's root in it, and `remove`, which the caller always runs.
+ */
+export async function commitCopy(root, commit) {
+  const top = (await gitContext(root)).repositoryRoot;
+  const { copy, remove } = await worktreeCopy(top, commit, 'genesis-commit-');
   return { top, copy, root: path.join(copy, path.relative(top, root)), remove };
 }
 
