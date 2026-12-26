@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.1
 
 - A host that runs passes sets `GENESIS_PASS_HOST=<name>` (with
   `GENESIS_PASS_COMMAND` for its command): `PASS LEDGER`, `PASS REPORT` and the
