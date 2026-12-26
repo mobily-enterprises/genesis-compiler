@@ -18,6 +18,7 @@ import { inspectNpmPackages } from '../src/index/code-indexers/npm-packages.js';
 import { inspectCodexHooks } from '../src/index/codex-hooks.js';
 import { readCollaboration } from '../src/index/collaboration.js';
 import { readEngineering, selectEngineeringProfile } from '../src/index/engineering.js';
+import { extractionCachePath, loadExtractions } from '../src/index/extraction-cache.js';
 import { inspectPassRecord } from '../src/index/pass-record.js';
 import { startPass } from '../src/index/pass-start.js';
 import { appendFinding, appendLedger, appendTicks, passStatus, runFolder, writeQueue } from '../src/index/pass-state.js';
@@ -277,4 +278,21 @@ test('a managed skill copy\'s files must be regular files, or the copy is invali
     assert.equal(found[0].details.cause, 'FILE_NOT_REGULAR', `SKILL.md as ${how}: ${found[0].message}`);
   });
   assert.deepEqual(invalid((await inspectSkills({ projectRoot: root })).diagnostics), []);
+});
+
+// 26 Dec 2026 (review): the extraction cache is in the Git directory, the agent's to write: a FIFO among its entries
+// hung genesis index, and a link was read wherever it pointed.
+test('an extraction cache entry that is no regular file is extracted again', async (t) => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-cache-reads-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cache = path.join(root, 'genesis-cache/extractions');
+  const location = extractionCachePath(cache, { version: 1, language: 'shell', variant: 'shell', hash: 'sha256:x' });
+  const entry = { path: 'src/a.sh', location };
+  await mkdir(path.dirname(location), { recursive: true });
+  await writeFile(location, '{ "planted": true }\n');
+  assert.deepEqual([...(await loadExtractions(cache, [entry])).values], [['src/a.sh', { planted: true }]]);
+  await refusesEach(root, path.relative(root, location), () => loadExtractions(cache, [entry]), async (read, how) => {
+    const { values, misses } = await read();
+    assert.deepEqual([[...values], misses], [[], [entry]], `the entry as ${how}`);
+  });
 });
