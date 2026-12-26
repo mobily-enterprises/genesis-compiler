@@ -213,19 +213,47 @@ export function parseStackResourceLines(lines, {
   }
 }
 
+const RESOURCE_FENCE = '```json genesis-resource';
+
+// The section's resource fences and whether any text stands outside them, read
+// line by line: a regular expression rescans the rest of the section from each
+// fence that never closes. A fence's content starts at its first line holding
+// more than whitespace and ends before the next line starting with ```.
+function resourceFences(source) {
+  const blocks = [];
+  let outside = false;
+  let block = null;
+  for (let line of source.split('\n')) {
+    if (block) {
+      if (!block.length && !line.trim()) continue;
+      if (!block.length || !line.startsWith('```')) {
+        block.push(line);
+        continue;
+      }
+      blocks.push(block.join('\n'));
+      block = null;
+      // What follows a closing fence on its line is outside it, or opens the next.
+      line = line.slice(3);
+    }
+    const text = line.trimStart();
+    if (text.startsWith(RESOURCE_FENCE) && !text.slice(RESOURCE_FENCE.length).trim()) block = [];
+    else if (text) outside = true;
+  }
+  return { blocks, outside: outside || block !== null };
+}
+
 function parseResourceLines(lines, resourcePath, piece) {
   if (lines === undefined) return [];
   const source = lines.join('\n').trim();
   if (!source) return [];
   if (source === '- Nothing.') return [];
-  const blocks = [...source.matchAll(/```json genesis-resource\s*\n([\s\S]*?)\n```/gu)];
-  const outside = source.replace(/```json genesis-resource\s*\n[\s\S]*?\n```/gu, '').trim();
+  const { blocks, outside } = resourceFences(source);
   if (outside || blocks.length === 0) {
     invalid(resourcePath, '## Resources may contain only `json genesis-resource` fenced objects.');
   }
-  const parsed = blocks.map((match) => {
+  const parsed = blocks.map((content) => {
     let resource;
-    try { resource = JSON.parse(match[1]); } catch (error) {
+    try { resource = JSON.parse(content); } catch (error) {
       invalid(resourcePath, `A Stack resource is invalid JSON: ${error.message}`);
     }
     if (

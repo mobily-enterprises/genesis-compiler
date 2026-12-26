@@ -227,6 +227,56 @@ test('a Go main package is read from its package clause whatever the file size',
   assert.deepEqual(discovered.entries.map(entry => entry.id), ['entry:cli-command:main.go#main']);
 });
 
+// A manifest is project text read whole up to 1 MiB, and a Go file's 64 KiB head, so each is read in time that grows
+// with its size: a TOML line `[` with 3 500 spaces and no `]` took over 10 s, so did 350 KB of unclosed
+// `executables=%w(` in a gemspec, and about 5 s each Go head of blank lines, as regular expressions that backtracked or
+// rescanned the rest of the text. A later section, list or indented clause is still read.
+async function crafted(t, manifest, source, extra) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-entry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sources = { [manifest]: source, ...extra };
+  for (const [filePath, text] of Object.entries(sources)) {
+    await mkdir(path.dirname(path.join(root, filePath)), { recursive: true });
+    await writeFile(path.join(root, filePath), text);
+  }
+  const files = Object.entries(sources).map(([filePath, text]) => ({ path: filePath, hash: sha256(text), language: filePath.endsWith('.go') ? 'go' : 'unknown', mode: 0o100644 }));
+  const started = Date.now();
+  const discovered = await discoverEntryPoints({ projectRoot: root, architecture: { files, packages: [], ui: null } });
+  assert.ok(Date.now() - started < 2000, `read in ${Date.now() - started} ms`);
+  return discovered.entries.map(entry => [entry.id, entry.file]);
+}
+
+test('a TOML header line that never closes is read in linear time', async t => {
+  assert.deepEqual(await crafted(t, 'pyproject.toml', `[${' '.repeat(3500)}b\n[ project.scripts ]\nrun = "app:main"\n`, { 'app.py': 'def main(): pass\n' }),
+    [['entry:cli-command:pyproject.toml#scripts/run', 'app.py']]);
+});
+
+test('gemspec executables lists that never close are read in linear time', async t => {
+  assert.deepEqual(await crafted(t, 'demo.gemspec', 'executables=%w('.repeat(25_000), {}), []);
+  assert.deepEqual(await crafted(t, 'demo.gemspec', 'executables=['.repeat(25_000), {}), []);
+  assert.deepEqual(await crafted(t, 'demo.gemspec', `spec.executables = [\n  'one', "two"\n]\n${'executables=['.repeat(25_000)}`,
+    { 'bin/one': 'puts 1\n', 'bin/two': 'puts 2\n' }),
+  [['entry:cli-command:demo.gemspec#executables/one', 'bin/one'], ['entry:cli-command:demo.gemspec#executables/two', 'bin/two']]);
+});
+
+test('Go package clauses after a head of blank lines are read in linear time', async t => {
+  const blank = '\n'.repeat(64 * 1024);
+  const range = { start: { line: 2, column: 1 }, end: { line: 2, column: 15 } };
+  const sources = { 'a.go': blank, 'b.go': blank, 'c.go': blank, 'cmd/main.go': '\n\n  package main\nfunc main() {}\n' };
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-entry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const [filePath, text] of Object.entries(sources)) {
+    await mkdir(path.dirname(path.join(root, filePath)), { recursive: true });
+    await writeFile(path.join(root, filePath), text);
+  }
+  const files = Object.entries(sources).map(([filePath, text]) => ({ path: filePath, hash: sha256(text), language: 'go', mode: 0o100644 }));
+  const started = Date.now();
+  const discovered = await discoverEntryPoints({ projectRoot: root, architecture: { files, packages: [], ui: null },
+    functions: [{ path: 'cmd/main.go', name: 'main', language: 'go', visibility: 'internal', container: null, role: 'source', ...range }] });
+  assert.ok(Date.now() - started < 2000, `read in ${Date.now() - started} ms`);
+  assert.deepEqual(discovered.entries.map(entry => entry.id), ['entry:cli-command:cmd/main.go#main']);
+});
+
 test('entry points beyond the caps are truncated and reported as partial', async () => {
   const files = Array.from({ length: 5001 }, (_, index) => ({ path: `test/case-${String(index).padStart(4, '0')}.test.js`, hash: `sha256:${index}`, language: 'javascript', mode: 0o100644 }));
   const discovered = await discoverEntryPoints({ projectRoot: NO_PROJECT, architecture: { files, packages: [], ui: null } });

@@ -17,7 +17,9 @@ async function goPackageClause(location) {
   try {
     handle = await open(location, 'r');
     const { buffer, bytesRead } = await handle.read(Buffer.alloc(GO_PACKAGE_HEAD_BYTES), 0, GO_PACKAGE_HEAD_BYTES, 0);
-    return buffer.subarray(0, bytesRead).toString('utf8').match(/^\s*package\s+(\w+)/mu)?.[1] || null;
+    // Indentation before the clause excludes line breaks: `^\s*` tried at every
+    // line start of a run of blank lines rescans the rest of the run.
+    return buffer.subarray(0, bytesRead).toString('utf8').match(/^[^\S\n\r\u2028\u2029]*package\s+(\w+)/mu)?.[1] || null;
   } catch (error) {
     if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) return null;
     throw error;
@@ -49,12 +51,35 @@ function tomlSections(source) {
   sections.push(current);
   for (const raw of source.split('\n')) {
     const line = raw.replace(/#.*$/u, '').trim();
-    const header = line.match(/^\[\[?\s*([^\]]+?)\s*\]\]?$/u);
-    if (header) { current = { name: header[1], values: {} }; sections.push(current); continue; }
+    // The name is trimmed by hand: `\s*` around a lazy name backtracks
+    // through every split of a long run of spaces.
+    const header = line.match(/^\[\[?([^\]]+)\]\]?$/u);
+    if (header) { current = { name: header[1].trim(), values: {} }; sections.push(current); continue; }
     const pair = line.match(/^"?([^"=\s]+)"?\s*=\s*["']([^"']*)["']/u);
     if (pair) current.values[pair[1]] = pair[2];
   }
   return sections;
+}
+
+// The first closed `executables = [...]` or `= %w[...]`/`%w(...)` list. Its
+// end is found by hand: a regular expression rescans the rest of the
+// manifest from every list that never closes.
+function gemspecExecutables(source) {
+  const lastBracket = source.lastIndexOf(']');
+  const lastClose = Math.max(lastBracket, source.lastIndexOf(')'));
+  for (const head of source.matchAll(/executables\s*=\s*(\[|%w[[(])/gu)) {
+    const start = head.index + head[0].length;
+    if (head[1] === '[') {
+      // No later list can close once none of the remaining text closes one.
+      if (start > lastBracket) continue;
+      const list = source.slice(start, source.indexOf(']', start));
+      return [...list.matchAll(/['"]([^'"]+)['"]/gu)].map(match => match[1]);
+    }
+    if (start > lastClose) continue;
+    const ends = [source.indexOf(']', start), source.indexOf(')', start)].filter(index => index >= 0);
+    return source.slice(start, Math.min(...ends)).trim().split(/\s+/u);
+  }
+  return [];
 }
 
 /**
@@ -151,8 +176,7 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
   for (const manifest of paths.filter(filePath => filePath.endsWith('.gemspec'))) {
     const source = await read(manifest);
     if (source === null) continue;
-    const list = source.match(/executables\s*=\s*(?:\[([^\]]*)\]|%w[[(]([^\])]*)[\])])/u);
-    const names = list ? (list[1] !== undefined ? [...list[1].matchAll(/['"]([^'"]+)['"]/gu)].map(match => match[1]) : list[2].trim().split(/\s+/u)) : [];
+    const names = gemspecExecutables(source);
     const bindir = source.match(/bindir\s*=\s*['"]([^'"]+)['"]/u)?.[1] || 'bin';
     for (const name of names.filter(Boolean)) {
       const file = join(path.posix.dirname(manifest), `${bindir}/${name}`);
