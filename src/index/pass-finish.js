@@ -1,0 +1,111 @@
+import { mkdir, rename } from 'node:fs/promises';
+import path from 'node:path';
+
+import { breakStatus } from './breaks.js';
+import { passQueueNext } from './pass-queue.js';
+import { inspectPassRecord, passRecordStart, recordProjectPassDone } from './pass-record.js';
+import {
+  appendStep, cleanTree, doneFolder, openRun, passCommandName, passContext, passSteps, readQueue, refuse, writeQueue,
+} from './pass-state.js';
+import { gitOrEmpty } from './process.js';
+
+// The last step of a pass's run: finish, once every step before it holds on the code as it is, records the pass when
+// the run is its own, and moves the run to `done/`; abandon moves it there with a reason and records nothing. Either
+// marks the run's queue item, and a finish starts the queue's next pass.
+
+const fullCommit = (root, commit) => gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
+
+// Whether the run is the pass's own run, the one its record counts: over the whole app, or since the commit the pass's
+// last record counts from. A run over a base a host chose is never recorded.
+async function ownRun(root, run) {
+  if (run.scope.kind === 'whole') return true;
+  const { record } = await inspectPassRecord(root);
+  const start = record[run.pass] ? await passRecordStart(root, run.pass, record[run.pass]) : null;
+  return Boolean(start) && await fullCommit(root, start.commit) === await fullCommit(root, run.scope.since);
+}
+
+// Moves the run's folder, whole, to `done/<runId>/`.
+async function moveDone(stateRoot, folder, run) {
+  const done = doneFolder(stateRoot, run.pass, run.runId);
+  await mkdir(path.dirname(done), { recursive: true });
+  await rename(folder, done);
+}
+
+// Marks the run's item in the queue it belongs to; the queue, or null when the run is not that queue's.
+async function markQueueItem(stateRoot, run, mark) {
+  const queue = await readQueue(stateRoot);
+  if (!queue || !run.queueId || run.queueId !== queue.id) return null;
+  const item = queue.items.find(({ pass }) => pass === run.pass);
+  if (!item) return null;
+  Object.assign(item, { runId: run.runId }, mark);
+  await writeQueue(stateRoot, queue);
+  return queue;
+}
+
+/**
+ * Finishes the open run (the named pass's, or the queue's running item's first): refused PASS_STEPS_MISSING, changing
+ * nothing, unless every step through verification holds now, no break is applied and the tracked tree is clean. The
+ * pass's own run is recorded and committed as `genesis passes done <pass> --commit` does; then the finished marker, the
+ * run moved to `done/`, its queue item marked, the Master pass recorded when a queue verified at its end has finished
+ * every pass, and, unless `noNext`, the queue's next pass started.
+ * @returns {Promise<{ recordCommit: string | null, recordedAt: string | null, recorded: boolean, next: { pass: string, prompt: string } | null }>}
+ */
+export async function finishPass({ projectRoot, rootMode, stateDir, pass = null, noNext = false, stackPackages = [], now = new Date() } = {}) {
+  const { root, stateRoot } = await passContext({ projectRoot, rootMode, stateDir });
+  const { run, folder } = await openRun(stateRoot, pass);
+  const { missing } = await passSteps(root, folder);
+  if ((await breakStatus({ projectRoot: root, rootMode: 'directory' })).applied.length) missing.push('breaks');
+  if (!await cleanTree(root)) missing.push('clean-tree');
+  if (missing.length) {
+    refuse('PASS_STEPS_MISSING', `The ${run.pass} pass cannot finish: ${missing.join(', ')} do not hold. `
+      + `\`${passCommandName()} status\` shows each step.`, { missing });
+  }
+
+  let recordCommit = null;
+  let recordedAt = null;
+  const recorded = await ownRun(root, run);
+  if (recorded) {
+    const done = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: [run.pass], commitRecord: true, now });
+    recordCommit = done.committed;
+    recordedAt = done.lastRun;
+  }
+  await appendStep(folder, 'finished', 'agent', { recordCommit, at: recordedAt }, now);
+  await moveDone(stateRoot, folder, run);
+
+  const queue = await markQueueItem(stateRoot, run, { state: 'finished', recordCommit });
+  let next = null;
+  if (queue) {
+    const settled = !queue.items.some(({ state }) => state === 'queued' || state === 'running');
+    const finished = queue.items.filter(({ state }) => state === 'finished');
+    if (queue.verify === 'end' && settled && finished.length === queue.items.length) {
+      // Each pass counts from the commit that carries its own record; one that was not recorded leaves the Master pass
+      // unrecorded too.
+      await recordProjectPassDone({
+        projectRoot: root, rootMode: 'directory', master: true, passes: finished.map((item) => item.pass),
+        seen: Object.fromEntries(finished.filter((item) => item.recordCommit).map((item) => [item.pass, item.recordCommit])),
+        commitRecord: true, now,
+      });
+    }
+    if (!noNext) {
+      const started = await passQueueNext({ projectRoot, rootMode, stateDir, stackPackages });
+      next = started.run ? { pass: started.run.pass, prompt: started.prompt } : null;
+    }
+  }
+  return { recordCommit, recordedAt, recorded, next };
+}
+
+/**
+ * Abandons a pass's open run with a reason: the abandoned marker, the run moved to `done/` and its queue item marked
+ * abandoned, where the queue stops until its next pass is started. Nothing is recorded.
+ */
+export async function abandonPass({ projectRoot, rootMode, stateDir, pass, reason } = {}) {
+  if (!pass || typeof reason !== 'string' || !reason.trim()) {
+    refuse('PASS_REASON_REQUIRED', `Abandon names the pass and why: \`${passCommandName()} abandon <pass> --reason <why>\`.`);
+  }
+  const { stateRoot } = await passContext({ projectRoot, rootMode, stateDir });
+  const { run, folder } = await openRun(stateRoot, pass);
+  await appendStep(folder, 'abandoned', 'agent', { reason: reason.trim() });
+  await moveDone(stateRoot, folder, run);
+  await markQueueItem(stateRoot, run, { state: 'abandoned' });
+  return { run };
+}
