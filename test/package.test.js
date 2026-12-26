@@ -228,3 +228,11 @@ test('workflows pin every action to a commit SHA and the release tool to an exac
   assert.ok(npx.length > 0);
   for (const call of npx) assert.match(call, /^npx --yes @?[\w./-]+@\d+\.\d+\.\d+ /u, `publish.yml: ${call} is not an exact version`);
 });
+
+// Publish restored setup-node's npm cache, which any workflow's run on main can write: a poisoned cache would
+// feed the job that can publish. Publish installs from the registry; Verify, which holds no credential, keeps its cache.
+test('the publish job restores no cache', async () => {
+  const found = await workflows();
+  assert.deepEqual(found['publish.yml'].steps.filter((step) => step.with?.cache !== undefined).map((step) => step.name), []);
+  assert.ok(found['verify.yml'].steps.some((step) => step.with?.cache === 'npm'));
+});

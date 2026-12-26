@@ -47,12 +47,12 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
-      # No registry-url: setup-node's .npmrc would read NODE_AUTH_TOKEN, which trusted publishing never uses.
+      # No registry-url: setup-node's .npmrc would read NODE_AUTH_TOKEN, which trusted publishing never uses. No cache:
+      # any workflow's run on main can write one this job would restore, and this job can publish.
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          cache: npm
 
       - name: Install dependencies
         run: npm ci
