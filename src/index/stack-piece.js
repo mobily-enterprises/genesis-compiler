@@ -5,7 +5,7 @@ import { parseStackEnvironmentFileLines } from './stack-environment-files.js';
 import { PASSES } from './passes.js';
 import { opaqueStackSections } from './stack-section.js';
 import { parseStackVerificationLines } from './stack-verification.js';
-import { normalizeSource } from './utils.js';
+import { markdownHeading, normalizeSource } from './utils.js';
 
 const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const RESOURCE_SEMANTIC_PATTERN = /^[a-z][A-Za-z0-9]*$/u;
@@ -69,9 +69,9 @@ function sections(source) {
   const result = new Map();
   let current = null;
   for (let index = 0; index < lines.length; index += 1) {
-    const heading = lines[index].match(/^##\s+(.+?)\s*$/u);
+    const heading = markdownHeading(lines[index], 2);
     if (heading) {
-      current = heading[1];
+      current = heading;
       if (!result.has(current)) result.set(current, []);
     } else if (current) result.get(current).push(lines[index]);
   }
@@ -102,33 +102,33 @@ function customizationSections(source, piecePath) {
 
   for (const line of source.split('\n')) {
     if (STACK_CUSTOMIZATION_TITLE.test(line)) continue;
-    const modeHeading = line.match(/^##\s+(.+?)\s*$/u);
+    const modeHeading = markdownHeading(line, 2);
     if (modeHeading) {
       finishField();
-      if (!['Add', 'Override'].includes(modeHeading[1])) {
-        invalidCustomization(piecePath, `\`## ${modeHeading[1]}\` is not a customization section; use \`## Override\` or \`## Add\`.`);
+      if (!['Add', 'Override'].includes(modeHeading)) {
+        invalidCustomization(piecePath, `\`## ${modeHeading}\` is not a customization section; use \`## Override\` or \`## Add\`.`);
       }
-      if (seenModes.has(modeHeading[1])) {
-        invalidCustomization(piecePath, `has \`## ${modeHeading[1]}\` twice; keep one, with each field below it once.`);
+      if (seenModes.has(modeHeading)) {
+        invalidCustomization(piecePath, `has \`## ${modeHeading}\` twice; keep one, with each field below it once.`);
       }
-      mode = modeHeading[1];
+      mode = modeHeading;
       seenModes.add(mode);
       continue;
     }
-    const fieldHeading = line.match(/^###\s+(.+?)\s*$/u);
+    const fieldHeading = markdownHeading(line, 3);
     if (fieldHeading) {
       finishField();
       if (!mode) {
-        invalidCustomization(piecePath, `\`### ${fieldHeading[1]}\` must be below \`## Override\` or \`## Add\`.`);
+        invalidCustomization(piecePath, `\`### ${fieldHeading}\` must be below \`## Override\` or \`## Add\`.`);
       }
-      if (!STACK_CUSTOMIZATION_FIELDS.has(fieldHeading[1])) {
-        invalidCustomization(piecePath, `\`### ${fieldHeading[1]}\` is not a customization field; use ${CUSTOMIZATION_FIELD_LIST}.`);
+      if (!STACK_CUSTOMIZATION_FIELDS.has(fieldHeading)) {
+        invalidCustomization(piecePath, `\`### ${fieldHeading}\` is not a customization field; use ${CUSTOMIZATION_FIELD_LIST}.`);
       }
-      const key = STACK_CUSTOMIZATION_FIELDS.get(fieldHeading[1]);
+      const key = STACK_CUSTOMIZATION_FIELDS.get(fieldHeading);
       if (Object.hasOwn(result[mode.toLowerCase()], key)) {
-        invalidCustomization(piecePath, `has \`### ${fieldHeading[1]}\` twice under \`## ${mode}\`; merge them into one.`);
+        invalidCustomization(piecePath, `has \`### ${fieldHeading}\` twice under \`## ${mode}\`; merge them into one.`);
       }
-      field = fieldHeading[1];
+      field = fieldHeading;
       continue;
     }
     if (/^#{1,3}\s+/u.test(line)) {

@@ -363,6 +363,16 @@ test('engineering requirements refuse Markdown headings outside fenced code and 
   assert.equal(parseEngineeringSource(source(fenced)).requirements, fenced);
 });
 
+// A heading line is project text, so it is read in time that grows with it: `## a`, 60 000 spaces and a letter took
+// about 4 s a line, as `^##\s+(.+?)\s*$` retried its trailing `\s*` at every space.
+test('engineering headings of 60 000 spaces are read in linear time', () => {
+  const started = Date.now();
+  let refusal;
+  try { parseEngineeringSource(engineeringFile({ after: `\n${Array.from({ length: 4 }, (_, index) => `## a${' '.repeat(60_000)}b${index}`).join('\n')}\n` })); } catch (error) { refusal = error; }
+  assert.ok(Date.now() - started < 2000, `read in ${Date.now() - started} ms`);
+  assert.equal(refusal?.code, 'ENGINEERING_INVALID');
+});
+
 // 24 Dec 2026 (test pass): no test held requirements to their 64 KiB cap, which engineering and collaboration share.
 test('engineering requirements are refused past 64 KiB and kept at it', () => {
   const source = (requirements) => engineeringFile({ requirements });

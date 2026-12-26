@@ -42,7 +42,7 @@ import {
 } from './stack-piece.js';
 import { PASSES } from './passes.js';
 import { STACK_PATH } from './paths.js';
-import { readRegularFile, sha256, stableJson, writeFileAtomic } from './utils.js';
+import { markdownHeading, readRegularFile, sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
 const STACK_PACKAGE_LINE = /^- `((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)`$/u;
@@ -65,13 +65,13 @@ function parseSections(source) {
   const sections = new Map();
   let current = null;
   for (const line of lines) {
-    const heading = line.match(/^##\s+(.+?)\s*$/u);
-    if (heading) {
-      if (sections.has(heading[1])) {
-        throw new GenesisError('STACK_INVALID', `Duplicate Stack section: ${heading[1]}.`);
+    const heading = markdownHeading(line, 2);
+    if (heading !== null) {
+      if (sections.has(heading)) {
+        throw new GenesisError('STACK_INVALID', `Duplicate Stack section: ${heading}.`);
       }
       current = [];
-      sections.set(heading[1], current);
+      sections.set(heading, current);
     } else if (current) current.push(line);
     else if (line.trim() && line.trim() !== '# Stack') {
       throw new GenesisError('STACK_INVALID', `${STACK_PATH} contains content outside a Stack section.`);

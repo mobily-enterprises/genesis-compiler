@@ -29,11 +29,13 @@ https://docs.djangoproject.com/
   the bind on loopback. Absolute URLs, redirects and `request.is_secure()`
   then use the browser-facing origin. Without `SECURE_PROXY_SSL_HEADER`, an
   HTTPS browser origin makes every form POST fail Django's CSRF origin check.
-- Read `ALLOWED_HOSTS` from a comma-separated `DJANGO_ALLOWED_HOSTS`. When it
-  is unset, allow `["*"]` only while `DEBUG` is on, because the browser-facing
-  development host is not known in advance; otherwise default to
-  `["127.0.0.1", "localhost"]`. Production lists its public host names and
-  keeps `127.0.0.1` so a loopback readiness probe is admitted.
+- Read `ALLOWED_HOSTS` from a comma-separated `DJANGO_ALLOWED_HOSTS`. In
+  development, list the browser-facing host there (or `.parent.domain` for its
+  subdomains); when it is unset, default to `["127.0.0.1", "localhost"]`,
+  never `["*"]`, even while `DEBUG` is on: host validation is Django's
+  DNS-rebinding protection, and a debug server on loopback is what rebinding
+  targets. Production lists its public host names and keeps `127.0.0.1` so a
+  loopback readiness probe is admitted.
 - Read `CSRF_TRUSTED_ORIGINS` from a comma-separated
   `DJANGO_CSRF_TRUSTED_ORIGINS`. It is usually unnecessary once the
   forwarded host and protocol are trusted, because Django then compares the

@@ -28,6 +28,13 @@ Program prose, Agent Skill content, and agent output are not assurance evidence.
 that product intent and code have converged, that Program is complete or
 semantically current, or that passing checks prove the whole product correct.
 
+Verification evidence (`.genesis/verification.json`) is a local record of the
+last `genesis verify` in that worktree, not an attestation: anyone who can write
+the worktree can write a matching record without running anything. A host that
+needs proof that the checks passed runs `genesis verify` itself, or keeps its
+own record of the run, as the pass procedure's verified step does with `--by
+host:<name>` and a state folder the agent cannot write.
+
 Git remains the review and recovery boundary. The host running the generated
 prompt owns the agent and its interaction.
 

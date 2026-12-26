@@ -667,6 +667,43 @@ test('common language Stack pieces select shared structural indexers', async (t)
   ]);
 });
 
+// A heading line is project text, so it is read in time that grows with it: `## a`, 60 000 spaces and a letter took
+// about 4 s a line, as `^##\s+(.+?)\s*$` retried its trailing `\s*` at every space.
+test('a genesis/stack.md heading of 60 000 spaces is read in linear time', async (t) => {
+  const root = await testProject(t, { stack: [], syncSkills: false });
+  await writeFile(path.join(root, 'genesis/stack.md'), `# Stack\n\n## Components\n\n- Nothing.\n\n${Array.from({ length: 4 }, (_, index) => `## a${' '.repeat(60_000)}b${index}`).join('\n')}\n`);
+  const started = Date.now();
+  const error = await readStack(root).catch((caught) => caught);
+  assert.ok(Date.now() - started < 2000, `read in ${Date.now() - started} ms`);
+  assert.equal(error.code, 'STACK_INVALID');
+});
+
+// Read by hand, a heading keeps the expression's meaning: exactly its `#`s, whitespace, the title trimmed.
+test('a Markdown heading needs its exact `#` count and whitespace, and its title is trimmed', async () => {
+  const { markdownHeading } = await import('../src/index/utils.js');
+  for (const [line, level, title] of [
+    ['## Components', 2, 'Components'], ['##\tCity regions \t', 2, 'City regions'], ['## Title\r', 2, 'Title'],
+    ['### Field', 3, 'Field'], ['### Field', 2, null], ['##Components', 2, null], ['# Stack', 2, null],
+    ['## a\rb', 2, null], ['##', 2, null], ['## ', 2, null], ['##  ', 2, ' '], [' ## Indented', 2, null],
+  ]) {
+    assert.equal(markdownHeading(line, level), title, JSON.stringify(line));
+  }
+});
+
+test('a Stack piece or customization heading of 60 000 spaces is read in linear time', async () => {
+  const { parseStackPieceCustomizationSource, parseStackPieceSource } = await import('../src/index/stack-piece.js');
+  const headings = Array.from({ length: 2 }, (_, index) => `## a${' '.repeat(60_000)}b${index}`).join('\n');
+  const started = Date.now();
+  const piece = parseStackPieceSource(`# Stack piece: alpha\n\n## Description\n\nAlpha.\n\n## Requires\n\n- Nothing.\n\n${headings}\n`);
+  let refusal;
+  try {
+    parseStackPieceCustomizationSource(`# Stack customization: alpha\n\n## Add\n\n#${headings}\n`, { expectedId: 'alpha' });
+  } catch (error) { refusal = error; }
+  assert.ok(Date.now() - started < 2000, `read in ${Date.now() - started} ms`);
+  assert.equal(piece.id, 'alpha');
+  assert.equal(refusal?.code, 'STACK_PIECE_INVALID');
+});
+
 // A Resources section is project text, so its fences are read in time that grows with it: an opening fence that never
 // closes made the fence regular expression rescan the rest from every blank line after it (160 000 took over 10 s), or
 // from every opening fence set after other text on its line (40 000 lines, about 1 MiB, the same).

@@ -151,6 +151,16 @@ test('the collaboration file needs one title and each known section once, with n
   assert.equal(outcome(skeleton), 'accepted with tone encouraging');
 });
 
+// A heading line is project text, so it is read in time that grows with it: `## a`, 60 000 spaces and a letter took
+// about 4 s a line, as `^##\s+(.+?)\s*$` retried its trailing `\s*` at every space.
+test('collaboration headings of 60 000 spaces are read in linear time', () => {
+  const started = Date.now();
+  let refusal;
+  try { parseCollaborationSource(`${COLLABORATION_SKELETON_SOURCE}\n${Array.from({ length: 4 }, (_, index) => `## a${' '.repeat(60_000)}b${index}`).join('\n')}\n`); } catch (error) { refusal = error; }
+  assert.ok(Date.now() - started < 2000, `read in ${Date.now() - started} ms`);
+  assert.equal(refusal?.code, 'COLLABORATION_INVALID');
+});
+
 // 24 Dec 2026 (review, owner's answer to question 12): a `#` comment inside a fenced code block is code, not a heading.
 test('collaboration requirements keep `#` lines inside fenced code and refuse headings outside it', async (t) => {
   const fenced = '- Show commands as:\n\n```sh\n# a shell comment\n## another\ngenesis check\n```';
