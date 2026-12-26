@@ -735,7 +735,11 @@ function bindingsInTree(imports, requires, language, point) {
       // Java/Kotlin/Rust/PHP name the imported type or function last.
       const text = node.text().replace(/\s+/gu, ' ');
       const alias = text.match(/\bas\s+([A-Za-z_][\w]*)/u)?.[1];
-      for (const group of text.match(/\{([^}]*)\}/u)?.[1].split(',') || [text.replace(/\bas\s+[A-Za-z_]\w*/u, '')]) {
+      // A braced list runs from the first `{` to the next `}`, found by hand:
+      // a regular expression rescans the rest from every `{` that never closes.
+      const open = text.indexOf('{');
+      const close = open < 0 ? -1 : text.indexOf('}', open);
+      for (const group of close < 0 ? [text.replace(/\bas\s+[A-Za-z_]\w*/u, '')] : text.slice(open + 1, close).split(',')) {
         const name = group.trim().replace(/[;{}]/gu, '').split(/::|\\|\./u).at(-1)?.trim().split(/\s+/u).at(-1);
         if (name && name !== '*' && /^[A-Za-z_]\w*$/u.test(name)) add(alias && !group.includes('{') ? alias : name, name);
       }

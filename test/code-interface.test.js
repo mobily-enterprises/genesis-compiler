@@ -88,3 +88,18 @@ test('a .vue file with many script blocks after long text is indexed in linear t
   const [file] = result.contributions.flatMap(contribution => contribution.files);
   assert.deepEqual(file.functions.map(entry => [entry.name, entry.line, entry.column]), [['save', 1_500_001, lastLine.length + 'export '.length + 1]]);
 });
+
+// A Java, Kotlin, Rust or PHP import names a braced list from its first `{` to the next `}`. A regular expression
+// rescanned the rest of the import from every `{` that never closes: 120,000 of them in a comment inside one import
+// took 16 to 20 s, and at the size cap stalled the worker past its timeout. The name after the comment is still bound.
+test('an import holding braces that never close is read in linear time', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-import-braces-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = `use /* ${'{'.repeat(120_000)} */ a::b;\npub fn f() { b(); }\n`;
+  await writeFile(path.join(root, 'a.rs'), source);
+  const started = Date.now();
+  const result = await extractCodeIndexes({ indexers: ['rust'], files: [{ path: 'a.rs', hash: sha256(source), mode: 0o100644 }], projectRoot: root, callSites: ['a.rs'] });
+  assert.ok(Date.now() - started < 2000, `indexed in ${Date.now() - started} ms`);
+  const [file] = result.contributions.flatMap(contribution => contribution.files);
+  assert.deepEqual(file.callSites.bindings, [{ at: { line: 1, column: 1 }, local: 'b', imported: 'b' }]);
+});
