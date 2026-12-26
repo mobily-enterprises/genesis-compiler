@@ -241,7 +241,6 @@ export async function takeScreenshots({ projectRoot, rootMode = 'repository', pa
         for (const theme of SHOT_THEMES) {
           const name = shotName(commit, [screen.name, screen.state, width, theme, screen.role]);
           const output = path.join(folder, name);
-          if (path.dirname(output) !== folder) fail('SHOTS_INVALID', `The screenshot ${name} would be written outside ${folder}.`);
           // An earlier picture at the same path must not pass for the camera's; what is known of it is kept only when
           // the new picture is identical.
           const earlier = shots[name];
