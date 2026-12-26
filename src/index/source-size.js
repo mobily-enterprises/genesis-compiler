@@ -213,6 +213,6 @@ export async function untrackedFiles(root) {
  * named from `root` (a nested project's own).
  */
 export async function changedSince(root, commit) {
-  const { stdout } = await runGit(root, ['diff', '--name-only', '--no-ext-diff', '--no-textconv', '--relative', '-z', commit, '--']);
+  const { stdout } = await runGit(root, ['diff', '--name-only', '--relative', '-z', commit, '--']);
   return [...new Set([...stdout.toString('utf8').split('\0').filter(Boolean), ...await untrackedFiles(root)])];
 }
