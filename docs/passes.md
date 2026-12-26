@@ -25,8 +25,8 @@ commits, with the meanings Deslop gives them. A bare `Deslop` or `UI pass`
 keeps its task's default, the agent's own changes for the current task, and a
 bare `Review` keeps its own, the relationship between Blueprint, code, Program
 and tests; every other pass's task defaults to the pass's run over the whole
-app. Only a pass's own runs are the pass, and only they are recorded, once
-declared finished (see [The pass record](#the-pass-record)). The
+app. Only a pass's own runs are the pass, and only they are recorded, by their
+own last step (see [The pass procedure](#the-pass-procedure)). The
 [Master pass](#the-master-pass) runs them one after another.
 
 The review was a task before it was a pass, and its prompt runs without its
@@ -93,14 +93,14 @@ A pass offers up to two runs, each with a request Genesis writes:
 
 The same request naming any other commit in `HEAD`'s history is the same run
 over the changes since that commit, but only a run since the pass's own
-recorded commit records the pass when it is declared finished. Requests Genesis wrote before
+recorded commit records the pass when it finishes. Requests Genesis wrote before
 1.10.63, with `deeply` (`Security pass the whole app deeply.`, `<Title> deeply:
 the changes since commit <commit>, …` and `<Title> deeply: the changes since
 base commit <commit>, …`), are still read as these runs.
 
 Both are worked through with a checklist, as [How a pass reads every
-file](#how-a-pass-reads-every-file) says, and both are the pass, recorded once
-declared finished, so a whole run followed by runs since the last one covers
+file](#how-a-pass-reads-every-file) says, and both are the pass, recorded when
+they finish, so a whole run followed by runs since the last one covers
 every change. A pass that has never completed offers the whole run only. When a
 prompt's request is one of these requests, alone or as the last paragraph after
 a host's own framing, Genesis adds a `PASS RUN` section stating the run's scope
@@ -174,15 +174,13 @@ pass's skill adds only what its lens puts on the checklist, under its own
 - **A ledger of every file read.** The run's ledger lists what it reads: every
   file of its scope, without Genesis's own files, lockfiles, links or binary
   files, or, for a run since a commit, the changed ranges `inspect changes`
-  lists. Where the host provides ledger commands, the pass starts with them:
-  the host writes the ledger and ticks each read from its own record of what
-  was read, and that ledger is the only one. Otherwise the run writes it in its
-  checklist file, opening with `Request: ` and the run's request word for word,
-  then one line per file or range. A tick is never undone: a file read in full
+  lists. `genesis pass start` writes it in the pass's own state, with the run's
+  request word for word, and the run ticks each file with `genesis pass tick`
+  once it was read in full (see [The pass procedure](#the-pass-procedure)); that
+  ledger is the only one. A tick is never undone: a file read in full
   stays read, also after the run's own commits change it, because one review of
   every change since the run's start commit, diff by diff, checks those (the
-  host's, such as a plan's Review and Deslop, or else the run's own before its
-  final tests). Only a change from outside the run, one after that review or
+  pass's own reviewed step, before its final tests). Only a change from outside the run, one after that review or
   one not committed means the file is read again. Every file is read in full,
   every line, under the pass's own lens, once per pass: reads whose ranges join
   up to the last line, or output that is exactly the file. Search (grep, rg,
@@ -197,11 +195,13 @@ pass's skill adds only what its lens puts on the checklist, under its own
   and write path for the review, whose ledger leaves out the declared test
   files, and every test file and part of the suite for the Test pass), its
   cross-subsystem item and, as they are found, its findings as ordinary fix
-  items. It never lists the files; the ledger does. When the host keeps a plan of its own that the person
-  sees, the checklist is that plan, with no second copy; otherwise it is the
-  file the prompt names in Git's own directory for the worktree
-  (`.git/genesis/passes/<pass>.md` in an ordinary clone), which is never
-  committed or pushed. Either way an interrupted run continues it. The run's
+  items. It never lists the files; the ledger does. The checklist is the file
+  the prompt names in Git's own directory for the worktree
+  (`.git/genesis/passes/<pass>.md` in an ordinary clone), opening with
+  `Request: ` and the run's request, which is never committed or pushed; a
+  host's plan never stands in for it. An interrupted run continues it. Each
+  finding also goes into the pass's state with `genesis pass fix add` and is
+  proven there with `genesis pass fix check`. The run's
   working files, such as the measurements and output it keeps, always stay in
   the folder beside that file (`.git/genesis/passes/<pass>/`).
 - **Ticks need evidence a reader can check:** a test, by its file and name, that
@@ -224,13 +224,135 @@ pass's skill adds only what its lens puts on the checklist, under its own
   commit with a message saying what changed and why, leaves nothing
   uncommitted, and ends with lint and the tests covering its changes passing,
   in one run, on the final tree, and the question about one whole-suite run.
-  It never records the pass: see [The pass record](#the-pass-record).
+  It records the pass only with its last step, `genesis pass finish`: see [The
+  pass procedure](#the-pass-procedure).
 - **Report.** It opens with the checklist count, for example "212 of 212 items
   ticked with evidence", says how many ticks rest on each kind of evidence,
   lists every unticked item with its reason and every commit, says whether it
   ran with several agents or as one, and states what now behaves differently,
   or, for a pass that keeps behaviour, that behaviour is unchanged and how that
   was proven.
+
+## The pass procedure
+
+A pass runs as its own procedure, with Genesis alone: `genesis pass` keeps one
+state for each pass (its ledger of files and which of them are read, its
+findings, and the steps done), takes the steps in a fixed order, refuses each
+until the one before it holds, and records the pass when its last step
+finishes. No pass finishes until every step is done, whatever its size: a run
+over one file, or one with no findings, is no exception. A host only hosts the
+procedure; it never keeps a plan of its own that stands in for it. Each pass's
+`PASS LEDGER` section tells the agent to run it, command by command.
+
+### Where the state lives
+
+The state lives in the folder `--state-dir <dir>` names, else
+`$GENESIS_PASS_STATE_DIR`, else `$(git rev-parse --git-path genesis/passes)`
+(`.git/genesis/passes/` in a plain clone), so it is never tracked, committed or
+pushed:
+
+- `<root>/<pass>/run/` holds the pass's open run:
+  - `run.json`, the run itself, schema `genesis.pass.v1` (not
+    `genesis.pass-run.v1`, which names the run log's status);
+  - `ledger.tsv`, one line per file, `<path>\t<unread|left-out|waiting>\t<ranges
+    or reason>`; the last line for a path wins;
+  - `ticks.tsv`, one line per tick, `<path>\t<at>\t<by>\t<blob>`; the first tick
+    of a path counts, and a tick is never undone;
+  - `findings.jsonl`, the findings with their tests, proofs and dismissals;
+  - `steps.jsonl`, the steps taken.
+- `<root>/<pass>/done/<runId>/` holds each finished or abandoned run, as it
+  was.
+- `<root>/queue.json`, schema `genesis.pass-queue.v1`, is the queue.
+
+The checklist of the pass's lens items stays in its checklist file,
+`<root>/<pass>.md`, and its working files in the folder `<root>/<pass>/`, as
+[How a pass reads every file](#how-a-pass-reads-every-file) says.
+
+At the start, the ledger leaves out by rule what no one asked to read:
+Genesis's own files, lockfiles, links, binary or empty files, files Git marks
+`linguist-generated` or `linguist-vendored`, the Stack's package folders and,
+for the review, the declared test files.
+
+### Six steps
+
+Each step is a marker in the run, and each needs the one before it:
+
+| Step | Marker | How it is reached |
+|---|---|---|
+| 1 | `started` | `pass start`. |
+| 2 | `read` | Written by itself once every ledger path is ticked or left out and none waits. |
+| 3 | `fixed` | `pass step fixed`, once every finding is proven or dismissed; a run with no findings is fixed too. |
+| 4 | `reviewed` | `pass step reviewed --through <sha>`, after a Review and Deslop of `startCommit..<sha>` whose prompt `pass review` prints. The review's findings reopen step 3. |
+| 5 | `verified` | `pass verify`, which runs the Stack's Verification, or a host's `pass step verified --head <sha> --tree <codebase hash> --exit 0 --ref <id> --by host:<name>`. |
+| 6 | `finished` | `pass finish`. |
+
+A commit that lands after `reviewed` or `verified` makes that marker stale:
+`pass status` reports it missing again, and the step is made again over the
+newer commits.
+
+`pass finish` refuses with `PASS_STEPS_MISSING` unless markers 1 to 5 hold,
+nothing waits, no finding is open, `genesis break status` is empty, the tree is
+clean and the tree hash `verified` recorded equals the current one. Then it
+writes the pass record exactly as `genesis passes done <pass> --commit` does
+(see [The pass record](#the-pass-record)), in a commit of its own, `Pass
+finished: <title> at <short>`, moves the run to `done/`, and, unless
+`--no-next`, starts the queue's next item.
+
+### Commands
+
+Every command takes `[--state-dir <dir>] [--json]`. It exits 0 when done; a
+refusal exits 2, changes nothing, and with `--json` prints `{ "ok": false,
+"code", "message" }` on standard output.
+
+| Command | What it does |
+|---|---|
+| `genesis pass start <pass> (--whole \| --since <commit> \| --since-last) [--request "<text>"]` | Opens a run and writes its ledger. Refuses `PASS_RUN_OPEN` (a run of the pass is open), `PASS_UNKNOWN`, `PASS_NO_RECORD` (`--since-last` with no recorded commit) and `PASS_DIRTY`. |
+| `genesis pass status [<pass>]` | Shows the open run: which steps hold and which are missing, a stale one among them. |
+| `genesis pass tick <file>... [--by agent\|person\|host:<name>]` | Ticks files read in full. |
+| `genesis pass add <file>... [--by ...]` | Adds files to the ledger. |
+| `genesis pass leave-out <file>... --reason "<why>" [--by ...]` | Leaves files out. Unless by `person`, each waits (`waiting`) until a person decides. |
+| `genesis pass fix add "<summary>" --test <file>... [--file <file>...]` | Adds a finding with the test files that prove it and the files it changes. |
+| `genesis pass fix check <n> --commit <sha> [--command "<cmd>"]` | Proves finding `<n>`: Genesis runs the command (by default the Stack's first Verification command with the test files appended) in a throwaway copy of `<sha>^` with the commit's test files laid on it, expecting a non-zero exit, then at `<sha>`, expecting 0. Refuses `PASS_FIX_NOT_RED` or `PASS_FIX_NOT_GREEN`. A host that runs both on its own machines passes `--red-exit --red-ref --green-exit --green-ref --by host:<name>` instead. |
+| `genesis pass fix dismiss <n> --reason "<why>"` | Dismisses a finding that is not one. |
+| `genesis pass step <fixed\|reviewed\|verified>` | Records a step. Refuses `PASS_STEP_OUT_OF_ORDER` and `PASS_STEP_UNPROVEN`. |
+| `genesis pass review` | Prints the prompt of the Review and Deslop of the run's changes. |
+| `genesis pass verify` | Runs the Stack's Verification and records `verified`. |
+| `genesis pass finish [--no-next]` | Records the pass and starts the queue's next item. |
+| `genesis pass abandon <pass> --reason "<why>"` | Moves the open run to `done/` unfinished, recording nothing. |
+| `genesis pass queue add <pass>... (--whole \| --since-last) [--verify each\|end] [--request "<text>"]` | Adds passes to the queue, sorted into the Master order, merged with what it holds, never twice. |
+| `genesis pass queue` | Shows the queue. |
+| `genesis pass queue next` | Starts the queue's next item. |
+| `genesis pass queue clear` | Empties the queue. |
+
+```bash
+genesis pass start security-pass --whole --request "Security pass the whole app."
+genesis pass tick src/server/routes.js src/server/auth.js
+genesis pass fix add "Orders list ignores the owner" --test test/orders.test.js --file src/orders.js
+genesis pass fix check 1 --commit a1b2c3d
+genesis pass step fixed
+genesis pass review
+genesis pass step reviewed --through b2c3d4e
+genesis pass verify
+genesis pass finish
+```
+
+### The queue and the Master pass
+
+The queue runs passes one after another in the Master order. `genesis prompt
+--task master-pass` stays a read-only prompt: its `MASTER PASS` section tells
+the agent to run `pass queue add <the passes> (--whole | --since-last) --verify
+end`, then `pass queue next`, rather than running anything itself. Each pass's
+`pass finish` then starts the next. `--verify end` keeps the Stack's
+Verification for the one run at the end; `--verify each` runs it for every
+pass.
+
+### Hosts
+
+A host may set `GENESIS_PASS_COMMAND`, for example `vibe64-helper pass`: the
+prompts and refusals then name that command instead of `genesis pass`. A host
+records its own runs with `--by host:<name>`, as in `pass step verified` and
+`pass fix check` above. Nothing changes for a host until it switches to the
+procedure: `genesis passes done` still records a pass by hand.
 
 ## Reports
 
@@ -258,10 +380,11 @@ whole suite, saying what will run
 and roughly how long, and runs it never detached without a way to follow and stop it. Picking the recommendation never answers that question. Every failure is
 explained, never called pre-existing or environmental: a missing tool or an
 environment's refusal is a defect to fix, reported with what is missing. The
-report states whether that run passed or the person explicitly accepted
-finishing without it. The agent never records the pass: the run ends with its
-report, and the pass is finished only when the person, or the host on their
-behalf, declares it finished (see [The pass record](#the-pass-record)).
+report states whether that run passed or the person explicitly accepted ending
+without it, which leaves a pass's own run open at its verified step. The report
+records nothing: a pass's own run is recorded only by its last step, `genesis
+pass finish`, once every step of that run holds (see [The pass
+procedure](#the-pass-procedure)).
 
 A new test is seen to fail once before it proves anything, and a test that
 locks in a protection which already held, the usual result of a security or
@@ -341,9 +464,11 @@ end, only with the person's OK. It is explicit, like every pass.
   with questions for the person, a blocker such as failing checks it cannot fix
   among them, stops the Master pass there until they are answered, unless the
   person said to pick the recommendation.
-- **A ledger** in Git's own directory (`.git/genesis/passes/master-pass.md` in
-  an ordinary clone), the Master pass's resume state rather than a plan, so it
-  stays there even when the host keeps a plan the person sees, records the
+- **A queue and a ledger.** Genesis's queue (`genesis pass queue`) runs the
+  passes in this order, each pass's `genesis pass finish` starting the next. A
+  ledger in Git's own directory (`.git/genesis/passes/master-pass.md` in
+  an ordinary clone), the Master pass's resume state beside the queue,
+  whatever plan a host keeps, records the
   request, each pass's status, where its checklist is, its commits and its
   checklist count, and at the end the whole-suite
   question and its answer, so an interrupted Master pass continues where it
@@ -351,13 +476,13 @@ end, only with the person's OK. It is explicit, like every pass.
 - **One whole-suite run, at the end.** Once every pass is done or skipped, the
   agent asks the person whether to run the whole suite, saying what will run and
   roughly how long, and runs it only on their OK.
-- **Recorded when declared finished.** Neither the Master pass nor its passes
-  record themselves. When the person, or the host on their behalf, declares the
-  Master pass finished, `genesis passes done master-pass security-pass data-pass
-  deslop`, or `genesis passes done --request "<its request>"`, records it with
-  the passes it ran, and each of those passes, each counting from the commit
-  its run's log shows it seen through, or all from one commit when no run was
-  logged.
+- **Recorded pass by pass, then as a whole.** Each pass records itself with
+  its own `genesis pass finish`, once every step of its run holds. When the
+  person, or the host on their behalf, declares the Master pass finished,
+  `genesis passes done master-pass security-pass data-pass deslop`, or
+  `genesis passes done --request "<its request>"`, records it with the passes
+  it ran, and each of those passes, each counting from the commit its run's log
+  shows it seen through, or all from one commit when no run was logged.
 - **One combined report:** the ending reached; for each pass, its checklist
   count and kinds of evidence, what changed (what now behaves differently, or,
   for Deslop, that behaviour is unchanged and how that was proven), its commits
@@ -539,7 +664,7 @@ given them adds `--connected-root <path>` for each to every pass's `prompt
   (quality, user experience, visual identity, UI masterclass and UI): its
   prompt carries the shared [screenshot rules](#screenshots), and the Master
   order keeps them next to each other.
-- `lastRun` is the UTC time the pass was last declared finished, from the
+- `lastRun` is the UTC time the pass was last recorded as finished, from the
   project's pass record, or `null` when it never has been. A host compares it with
   `recommend.when` to show which passes have not run for too long; it never
   reads the record file itself.
@@ -765,7 +890,7 @@ reads the review's diff since `b2c3d4e`.
 checklist file (`.git/genesis/passes/<pass>.md`), which stays the source:
 `{ request, items: [{ text, mark: to-do | built | done, done }], done, total }`, one
 item per `- [ ]`, `- [~]` or `- [x]` line, or `null` where the pass keeps no
-such file (as when its checklist is the host's own plan). A single pass's run
+such file (as when the run wrote none). A single pass's run
 (`--run <pass>`) carries its own `checklist` at the top level, logged or not.
 `request` is the checklist file's `Request:` line (or the `Deep run:` line a file
 written before the ledger has), or `null`: the file holds a
@@ -874,11 +999,11 @@ what is still applied.
 
 ## The pass record
 
-A pass is finished only when it is declared finished, by the person or by the
-host on their behalf, never by the agent's own last step: a run ends with its
-report, and the person's review and later fixes may still follow it. Vibe64
-declares a pass finished when the person archives a completed pass plan.
-Declaring it records it:
+A pass is finished when `genesis pass finish` records it, once every step's
+marker is present (see [The pass procedure](#the-pass-procedure)): never by
+the agent's say-so, and never before its review, its fixes and its
+verification hold. `genesis passes done` stays for recording by hand, and is
+what `pass finish` runs:
 
 ```bash
 genesis passes done <pass...> [--at <commit>] [--commit]
@@ -916,7 +1041,7 @@ review, the Test pass, the UI masterclass pass and the Master pass among them:
 }
 ```
 
-`lastRun` is when the pass was declared finished. The pass's next **Since last
+`lastRun` is when the pass was recorded as finished. The pass's next **Since last
 completed** run counts the changes after the commit in `HEAD`'s history that
 carries its entry: the newest commit whose change to the record file adds the
 entry's text, as Genesis writes it. A record committed right after the pass's
@@ -928,10 +1053,10 @@ listing warns with `PASS_RECORD_UNCOMMITTED` until it is committed.
 The commit that carries the record is the mark, so whatever that commit holds
 counts as checked: a record committed together with later work the pass never
 saw marks that work as checked too. That is why a host keeps the commit that
-carries a record apart from later work. Vibe64 records a pass inside the
-session when the person archives its plan, with `--request` and `--commit`,
-and its Save keeps that boundary: everything up to and including the "Pass
-finished" commit becomes one commit on main.
+carries a record apart from later work. `genesis pass finish` records a pass
+in a commit of its own, right after the work, and a host keeps that boundary:
+Vibe64's Save makes everything up to and including the "Pass finished" commit
+one commit on main.
 
 `--at <commit>`, any name Git resolves for a commit in `HEAD`'s history, is
 the explicit form, to repair a record that landed with later work: the entry
@@ -944,8 +1069,8 @@ offers no run since it.)
 `genesis passes done` writes the record files and leaves them for the caller
 to commit. `--commit` commits them, and only them, whatever else is staged, as
 the person would commit them, with the message `Pass finished: <titles> at
-<commit>`: the `--at` commit, or `HEAD`, where the work ends. Without a host,
-a pass is declared finished in two steps: commit the pass's work, then
+<commit>`: the `--at` commit, or `HEAD`, where the work ends. By hand, a pass
+is recorded in two steps: commit the pass's work, then
 
 ```bash
 genesis passes done test-pass --commit
@@ -1147,7 +1272,8 @@ and the workflow skill `genesis-review`.
 ## The UI masterclass pass
 
 The UI pass's deep, expensive big brother: a whole-app rebuild of the UI and
-UX to the design system's own standard, run as one plan to completion, with no
+UX to the design system's own standard, run as the pass's own run, through its
+every step to completion, with no
 questions unless absolutely necessary. The agent writes a rubric (the order of
 authority, the official values, numbered design-system and UX checks, what zero
 findings means, and the project's rules checked against the official
@@ -1156,8 +1282,8 @@ fresh expert agents review every screen, shared and generated screens first,
 at 390, 768, 1024 and 1280 wide in light and dark (its own captures, kept in
 its pass folder, beside the shared screenshots), fixing every finding
 between rounds until a brand-new pair finds zero. It commits screen by screen,
-in parallel worktrees, and keeps a decision ledger and progress notes with the
-plan. Rare, long and costly, it runs only when a person names it. The method is
+in parallel worktrees, and keeps a decision ledger and progress notes with its
+checklist. Rare, long and costly, it runs only when a person names it. The method is
 the workflow skill `genesis-ui-masterclass-pass` and the prompt
 `prompts/ui-masterclass-pass.txt`; the design system's values come from the
 Stack's `## UI masterclass pass` section. See
