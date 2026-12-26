@@ -34,6 +34,15 @@ export function passCommandName(environment = process.env) {
 }
 
 /**
+ * The host that runs passes, as GENESIS_PASS_HOST names it, or null when the agent runs a pass's every step itself.
+ * Under a host the host starts each run, records what was read, runs the checks, the review and the final check, and
+ * finishes it; the agent reads, ticks, adds, leaves out and adds, proves or dismisses findings.
+ */
+export function passHostName(environment = process.env) {
+  return environment.GENESIS_PASS_HOST?.trim() || null;
+}
+
+/**
  * A refusal: the command changes nothing and says why. The CLI answers it with exit 2 and `{ ok: false, code,
  * message }`.
  */

@@ -138,6 +138,9 @@ export async function startPass({
   await mkdir(folder, { recursive: true });
   await appendLedger(folder, rows);
   await appendStep(folder, 'started', 'agent', { files: rows.length }, now);
+  // A ledger with nothing to read, such as a run since a commit whose changes are all left out by rule, is read at
+  // once: no tick, add or leave-out would ever write the step, and the run could never reach its finish.
+  if (!rows.some(({ state }) => state === 'unread')) await appendStep(folder, 'read', 'agent', { files: rows.length }, now);
   await writeJson(path.join(folder, 'run.json'), run);
   return {
     run,

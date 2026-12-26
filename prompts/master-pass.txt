@@ -19,10 +19,17 @@ covering their changes in one run, and never start or ask about a whole run of
 the suite, the Test pass's measurement before and after its work included: the
 person decides when a whole run happens, and the Master pass asks once, at its
 end, as PASS REPORT says: the queue's `--verify end` keeps the Stack's
+[standalone]
 Verification for that one run. Each pass runs its own steps, as its own prompt
 says, and records itself only with its last one, `{passCommand} finish`, which
 starts the next pass the queue holds. The Master pass itself is recorded when
 the person, or the host on their behalf, declares it finished.
+[host]
+Verification for that one run. {passHost}, the host, queues the passes, starts each, runs its checks, its
+review and the final check, and finishes it, which records it and starts the
+next; each pass's own prompt names the steps you run. The Master pass is
+recorded once its last pass finishes.
+[end]
 
 End with one combined report, in the order and with the contents
 the skill's "Report" section gives, its closing line of test runs included.

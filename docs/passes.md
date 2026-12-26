@@ -354,6 +354,16 @@ records its own runs with `--by host:<name>`, as in `pass step verified` and
 `pass fix check` above. Nothing changes for a host until it switches to the
 procedure: `genesis passes done` still records a pass by hand.
 
+A host that runs a pass's steps itself also sets `GENESIS_PASS_HOST=<name>`.
+The prompts then name only the agent's steps (reading every file of the ledger
+and `tick`, `add`, `leave-out`, `fix add`, `fix check` and `fix dismiss`, each
+through the host's command) and say that the host starts the run, records what
+was read, runs the checks, the review and the final check, and finishes it:
+`start`, `step fixed`, `review` and `step reviewed`, `verify` or `step
+verified`, `finish`, `abandon` and the queue are the host's. Without it, the
+prompts are those of a run the agent drives alone. In `prompts/`, the text for
+each mode sits between `[standalone]`, `[host]` and `[end]` lines.
+
 ## Reports
 
 Every pass task's prompt, whatever its request, carries a `PASS REPORT`

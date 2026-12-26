@@ -33,7 +33,7 @@ import {
   unknownRecordMessage,
 } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
-import { passCommandName } from './pass-state.js';
+import { passCommandName, passHostName } from './pass-state.js';
 import { changedSince, connectedSourceNames, sourceLinesOf, sourceSize } from './source-size.js';
 import { gitOrEmpty, runGitText } from './process.js';
 
@@ -415,8 +415,15 @@ async function passPath(root, name) {
   return path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', `genesis/passes/${name}`]));
 }
 
-// A prompt's text with the command that runs a pass's procedure in place of `{passCommand}`.
-const withPassCommand = (text) => text.replaceAll('{passCommand}', passCommandName());
+// A prompt's text for who runs a pass's steps: each `[standalone]` block, up to its `[host]` and `[end]` lines, where
+// the agent runs them all, or its `[host]` block where a host does (GENESIS_PASS_HOST); the marker lines go. The
+// command that runs the procedure stands in for `{passCommand}`, and the host's name for `{passHost}`.
+function withPassCommand(text) {
+  const host = passHostName();
+  const kept = text.replace(/^\[standalone\]\n([\s\S]*?)(?:^\[host\]\n([\s\S]*?))?^\[end\]\n/gmu, (_, alone, hosted = '') => (host ? hosted : alone))
+    .replace(/^\[host\]\n([\s\S]*?)^\[end\]\n/gmu, (_, hosted) => (host ? hosted : ''));
+  return kept.replaceAll('{passCommand}', passCommandName()).replaceAll('{passHost}', host ?? '');
+}
 
 // The shared screenshot rules, with the one width and theme set every screenshot pass shoots.
 async function sharedScreenshotRules() {

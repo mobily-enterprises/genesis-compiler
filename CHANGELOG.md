@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- A host that runs passes sets `GENESIS_PASS_HOST=<name>` (with
+  `GENESIS_PASS_COMMAND` for its command): `PASS LEDGER`, `PASS REPORT` and the
+  Master pass prompt then name only the agent's steps (read and `tick`, `add`,
+  `leave-out`, `fix add`, `fix check`, `fix dismiss`) and say the host starts
+  the run, records what was read, runs the checks, the review and the final
+  check, and finishes it. Without it the prompts are exactly as in 1.11.0.
+- `pass start` writes the read step at once when its ledger has nothing to
+  read, such as a run since a commit whose changes are all left out by rule;
+  such a run never got past its read step before.
+
 ## 1.11.0
 
 - `genesis pass` runs a pass as its own procedure, with Genesis alone: `pass

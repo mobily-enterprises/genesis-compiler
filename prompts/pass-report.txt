@@ -26,8 +26,13 @@ pre-existing or environmental: a missing tool or an environment's refusal is
 a defect to fix, reported with what is missing. The report states whether that
 run passed or the person explicitly accepted ending without it, which leaves a
 pass's own run open at its verified step. The report records nothing: a pass's
+[standalone]
 own run is recorded only by its last step, `{passCommand} finish`, once every
 step of that run holds, and no other run is recorded.
+[host]
+own run is recorded only by its last step, which the host runs once every
+step of that run holds, and no other run is recorded.
+[end]
 
 A new test is seen to fail once before it proves anything. A test that locks
 in a protection which already held, the usual result of a security or data

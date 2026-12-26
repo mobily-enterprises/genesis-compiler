@@ -10,6 +10,7 @@ The ledger
   lockfiles, links or binary files. For a run since a commit, it is the changed
   ranges the Genesis `inspect changes --since <commit>` operation lists (with
   `--pass review` for the review), named `path:start-end`.
+[standalone]
 - The pass runs as its own procedure, with `{passCommand}`, which keeps the
   ledger, the findings and the steps in the pass's own state, outside the
   project's tracked files, so an interrupted run finds them again. Before
@@ -18,12 +19,27 @@ The ledger
   <commit>` for a run since the commit PASS RUN names, adding `--request
   "{request}"`, the run's request word for word. Genesis writes the ledger
   then, leaving out by rule what no one asked to read: Genesis's own files,
+[host]
+- The pass runs as its own procedure under {passHost}, the host. The host
+  starts this run, records what was read, runs the checks, the review and the
+  final check, and finishes it; you run only the steps below, through
+  `{passCommand}`, which keeps the ledger, the findings and the steps in the
+  pass's own state. The host has started the run for the request
+  "{request}"; `{passCommand} status` shows its ledger. Genesis wrote the ledger
+  then, leaving out by rule what no one asked to read: Genesis's own files,
+[end]
   lockfiles, links, binary or empty files, files Git marks generated or
   vendored, the Stack's package folders and, for the review, the declared test
   files. That ledger is the only one; never keep a second, never write the
   files into the checklist, and never edit the pass's state by hand.
 - Tick each file with `{passCommand} tick <file>...` only once it, or for a
+[standalone]
   run since a commit every range of it, was read in full. `{passCommand} add
+[host]
+  run since a commit every range of it, was read in full. The host checks each
+  tick against its own record of what was read and refuses a file it did not
+  see read in full. `{passCommand} add
+[end]
   <file>...` puts a file the run must read too on the ledger; `{passCommand}
   leave-out <file>... --reason "<why>"` takes one off, and it waits until the
   person decides. Genesis marks the reading done once every file of the ledger
@@ -34,10 +50,15 @@ The ledger
   outside the run (another session's or a person's edit, commits an update
   brings in), one after that review, or one not committed means the file is
   read again.
+[standalone]
 - `{passCommand} start` refuses while a run of the pass is open. Run
   `{passCommand} status {pass}`: a run for the same request is continued from
   its first unread file; any other is abandoned with `{passCommand} abandon
   {pass} --reason "<why>"` and the pass started again.
+[host]
+- An interrupted run is continued from its first unread file, as
+  `{passCommand} status` shows it; the host decides whether a run is abandoned.
+[end]
 
 What counts as read
 
@@ -90,6 +111,9 @@ The checklist and its evidence
   the test files appended, or the `--command` you give) in a throwaway copy of
   the commit's parent with the commit's test files laid on it, where it must
   fail, then at the commit, where it must pass, and refuses the fix otherwise.
+[host]
+  The host runs that check on its own machines.
+[end]
   A finding that proves not to be one is dismissed with `{passCommand} fix
   dismiss <n> --reason "<why>"`; none is left open.
 - Tick an item only when it says what was read and checked and points to
@@ -148,6 +172,7 @@ Changes and commits
 
 The steps
 
+[standalone]
 - The pass's run has six steps, in this order, and Genesis records each only
   once the one before it holds: started, read, fixed, reviewed, verified and
   finished. `{passCommand} status {pass}` shows which hold.
@@ -172,6 +197,19 @@ The steps
   other way.
 - A refusal changes nothing and names what is missing: do that, then run the
   command again.
+[host]
+- The pass's run has six steps, in this order: started, read, fixed,
+  reviewed, verified and finished. `{passCommand} status` shows which hold.
+- The host runs every step but your reading and your fixes: it started the
+  run; it records the read step once every file of the ledger is ticked or
+  left out and none waits; it records the fixed step once your turn ends with
+  every finding proven or dismissed; it sends the review of the run's changes
+  and records it, whose findings you add and prove like any other; it runs the
+  final check; and it finishes the run, recording the pass. Never ask for
+  those steps yourself.
+- A refusal changes nothing and names what is missing: do that, then run the
+  command again.
+[end]
 
 Report
 

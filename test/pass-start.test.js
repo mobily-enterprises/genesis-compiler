@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { startPass } from '../src/index/pass-start.js';
+import { passStatus } from '../src/index/pass-state.js';
 import { commitAll, git, passProject, refused } from './pass-helpers.js';
 
 const lines = (count, changed = null) => Array.from({ length: count }, (_, index) => `export const v${index + 1} = ${index + 1 === changed ? 'changed' : index + 1};\n`).join('');
@@ -126,4 +127,22 @@ test('pass start refuses a bad scope and a commit outside HEAD\'s history, writi
   await assert.rejects(startPass({ ...at, pass: 'deslop', scope: 'whole', since: 'HEAD' }), refused('PASS_SCOPE_INVALID'));
   await assert.rejects(startPass({ ...at, pass: 'deslop', scope: 'since', since: 'deadbeef' }), refused('PASS_COMMIT_INVALID'));
   await assert.rejects(readFile(path.join(stateDir, 'deslop/run/run.json')), { code: 'ENOENT' });
+});
+
+test('a run whose ledger has nothing to read is read at once, so it can reach its finish', async (t) => {
+  const { root, stateDir, at } = await passProject(t);
+  // Only a lockfile changed since the commit: the run has nothing to read.
+  const first = await git(root, ['rev-parse', 'HEAD']);
+  await writeFile(path.join(root, 'package-lock.json'), '{"changed":true}\n');
+  await commitAll(root, 'Lockfile only');
+  const started = await startPass({ ...at, pass: 'deslop', scope: 'since', since: first });
+  assert.equal(started.ledger.total, 0);
+  const steps = (await readFile(path.join(stateDir, 'deslop/run/steps.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(steps.map(({ step }) => step), ['started', 'read']);
+  assert.deepEqual(steps[1].evidence, { files: 0 });
+  assert.equal((await passStatus(at)).step.name, 'Fix each finding');
+  // A run with a file to read is not.
+  await rm(path.join(stateDir, 'deslop'), { recursive: true });
+  await startPass({ ...at, pass: 'deslop', scope: 'whole' });
+  assert.equal((await passStatus(at)).step.name, 'Read every file');
 });

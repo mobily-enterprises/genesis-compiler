@@ -78,7 +78,10 @@ queue next`, which starts the first. Genesis keeps the queue in the order
 above, merged with what it already holds, never with a pass twice, and each
 pass's last step, `pass finish`, starts the next one it holds. `pass queue`
 shows it; `--verify end` keeps the Stack's Verification for the one
-whole-suite run at the end.
+whole-suite run at the end. Where a host runs the passes, as the `MASTER PASS`
+prompt and each pass's `PASS LEDGER` then say, the host queues them, starts
+each and runs its checks, review, final check and finish: never ask for those
+steps yourself.
 
 ## Keep the Master ledger
 
