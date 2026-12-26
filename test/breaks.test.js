@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { mkdir, open, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -287,6 +287,112 @@ test('a break or a revert never writes through a link to outside the project', a
   await assert.rejects(revertBreak({ projectRoot: root, id: 'planted' }), { code: 'BREAK_INVALID', message: /outside the project/u });
   assert.equal(await readFile(path.join(outside, 'app.conf'), 'utf8'), 'SECRET=0\n');
   assert.deepEqual((await breakStatus({ projectRoot: root })).applied, [planted]);
+});
+
+// Writes `content` once to the FIFO `fifo` when a reader has it open, so a read that waits on it ends rather than hangs;
+// the returned stop ends the trying, as a read that refused the FIFO never opens it.
+function feedOnce(fifo, content) {
+  let stopped = false;
+  const fed = (async () => {
+    while (!stopped) {
+      const handle = await open(fifo, constants.O_WRONLY | constants.O_NONBLOCK).catch((error) => {
+        if (error.code === 'ENXIO') return null;
+        throw error;
+      });
+      if (handle) {
+        // A reader that refused the FIFO may have closed it already.
+        try { await handle.write(content); } catch (error) {
+          if (!['EPIPE', 'EAGAIN'].includes(error.code)) throw error;
+        } finally { await handle.close(); }
+        return;
+      }
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+    }
+  })();
+  return () => { stopped = true; return fed; };
+}
+
+// 26 Dec 2026 (security pass review): the break's file was read with a plain read while the lock was held, so a FIFO
+// there hung the break, every other agent's waited on the lock, and a killed process left it behind.
+test('a break or a revert refuses a file that is no regular file, without waiting on it, and frees the lock', { skip: process.platform === 'win32' && 'FIFOs are POSIX' }, async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const fifo = path.join(root, 'src/pipe.js');
+  const lock = path.join(root, '.git/genesis/passes/breaks.lock');
+  await promisify(execFile)('mkfifo', [fifo]);
+  const refused = async (work) => {
+    // Fed text holding neither the find nor the replace text, so a read that waited ends refused without writing.
+    const stop = feedOnce(fifo, 'unrelated\n');
+    try {
+      await assert.rejects(work(), (error) => {
+        assert.equal(error.code, 'BREAK_INVALID', error.message);
+        assert.match(error.message, /"src\/pipe\.js" is not a regular file/u);
+        return true;
+      });
+    } finally { await stop(); }
+    assert.equal(existsSync(lock), false);
+  };
+  await refused(() => applyBreak({ projectRoot: root, pass: 'security-pass', id: 'pipe', file: 'src/pipe.js', find: OWNER_CHECK.find, replace: OWNER_CHECK.replace }));
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
+  const planted = { id: 'pipe', pass: 'security-pass', file: 'src/pipe.js', find: OWNER_CHECK.find, replace: OWNER_CHECK.replace, appliedAt: '2026-12-26T00:00:00Z' };
+  await writeFile(path.join(root, '.git/genesis/passes/breaks.json'), JSON.stringify({ applied: [planted] }));
+  await refused(() => revertBreak({ projectRoot: root, id: 'pipe' }));
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, [planted]);
+});
+
+// 26 Dec 2026 (security pass review): the screenshots and Claude-session folders refused a link in place of their
+// folder in the Git directory, but the break register wrote breaks.json and made and removed breaks.lock wherever a
+// linked `.git/genesis` or `.git/genesis/passes` led.
+test('a break, a revert and the status refuse a register folder that is a link, writing nothing where it points', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const outside = path.join(root, '.git/outside');
+  const genesis = path.join(root, '.git/genesis');
+  for (const [link, target] of [[genesis, outside], [path.join(genesis, 'passes'), outside]]) {
+    await rm(genesis, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+    await mkdir(outside, { recursive: true });
+    await mkdir(path.dirname(link), { recursive: true });
+    await symlink(target, link);
+    for (const [name, work] of [
+      ['apply', () => applyBreak({ projectRoot: root, pass: 'security-pass', ...OWNER_CHECK })],
+      ['revert', () => revertBreak({ projectRoot: root, id: 'owner-check' })],
+      ['status', () => breakStatus({ projectRoot: root })],
+    ]) {
+      await assert.rejects(work(), { code: 'BREAK_FOLDER_LINKED', message: /is a link;.*Remove the link\./u }, `${name} through ${link}`);
+    }
+    assert.deepEqual(await readdir(outside), [], link);
+  }
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
+});
+
+// 26 Dec 2026 (security pass review): a break whose file had since come to lie behind a link out of the project could
+// not be reverted, so its entry stayed and every other pass was refused BREAK_LOCKED, neither message naming a way out.
+test('a break that can no longer be reverted, and the lock it holds, each say how to clear it', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const register = path.join(root, '.git/genesis/passes/breaks.json');
+  const outside = `${root}-outside`;
+  await mkdir(outside);
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(path.join(outside, 'x.js'), 'return true;\n');
+  await mkdir(path.dirname(register), { recursive: true });
+  const stuck = { id: 'stuck', pass: 'security-pass', file: 'lib/x.js', find: 'return false;', replace: 'return true;', appliedAt: '2026-12-26T00:00:00Z' };
+  await writeFile(register, JSON.stringify({ applied: [stuck] }));
+  await symlink(outside, path.join(root, 'lib'));
+
+  await assert.rejects(applyBreak({ projectRoot: root, pass: 'data-pass', id: 'other', file: 'src/access.js', find: 'other = 1', replace: 'other = 2' }), (error) => {
+    assert.equal(error.code, 'BREAK_LOCKED', error.message);
+    assert.ok(error.message.includes('genesis break revert stuck'), error.message);
+    assert.ok(error.message.includes(register), error.message);
+    return true;
+  });
+  await assert.rejects(revertBreak({ projectRoot: root, id: 'stuck' }), (error) => {
+    assert.equal(error.code, 'BREAK_INVALID', error.message);
+    assert.match(error.message, /outside the project/u);
+    assert.match(error.message, /by hand/u);
+    assert.ok(error.message.includes(`remove the entry "stuck" from ${register}`), error.message);
+    return true;
+  });
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, [stuck]);
+  assert.equal(await readFile(path.join(outside, 'x.js'), 'utf8'), 'return true;\n');
 });
 
 // A break is the agent's JSON: from it Genesis takes the swap alone, never where or for which pass it runs.
