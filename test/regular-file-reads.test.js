@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { constants } from 'node:fs';
-import { mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import fsPromises, { mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import {
-  inspectClaudeHooks, inspectOpenCodePlugin, inspectPassRun, inspectProject, inspectProjectFormat, inspectSkills, inspectSubsystems,
+  inspectChanges, inspectClaudeHooks, inspectOpenCodePlugin, inspectPassRun, inspectProject, inspectProjectFormat, inspectSkills, inspectSubsystems,
   listTemplates, syncOpenCodePlugin,
 } from '../src/index.js';
 import { ignoreManagedCopies, projectPackageName } from '../src/index/agent-skills.js';
@@ -18,6 +19,7 @@ import { inspectNpmPackages } from '../src/index/code-indexers/npm-packages.js';
 import { inspectCodexHooks } from '../src/index/codex-hooks.js';
 import { readCollaboration } from '../src/index/collaboration.js';
 import { readEngineering, selectEngineeringProfile } from '../src/index/engineering.js';
+import { extractionCachePath, loadExtractions } from '../src/index/extraction-cache.js';
 import { inspectPassRecord } from '../src/index/pass-record.js';
 import { startPass } from '../src/index/pass-start.js';
 import { appendFinding, appendLedger, appendTicks, passStatus, runFolder, writeQueue } from '../src/index/pass-state.js';
@@ -25,7 +27,7 @@ import { inspectVerification, writeVerification } from '../src/index/project-sta
 import { OPENCODE_PLUGIN_PATH } from '../src/index/paths.js';
 import { changedScreenshots, handoverScreenshots, listScreens } from '../src/index/screenshots.js';
 import { readStack } from '../src/index/stack.js';
-import { readRegularFile, sha256 } from '../src/index/utils.js';
+import { pathState, readRegularFile, sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
 import { passProject } from './pass-helpers.js';
 
@@ -261,4 +263,96 @@ test('an npm declaration is read only as a regular file, and only up to its cap'
   await writeFile(path.join(root, 'small'), '0123456789');
   assert.equal(await readRegularFile(path.join(root, 'small'), { maxBytes: 10 }), '0123456789');
   await assert.rejects(readRegularFile(path.join(root, 'small'), { maxBytes: 9 }), { code: 'FILE_TOO_LARGE' });
+});
+
+// 26 Dec 2026 (review): the managed skill copies are working-tree files an agent can replace, and SKILL.md was read
+// before the copy's tree refused anything but files: a FIFO there hung skills sync, session start and check.
+test('a managed skill copy\'s files must be regular files, or the copy is invalid', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  // Copies Git does not ignore are checked as source, so an invalid one is reported rather than counted stale.
+  await writeFile(path.join(root, '.gitignore'), '');
+  const invalid = (diagnostics) => diagnostics.filter(({ code }) => code === 'AGENT_SKILL_INVALID');
+  assert.deepEqual(invalid((await inspectSkills({ projectRoot: root })).diagnostics), []);
+  await refusesEach(root, '.agents/skills/genesis-project/SKILL.md', () => inspectSkills({ projectRoot: root }), async (read, how) => {
+    const found = invalid((await read()).diagnostics);
+    assert.equal(found.length, 1, `SKILL.md as ${how}: ${JSON.stringify(found)}`);
+    assert.equal(found[0].details.cause, 'FILE_NOT_REGULAR', `SKILL.md as ${how}: ${found[0].message}`);
+  });
+  assert.deepEqual(invalid((await inspectSkills({ projectRoot: root })).diagnostics), []);
+});
+
+// 26 Dec 2026 (review): the extraction cache is in the Git directory, the agent's to write: a FIFO among its entries
+// hung genesis index, and a link was read wherever it pointed.
+test('an extraction cache entry that is no regular file is extracted again', async (t) => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-cache-reads-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cache = path.join(root, 'genesis-cache/extractions');
+  const location = extractionCachePath(cache, { version: 1, language: 'shell', variant: 'shell', hash: 'sha256:x' });
+  const entry = { path: 'src/a.sh', location };
+  await mkdir(path.dirname(location), { recursive: true });
+  await writeFile(location, '{ "planted": true }\n');
+  assert.deepEqual([...(await loadExtractions(cache, [entry])).values], [['src/a.sh', { planted: true }]]);
+  await refusesEach(root, path.relative(root, location), () => loadExtractions(cache, [entry]), async (read, how) => {
+    const { values, misses } = await read();
+    assert.deepEqual([[...values], misses], [[], [entry]], `the entry as ${how}`);
+  });
+});
+
+// 26 Dec 2026 (review): the listings' line counts are in the same cache: a FIFO for them hung every listing, and a
+// linked folder was read through before the write refused it, or not refused at all when nothing new was counted.
+test('the listings\' line counts are read only from a regular file, never through a linked folder', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': 'a\nb\nc\n' } });
+  const git = (args) => execFileSync('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root, encoding: 'utf8' }).trim();
+  const commitAll = () => { git(['add', '-A']); git(['commit', '-q', '-m', 'Snapshot']); return git(['rev-parse', 'HEAD']); };
+  const since = commitAll();
+  await writeFile(path.join(root, 'src/a.js'), 'a\nchanged\nc\n');
+  commitAll();
+  const relative = path.relative(root, path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']), 'genesis-cache/source-lines/lines.json'));
+  const listing = () => inspectChanges({ projectRoot: root, since });
+  const { sourceLines } = await listing();
+  // Counts no listing wrote: read, they would make every file a thousand lines long.
+  const counted = JSON.parse(await readFile(path.join(root, relative), 'utf8'));
+  const planted = JSON.stringify(Object.fromEntries(Object.keys(counted).map((oid) => [oid, 1000])));
+  await writeFile(path.join(root, relative), planted);
+  await refusesEach(root, relative, listing, async (read, how) => {
+    assert.equal((await read()).sourceLines, sourceLines, `lines.json as ${how}`);
+  });
+  // Every file counted, the listing writes nothing, and still never reads through the link.
+  const outside = path.join(root, '.git/outside-lines');
+  await mkdir(outside);
+  await writeFile(path.join(outside, 'lines.json'), planted);
+  await rm(path.dirname(path.join(root, relative)), { recursive: true });
+  await symlink(outside, path.dirname(path.join(root, relative)));
+  await assert.rejects(listing(), { code: 'EXTRACTION_CACHE_LINKED' });
+  assert.equal(await readFile(path.join(outside, 'lines.json'), 'utf8'), planted);
+});
+
+// 26 Dec 2026 (review): a file's state was opened after checking it was a file, waiting on a FIFO swapped in between.
+test('a file swapped for a FIFO while its state is read is answered as special, never waited on', async (t) => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-state-reads-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'swapped');
+  await writeFile(file, 'content\n');
+  const { lstat } = fsPromises;
+  let swapped = false;
+  let stop = null;
+  fsPromises.lstat = async function swapAfterLstat(target, ...rest) {
+    const info = await lstat.call(this, target, ...rest);
+    if (String(target) === file && !swapped) {
+      swapped = true;
+      await rm(file);
+      execFileSync('mkfifo', [file]);
+      stop = feedWhenRead(file, 'planted\n');
+    }
+    return info;
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(await pathState(file), { exists: true, special: true, mode: null, hash: null });
+  } finally {
+    fsPromises.lstat = lstat;
+    syncBuiltinESMExports();
+    await stop?.();
+  }
+  assert.ok(swapped);
 });

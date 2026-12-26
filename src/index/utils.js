@@ -162,6 +162,11 @@ export function isAtomicTemporary(name) {
   return ATOMIC_TEMPORARY.test(name);
 }
 
+/** The name of the file a writeFileAtomic temporary is renamed to, or `name` itself when it is no temporary. */
+export function atomicTarget(name) {
+  return name.replace(ATOMIC_TEMPORARY, '');
+}
+
 export async function writeFileAtomic(filePath, source, { mode = 0o666 } = {}) {
   const temporary = `${filePath}.${randomUUID()}.tmp`;
   await mkdir(path.dirname(filePath), { recursive: true });
@@ -276,15 +281,22 @@ export async function appendRegularFile(filePath, text) {
   }
 }
 
+/**
+ * A working-tree file's state: its hash and Git mode, a link's target hash, or `special` for a FIFO, device or folder.
+ * Opened without following a link and without waiting, and checked again once open, so a FIFO swapped in after the
+ * check is answered as special rather than waited on.
+ */
 export async function pathState(filePath) {
+  const special = { exists: true, special: true, mode: null, hash: null };
   let handle;
   try {
     const info = await lstat(filePath);
     if (info.isSymbolicLink()) {
       return { exists: true, symlink: true, mode: 0o120000, hash: sha256(await readlink(filePath)) };
     }
-    if (!info.isFile()) return { exists: true, special: true, mode: null, hash: null };
-    handle = await open(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0));
+    if (!info.isFile()) return special;
+    handle = await open(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0) | (fsConstants.O_NONBLOCK || 0));
+    if (!(await handle.stat()).isFile()) return special;
     const content = await handle.readFile();
     return {
       exists: true,

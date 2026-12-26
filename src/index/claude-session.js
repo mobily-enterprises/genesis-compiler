@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { HOST_CONTEXT_MAX_BYTES } from './host-context.js';
 import { runGitText } from './process.js';
-import { isAtomicTemporary, readRegularFile, refuseLinkedFolders, sha256, writeFileAtomic } from './utils.js';
+import { atomicTarget, readRegularFile, refuseLinkedFolders, sha256, writeFileAtomic } from './utils.js';
 
 // Claude spills each hook output over 10,000 characters to a file, so its session hooks deliver the guide in parts of
 // at most this many characters, each below that spill with its heading.
@@ -94,7 +94,7 @@ export async function claudeSessionRenderFile(projectRoot, sessionId) {
 
 // A session's render, or the temporary writeFileAtomic left of one: the only files the cleanup deletes.
 const renderName = (name) => {
-  const render = isAtomicTemporary(name) ? name.replace(/\.[^.]+\.tmp$/u, '') : name;
+  const render = atomicTarget(name);
   return render.endsWith('.json') && SESSION_ID.test(render.slice(0, -'.json'.length));
 };
 
