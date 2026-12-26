@@ -56,7 +56,7 @@ test("django proposes exact setup, run, verification and deployment lines", asyn
     "- Kind: `web`",
     "- Preferred port: `8000`",
     "- URL path: `/`",
-    "- Ready when: `GET` `/admin/login/` returns `200`",
+    "- Ready when: `GET` `/healthz` returns `200`",
     // Django runs one test at a time unless asked, and Genesis runs the project's Verification. `--keepdb` would reuse
     // each per-process clone as first copied, without the migrations added since.
     "- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--parallel` `auto`",
@@ -95,10 +95,25 @@ test("django guidance names the proxy, host, secret, static and test-database tr
     "WhiteNoiseMiddleware",
     "XFrameOptionsMiddleware",
     "gunicorn.conf.py",
-    'r"^admin/login/$"',
+    'r"^healthz$"',
     "SECURE_REDIRECT_EXEMPT",
   ]) {
     assert.ok(guidance.includes(token), token);
+  }
+});
+
+// An exempt path is served over plain HTTP: exempting the admin sign-in page, as readiness once needed, served its
+// credentials form without HTTPS. Readiness is a health view of its own, and only it is exempt.
+test("django readies on a dedicated health view and exempts only it from the HTTPS redirect", async () => {
+  const django = await read("django");
+  const guidance = section(django, "Guidance").replace(/\s+/gu, " ");
+  assert.match(guidance, /`SECURE_REDIRECT_EXEMPT = \[r"\^healthz\$"\]`/u);
+  assert.match(guidance, /never exempt the admin login or any other sign-in page/u);
+  assert.match(guidance, /`path\("healthz", \.\.\.\)` view that answers `200` without authentication, sessions or database writes/u);
+  assert.doesNotMatch(django, /r"\^admin\/login\/\$"/u);
+  for (const name of ["Outputs", "Deployment"]) {
+    assert.ok(section(django, name).includes("- Ready when: `GET` `/healthz` returns `200`"), name);
+    assert.doesNotMatch(section(django, name), /admin\/login/u, name);
   }
 });
 
