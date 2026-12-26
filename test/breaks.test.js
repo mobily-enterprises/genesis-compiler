@@ -260,6 +260,49 @@ test('a break names a file inside the project, or is refused before anything is 
   assert.equal(existsSync(outside), false);
 });
 
+// A link in the project, committed or not, leads a break's write wherever it points: a break, or a revert of a
+// register entry, swaps text only in a file that is still in the project once its links are followed.
+test('a break or a revert never writes through a link to outside the project', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const outside = `${root}-outside`;
+  await mkdir(outside);
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(path.join(outside, 'app.conf'), 'SECRET=0\n');
+  await symlink(outside, path.join(root, 'vendorlink'));
+  await symlink(path.join(outside, 'app.conf'), path.join(root, 'src/app.conf'));
+  for (const file of ['vendorlink/app.conf', 'src/app.conf']) {
+    await assert.rejects(applyBreak({ projectRoot: root, pass: 'security-pass', id: 'linked', file, find: 'SECRET=0', replace: 'SECRET=1' }),
+      { code: 'BREAK_INVALID', message: /outside the project/u }, file);
+  }
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
+  // A register entry planted for a linked file is refused too, and stays recorded.
+  const planted = { id: 'planted', pass: 'security-pass', file: 'vendorlink/app.conf', find: 'SECRET=1', replace: 'SECRET=0', appliedAt: '2026-12-26T00:00:00Z' };
+  await mkdir(path.join(root, '.git/genesis/passes'), { recursive: true });
+  await writeFile(path.join(root, '.git/genesis/passes/breaks.json'), JSON.stringify({ applied: [planted] }));
+  await assert.rejects(revertBreak({ projectRoot: root, id: 'planted' }), { code: 'BREAK_INVALID', message: /outside the project/u });
+  assert.equal(await readFile(path.join(outside, 'app.conf'), 'utf8'), 'SECRET=0\n');
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, [planted]);
+});
+
+// A break is the agent's JSON: from it Genesis takes the swap alone, never where or for which pass it runs.
+test('a break given on the command line with any key but id, file, find and replace is refused, writing nothing', async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const git = (args) => promisify(execFile)('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
+  await git(['add', '-A']);
+  await git(['commit', '-q', '-m', 'Start']);
+  const run = (swap) => runCliInProcess(['break', 'run', 'test-pass', JSON.stringify(swap), '--project-root', root, '--', process.execPath, '-e', 'process.exit(7)']);
+  const apply = (swap) => runCliInProcess(['break', 'apply', 'security-pass', JSON.stringify(swap), '--project-root', root]);
+  for (const extra of [{ projectRoot: root }, { rootMode: 'directory' }, { pass: 'data-pass' }]) {
+    for (const [name, result] of [['run', await run({ ...OWNER_CHECK, ...extra })], ['run array', await run([{ ...OWNER_CHECK, ...extra }])], ['apply', await apply({ ...OWNER_CHECK, ...extra })]]) {
+      assert.notEqual(result.code, 0, `${name} ${JSON.stringify(extra)}`);
+      assert.match(result.stderr, /BREAK_INVALID/u, `${name} ${JSON.stringify(extra)}: ${result.stderr}`);
+    }
+  }
+  for (const value of [null, 'text', 3]) assert.match((await apply(value)).stderr, /BREAK_INVALID/u, JSON.stringify(value));
+  assert.equal(await readFile(path.join(root, 'src/access.js'), 'utf8'), SOURCE);
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
+});
+
 // 24 Dec 2026 (test pass): the refusals of a break's own shape, and a swap whose texts hold `$` patterns, had no test.
 test('a break that is not one named swap by a pass is refused before anything is recorded or written', async (t) => {
   const root = await testProject(t, { files: { 'src/access.js': SOURCE } });

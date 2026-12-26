@@ -21,6 +21,10 @@
   its index; and refuses a link in place of its folder with
   `SHOTS_FOLDER_LINKED`. A crafted list or index no longer has it write or
   delete outside its folder, or pass an option to Git or the camera.
+- `genesis break apply` and `revert` refuse a file that lies outside the
+  project through a link with `BREAK_INVALID`, and a break's JSON may hold only
+  `id`, `file`, `find` and `replace`: another key, such as `projectRoot` or
+  `pass`, is refused rather than overriding where and for whom the break runs.
 
 ## 1.11.1
 

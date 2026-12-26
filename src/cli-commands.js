@@ -152,15 +152,24 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   if (command === 'migrate') return migrate({ environment: process.env, projectRoot, rootMode, stackPackages });
   if (command === 'skills') return syncSkills({ projectRoot, rootMode, stackPackages });
   if (command === 'break') {
+    const shape = 'The break is one JSON object, {"id":"…","file":"…","find":"…","replace":"…"}, or for break run an array of them.';
+    // A break's JSON gives the swap alone: any other key, such as projectRoot or pass, is refused, never taken.
+    const swap = (value) => {
+      const extra = value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.keys(value).filter((key) => !['id', 'file', 'find', 'replace'].includes(key)) : null;
+      if (!extra) throw new GenesisError('BREAK_INVALID', shape);
+      if (extra.length) throw new GenesisError('BREAK_INVALID', `A break has only id, file, find and replace, not ${extra.join(', ')}. ${shape}`);
+      return { id: value.id, file: value.file, find: value.find, replace: value.replace };
+    };
     const parsedBreak = (text) => {
       try { return JSON.parse(text); } catch {
-        throw new GenesisError('BREAK_INVALID', 'The break is one JSON object, {"id":"…","file":"…","find":"…","replace":"…"}, or for break run an array of them.');
+        throw new GenesisError('BREAK_INVALID', shape);
       }
     };
     if (operands[0] === 'status') return breakStatus({ projectRoot, rootMode });
     if (operands[0] === 'revert') return { action: 'reverted', entry: await revertBreak({ projectRoot, rootMode, id: operands[1] }) };
-    if (operands[0] === 'apply') return { action: 'applied', entry: await applyBreak({ projectRoot, rootMode, pass: operands[1], ...parsedBreak(operands[2]) }) };
-    const breaks = [parsedBreak(operands[2])].flat();
+    if (operands[0] === 'apply') return { action: 'applied', entry: await applyBreak({ ...swap(parsedBreak(operands[2])), projectRoot, rootMode, pass: operands[1] }) };
+    const breaks = [parsedBreak(operands[2])].flat().map(swap);
     // With --json, standard output carries the one result, so the command's own output goes to standard error.
     const stdout = options.json ? { stdout: process.stderr } : {};
     return { commandStatus: await runWithBreak({ projectRoot, rootMode, pass: operands[1], breaks, command: operands.slice(3), ...stdout }) };
