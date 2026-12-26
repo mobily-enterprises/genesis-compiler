@@ -3,14 +3,15 @@ import { access, lstat, readdir, rm, rmdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { runGitText } from './process.js';
-import { compareText, readRegularFile, refuseLinkedFolders, writeFileAtomic } from './utils.js';
+import { atomicTarget, compareText, readRegularFile, refuseLinkedFolders, writeFileAtomic } from './utils.js';
 
 export const EXTRACTION_CACHE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 // Pruning reads every entry every worktree left, so it runs at most this often.
 export const EXTRACTION_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const STORE_BATCH = 64;
 // The only files the cache writes in a language folder: an entry, or the temporary writeFileAtomic left of one.
-const ENTRY_NAME = /^[0-9a-f]{64}\.json(?:\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp)?$/u;
+const ENTRY_NAME = /^[0-9a-f]{64}\.json$/u;
+const entryFile = (name) => ENTRY_NAME.test(atomicTarget(name));
 
 // From the cache folder holding `root` down to `folder`, no folder is a link, or pruning would delete, and storing
 // write, where it points.
@@ -103,7 +104,7 @@ export async function pruneExtractions(root, referenced, { now = Date.now(), ret
     if (depth < 2) {
       for (const entry of entries) if (entry.isDirectory()) await visit(path.join(directory, entry.name), depth + 1);
     } else {
-      const unused = entries.filter(entry => entry.isFile() && ENTRY_NAME.test(entry.name))
+      const unused = entries.filter(entry => entry.isFile() && entryFile(entry.name))
         .map(entry => path.join(directory, entry.name)).filter(location => !keep.has(location));
       for (let index = 0; index < unused.length; index += STORE_BATCH) {
         await Promise.all(unused.slice(index, index + STORE_BATCH).map(async location => {

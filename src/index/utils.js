@@ -162,6 +162,11 @@ export function isAtomicTemporary(name) {
   return ATOMIC_TEMPORARY.test(name);
 }
 
+/** The name of the file a writeFileAtomic temporary is renamed to, or `name` itself when it is no temporary. */
+export function atomicTarget(name) {
+  return name.replace(ATOMIC_TEMPORARY, '');
+}
+
 export async function writeFileAtomic(filePath, source, { mode = 0o666 } = {}) {
   const temporary = `${filePath}.${randomUUID()}.tmp`;
   await mkdir(path.dirname(filePath), { recursive: true });
