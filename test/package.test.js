@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { parse as parseYaml } from 'yaml';
+
 import * as api from '../src/index.js';
 
 test('public surface is prompt generation plus deterministic project operations', () => {
@@ -188,4 +190,25 @@ test('the root test script runs the catalog tests, and Publish does not run the 
   assert.doesNotMatch(publish, /npm test|node --test/u);
   const verify = await readFile(new URL('../.github/workflows/verify.yml', import.meta.url), 'utf8');
   assert.match(verify, /run: npm test\n/u);
+});
+
+// 26 Dec 2026 (security pass): the Publish job holds `id-token: write`, so whatever runs in it can mint an npm publish
+// credential. The tests below keep what runs there to what this repository names.
+async function workflows() {
+  const found = {};
+  for (const name of ['publish.yml', 'verify.yml']) {
+    const text = await readFile(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
+    found[name] = { text, steps: Object.values(parseYaml(text).jobs).flatMap((job) => job.steps) };
+  }
+  return found;
+}
+
+// Publish's script interpolated `${{ inputs.dry_run }}` into its shell source, so the expression's value became code.
+// Expressions now reach a script only through `env:`, as GitHub's script-injection guidance says.
+test('workflow scripts take no ${{ }} expression into their source', async () => {
+  for (const [name, { steps }] of Object.entries(await workflows())) {
+    for (const step of steps) {
+      if (step.run !== undefined) assert.doesNotMatch(step.run, /\$\{\{/u, `${name}: an expression inside run: (${step.name}); pass it through env:`);
+    }
+  }
 });

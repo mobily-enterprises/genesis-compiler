@@ -59,13 +59,15 @@ jobs:
       # GH_TOKEN only lets the CI gate read this commit's runs: every run on push of it must have passed.
       - name: Publish
         shell: bash
+        # The input reaches the script as a variable, never spliced into its source (GitHub's script-injection guidance).
         env:
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           npm --version
           release=(npx --yes @jskit-ai/release@0.1.24 publish --trusted-publishing)
-          if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+          if [[ "$DRY_RUN" == "true" ]]; then
             "${release[@]}" --dry-run
           else
             "${release[@]}"
