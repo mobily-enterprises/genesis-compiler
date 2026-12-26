@@ -275,7 +275,8 @@ async function withHead(root, status, { measure = true } = {}) {
     if (!behind.has(commit)) {
       behind.set(commit, Promise.all([
         runGitText(root, ['rev-list', '--count', `${commit}..HEAD`]),
-        runGitText(root, ['diff', '--shortstat', commit, 'HEAD', '--']),
+        // The files' own lines, through no diff program or textconv filter the repository names.
+        runGitText(root, ['diff', '--shortstat', '--no-ext-diff', '--no-textconv', commit, 'HEAD', '--']),
       ]).then(([count, stat]) => ({
         commits: Number(count),
         lines: [...stat.matchAll(/(\d+) (?:insertion|deletion)/gu)].reduce((total, [, n]) => total + Number(n), 0),

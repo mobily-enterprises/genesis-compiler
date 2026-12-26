@@ -7,7 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { inspectChanges } from '../src/index.js';
-import { countedWork, runCliInProcess, testProject } from './helpers.js';
+import { countedWork, plantTextconv, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const git = (root, args) => exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
@@ -256,6 +256,24 @@ test('inspect changes lists no mode change and no binary file', async (t) => {
   const changes = await inspectChanges({ projectRoot: root, since: base });
   assert.deepEqual(changes.files, []);
   assert.equal(changes.changedLines, 0);
+});
+
+// 26 Dec 2026 (security pass): a diff driver the repository's attributes and config name ran its textconv program on
+// every `inspect changes`, and the ranges listed were those of the program's output. Genesis's diff reads the files.
+test('inspect changes runs no textconv program the repository names, and lists the ranges of the files themselves', { skip: process.platform === 'win32' && 'the planted program is a shell script' }, async (t) => {
+  const root = await testProject(t, { files: { 'src/big.js': lines(100, 'line') } });
+  const base = await commitAll(root);
+  const marker = await plantTextconv(root, '*.js');
+  const big = lines(100, 'line').split('\n');
+  big[49] = 'changed 50';
+  await writeFile(path.join(root, 'src/big.js'), big.join('\n'));
+  await commitAll(root);
+  const changes = await inspectChanges({ projectRoot: root, since: base });
+  assert.deepEqual(changes.files, [{ path: 'src/big.js', ranges: [{ start: 40, end: 60 }], changedLines: 1 }]);
+  await assert.rejects(fsPromises.access(marker), { code: 'ENOENT' });
+  // The diff a person reads still converts: the program is planted as Git runs it.
+  await git(root, ['diff', base, '--']);
+  await fsPromises.access(marker);
 });
 
 // The line counts kept in the repository's Genesis cache: a corrupt file is counted again, an unwritable one leaves

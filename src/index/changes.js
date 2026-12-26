@@ -100,8 +100,9 @@ export async function inspectProjectChanges({ projectRoot, rootMode = 'repositor
   const [sources, tests, diff, untracked] = await Promise.all([
     projectSourceLines(root, stack),
     pass === 'review' ? inspectProjectTests({ projectRoot: root, rootMode: 'directory', stackPackages }) : null,
-    // Unquoted paths, so a name outside ASCII matches the source it names.
-    runGit(root, ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', '--no-renames', '--no-ext-diff', '--relative', commit, '--']),
+    // Unquoted paths, so a name outside ASCII matches the source it names; the files' own lines, run through no diff
+    // program or textconv filter the repository's attributes and config name.
+    runGit(root, ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--relative', commit, '--']),
     // `git diff <commit>` leaves out new files not yet committed; they are changes too, read whole.
     untrackedFiles(root),
   ]);
