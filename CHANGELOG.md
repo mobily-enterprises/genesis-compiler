@@ -30,6 +30,13 @@
   refused with `FILE_NOT_REGULAR`, or answered as each caller answers a file
   it cannot use: an invalid skills manifest, Claude settings or Codex hooks, a
   render that does not match, an outdated OpenCode plugin.
+- Package files are read only as regular files too: a Stack package's
+  `package.json`, its pieces and `genesis.templates.json`, a skill package's
+  `package.json`, and the project's own `package.json` (one that is no regular
+  file names no package). The code index reads at most 4 MiB and one byte of an
+  npm declaration or entry file, so a larger one is skipped without being read
+  whole; `readRegularFile` takes `maxBytes`, refusing a longer file with
+  `FILE_TOO_LARGE`.
 
 ## 1.11.1
 

@@ -1,8 +1,11 @@
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { minimatch } from 'minimatch';
 import { extractCodeIndexes } from './ast-grep.js';
-import { sha256 } from '../utils.js';
+import { readRegularFile, sha256 } from '../utils.js';
+
+// The most of a declaration or entry file read; a larger one is not inspected.
+const MAX_BYTES = 4 * 1024 * 1024;
 
 const canonical = value => typeof value === 'string' && value.length > 0 && value !== '.' && !path.posix.isAbsolute(value) && path.posix.normalize(value) === value && !/[\\\0]/u.test(value) && !value.split('/').includes('..');
 const packageName = value => typeof value === 'string' && /^(?:@[a-zA-Z0-9._-]+\/)?[a-zA-Z0-9._-]+$/u.test(value) && !value.split('/').some(part => part === '.' || part === '..');
@@ -18,14 +21,15 @@ export async function inspectNpmPackages({ projectRoot, discovery, files, indexe
     if (!canonical(relative)) return null;
     try {
       for (let index = 0, parts = relative.split('/'); index < parts.length; index++) if ((await lstat(path.join(projectRoot, ...parts.slice(0, index + 1)))).isSymbolicLink()) return null;
-      const bytes = await readFile(path.join(projectRoot, relative), { signal });
-      if (bytes.length > 4 * 1024 * 1024) return null;
+      // At most MAX_BYTES and one more are read, only from a regular file: a FIFO would hang the read, a huge file fill
+      // memory before its size was checked.
+      const bytes = await readRegularFile(path.join(projectRoot, relative), { maxBytes: MAX_BYTES, encoding: null });
       if (!Buffer.from(bytes.toString('utf8'), 'utf8').equals(bytes)) return null;
       const hash = sha256(bytes);
       if (indexed && known.get(relative)?.hash !== hash) throw new Error(`Package declaration changed: ${relative}`);
       if (!indexed) inputs.push({ path: relative, hash });
       return { path: relative, hash, source: bytes.toString('utf8') };
-    } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null; throw error; }
+    } catch (error) { if (['ENOENT', 'ENOTDIR', 'FILE_NOT_REGULAR', 'FILE_TOO_LARGE'].includes(error.code)) return null; throw error; }
   }
   // Workspace ownership comes from each declared workspace root, including
   // manifests in packages which do not repeat their parent's workspaces field.
@@ -210,7 +214,7 @@ export async function recheckNpmInputs(projectRoot, inputs, signal) {
     try {
       const parts = input.path.split('/');
       for (let index = 0; index < parts.length; index++) if ((await lstat(path.join(projectRoot, ...parts.slice(0, index + 1)))).isSymbolicLink()) throw new Error('Symbolic link');
-      if (sha256(await readFile(path.join(projectRoot, input.path), { signal })) !== input.hash) throw new Error('Content changed');
+      if (sha256(await readRegularFile(path.join(projectRoot, input.path), { maxBytes: MAX_BYTES, encoding: null })) !== input.hash) throw new Error('Content changed');
     } catch (error) {
       signal?.throwIfAborted();
       throw new Error(`Public package interface changed during architecture analysis: ${input.path}`, { cause: error });

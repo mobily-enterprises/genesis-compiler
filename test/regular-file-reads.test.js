@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { constants } from 'node:fs';
-import { mkdir, open, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import {
   inspectClaudeHooks, inspectOpenCodePlugin, inspectPassRun, inspectProject, inspectProjectFormat, inspectSkills, inspectSubsystems,
-  syncOpenCodePlugin,
+  listTemplates, syncOpenCodePlugin,
 } from '../src/index.js';
-import { ignoreManagedCopies } from '../src/index/agent-skills.js';
+import { ignoreManagedCopies, projectPackageName } from '../src/index/agent-skills.js';
 import { readBlueprint } from '../src/index/blueprint.js';
 import { breakStatus } from '../src/index/breaks.js';
 import { readClaudeSessionRender } from '../src/index/claude-session.js';
+import { inspectNpmPackages } from '../src/index/code-indexers/npm-packages.js';
 import { inspectCodexHooks } from '../src/index/codex-hooks.js';
 import { readCollaboration } from '../src/index/collaboration.js';
 import { readEngineering, selectEngineeringProfile } from '../src/index/engineering.js';
@@ -23,7 +25,7 @@ import { inspectVerification, writeVerification } from '../src/index/project-sta
 import { OPENCODE_PLUGIN_PATH } from '../src/index/paths.js';
 import { changedScreenshots, handoverScreenshots, listScreens } from '../src/index/screenshots.js';
 import { readStack } from '../src/index/stack.js';
-import { sha256 } from '../src/index/utils.js';
+import { readRegularFile, sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
 import { passProject } from './pass-helpers.js';
 
@@ -221,4 +223,42 @@ test('Genesis\'s other state in Git\'s directory and the agents\' hook files mus
     ['.gitignore', () => ignoreManagedCopies(root)],
   ]) await t.test(relative, () => refusesEach(root, relative, read, refused));
   assert.deepEqual(await inspectOpenCodePlugin({ projectRoot: root }), { status: 'current' });
+});
+
+test('package files read from node_modules and the project must be regular files', async (t) => {
+  const root = await testProject(t, { stack: [], stackPackages: ['editable-stack'] });
+  await writeFile(path.join(root, 'package.json'), '{ "name": "some-app" }\n');
+  for (const [relative, read, refused] of [
+    ['node_modules/editable-stack/package.json', () => readStack(root, { stackPackages: ['editable-stack'] }), refusedAs('STACK_PACKAGE_INVALID')],
+    ['node_modules/editable-stack/genesis.templates.json', () => listTemplates({ projectRoot: root, stackPackages: ['editable-stack'] })],
+    ['package.json', () => projectPackageName(root), async (read, how) => {
+      assert.equal(await read(), null, `package.json as ${how}`);
+    }],
+  ]) await t.test(relative, () => refusesEach(root, relative, read, refused));
+  assert.equal(await projectPackageName(root), 'some-app');
+});
+
+test('an npm declaration is read only as a regular file, and only up to its cap', async (t) => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-npm-reads-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const manifest = '{ "dependencies": {} }\n';
+  await writeFile(path.join(root, 'package.json'), manifest);
+  const discovery = { adapter: 'npm', packageRoot: 'node_modules', manifests: ['package.json', 'huge/package.json'] };
+  const files = [{ path: 'package.json', hash: sha256(manifest), mode: 0o100644 }];
+  const unavailable = async () => (await inspectNpmPackages({ projectRoot: root, discovery, files })).diagnostics
+    .filter(({ code }) => code === 'NPM_MANIFEST_UNAVAILABLE').map(({ path: file }) => file);
+  await refusesEach(root, 'package.json', unavailable, async (read, how) => {
+    assert.deepEqual(await read(), ['package.json'], `package.json as ${how}`);
+  });
+  assert.deepEqual(await unavailable(), []);
+  // A declaration far past the cap, sparse so it takes no disk, is never read whole.
+  await mkdir(path.join(root, 'huge'));
+  const huge = await open(path.join(root, 'huge/package.json'), 'w');
+  await huge.truncate(3 * 1024 ** 3);
+  await huge.close();
+  files.push({ path: 'huge/package.json', hash: sha256(''), mode: 0o100644 });
+  assert.deepEqual(await unavailable(), ['huge/package.json']);
+  await writeFile(path.join(root, 'small'), '0123456789');
+  assert.equal(await readRegularFile(path.join(root, 'small'), { maxBytes: 10 }), '0123456789');
+  await assert.rejects(readRegularFile(path.join(root, 'small'), { maxBytes: 9 }), { code: 'FILE_TOO_LARGE' });
 });

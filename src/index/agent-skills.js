@@ -288,7 +288,7 @@ async function packageDirectory(packageName, resolveFrom = null) {
   for (const modulesRoot of [...new Set(roots)]) {
     const manifest = path.join(modulesRoot, packageName, 'package.json');
     try {
-      const value = JSON.parse(await readFile(manifest, 'utf8'));
+      const value = JSON.parse(await readRegularFile(manifest));
       if (value?.name === packageName) return path.dirname(manifest);
     } catch (error) {
       if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) {
@@ -339,9 +339,9 @@ async function projectGenesisRoot(projectRoot) {
  */
 export async function projectPackageName(projectRoot) {
   try {
-    return JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8'))?.name ?? null;
+    return JSON.parse(await readRegularFile(path.join(projectRoot, 'package.json')))?.name ?? null;
   } catch (error) {
-    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR'].includes(error?.code)) return null;
+    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR', 'FILE_NOT_REGULAR'].includes(error?.code)) return null;
     throw error;
   }
 }
@@ -435,9 +435,9 @@ async function servingGenesisVersion(projectRoot) {
   const { root } = await projectGenesis({ projectRoot });
   let version;
   try {
-    ({ version } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')));
+    ({ version } = JSON.parse(await readRegularFile(path.join(root, 'package.json'))));
   } catch (error) {
-    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR'].includes(error?.code)) return null;
+    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR', 'FILE_NOT_REGULAR'].includes(error?.code)) return null;
     throw error;
   }
   return typeof version === 'string' && VERSION.test(version) ? version : null;
