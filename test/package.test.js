@@ -212,3 +212,19 @@ test('workflow scripts take no ${{ }} expression into their source', async () =>
     }
   }
 });
+
+// Both workflows took their actions by tag, which the action's owner (or whoever takes over its repository) can move
+// to other code. Each is now its full commit SHA, the exact tag in a comment; the release tool Publish fetches at run
+// time is an exact version (npm never republishes one).
+test('workflows pin every action to a commit SHA and the release tool to an exact version', async () => {
+  const found = await workflows();
+  for (const [name, { text, steps }] of Object.entries(found)) {
+    for (const step of steps) {
+      if (step.uses !== undefined) assert.match(step.uses, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/u, `${name}: ${step.uses} is not pinned to a commit SHA`);
+    }
+    for (const [line] of text.matchAll(/^.*\buses:.*$/gmu)) assert.match(line, /@[0-9a-f]{40} # v\d+\.\d+\.\d+$/u, `${name}: ${line.trim()} names no exact tag`);
+  }
+  const npx = [...found['publish.yml'].text.matchAll(/\bnpx\b[^\n)]*/gu)].map(([call]) => call);
+  assert.ok(npx.length > 0);
+  for (const call of npx) assert.match(call, /^npx --yes @?[\w./-]+@\d+\.\d+\.\d+ /u, `publish.yml: ${call} is not an exact version`);
+});
