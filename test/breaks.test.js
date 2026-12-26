@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { mkdir, open, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -286,6 +286,56 @@ test('a break or a revert never writes through a link to outside the project', a
   await writeFile(path.join(root, '.git/genesis/passes/breaks.json'), JSON.stringify({ applied: [planted] }));
   await assert.rejects(revertBreak({ projectRoot: root, id: 'planted' }), { code: 'BREAK_INVALID', message: /outside the project/u });
   assert.equal(await readFile(path.join(outside, 'app.conf'), 'utf8'), 'SECRET=0\n');
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, [planted]);
+});
+
+// Writes `content` once to the FIFO `fifo` when a reader has it open, so a read that waits on it ends rather than hangs;
+// the returned stop ends the trying, as a read that refused the FIFO never opens it.
+function feedOnce(fifo, content) {
+  let stopped = false;
+  const fed = (async () => {
+    while (!stopped) {
+      const handle = await open(fifo, constants.O_WRONLY | constants.O_NONBLOCK).catch((error) => {
+        if (error.code === 'ENXIO') return null;
+        throw error;
+      });
+      if (handle) {
+        // A reader that refused the FIFO may have closed it already.
+        try { await handle.write(content); } catch (error) {
+          if (!['EPIPE', 'EAGAIN'].includes(error.code)) throw error;
+        } finally { await handle.close(); }
+        return;
+      }
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+    }
+  })();
+  return () => { stopped = true; return fed; };
+}
+
+// 26 Dec 2026 (security pass review): the break's file was read with a plain read while the lock was held, so a FIFO
+// there hung the break, every other agent's waited on the lock, and a killed process left it behind.
+test('a break or a revert refuses a file that is no regular file, without waiting on it, and frees the lock', { skip: process.platform === 'win32' && 'FIFOs are POSIX' }, async (t) => {
+  const root = await testProject(t, { files: { 'src/access.js': SOURCE } });
+  const fifo = path.join(root, 'src/pipe.js');
+  const lock = path.join(root, '.git/genesis/passes/breaks.lock');
+  await promisify(execFile)('mkfifo', [fifo]);
+  const refused = async (work) => {
+    // Fed text holding neither the find nor the replace text, so a read that waited ends refused without writing.
+    const stop = feedOnce(fifo, 'unrelated\n');
+    try {
+      await assert.rejects(work(), (error) => {
+        assert.equal(error.code, 'BREAK_INVALID', error.message);
+        assert.match(error.message, /"src\/pipe\.js" is not a regular file/u);
+        return true;
+      });
+    } finally { await stop(); }
+    assert.equal(existsSync(lock), false);
+  };
+  await refused(() => applyBreak({ projectRoot: root, pass: 'security-pass', id: 'pipe', file: 'src/pipe.js', find: OWNER_CHECK.find, replace: OWNER_CHECK.replace }));
+  assert.deepEqual((await breakStatus({ projectRoot: root })).applied, []);
+  const planted = { id: 'pipe', pass: 'security-pass', file: 'src/pipe.js', find: OWNER_CHECK.find, replace: OWNER_CHECK.replace, appliedAt: '2026-12-26T00:00:00Z' };
+  await writeFile(path.join(root, '.git/genesis/passes/breaks.json'), JSON.stringify({ applied: [planted] }));
+  await refused(() => revertBreak({ projectRoot: root, id: 'pipe' }));
   assert.deepEqual((await breakStatus({ projectRoot: root })).applied, [planted]);
 });
 

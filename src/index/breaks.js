@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -58,15 +58,25 @@ function projectPath(root, file) {
 }
 
 // A break's file, refused when it lies outside the project once the links on its way are followed: a link in the
-// project, committed or not (`vendor -> /elsewhere`), would lead the swap's write there. One not there yet passes, and
-// its read fails as before.
+// project, committed or not (`vendor -> /elsewhere`), would lead the swap's write there. Returned with its links
+// followed, so a link to a file in the project is read and written as that file. One not there yet passes, and its read
+// fails as before.
 async function projectFile(root, file) {
   const location = projectPath(root, file);
   const target = await realpath(location).catch(() => null);
   if (target && !within(await realpath(root), target)) {
     fail('BREAK_INVALID', `A break's file lies outside the project through a link: ${JSON.stringify(file)}; a break swaps text only in the project's own files.`);
   }
-  return location;
+  return target ?? location;
+}
+
+// A break's text, read while the lock is held only from a regular file: a FIFO there would hang the read, and with it
+// every other agent waiting on the lock.
+async function breakText(location, file) {
+  try { return await readRegularFile(location); } catch (error) {
+    if (error?.code === 'FILE_NOT_REGULAR') fail('BREAK_INVALID', `A break's file ${JSON.stringify(file)} is not a regular file; a break swaps text only in one.`);
+    throw error;
+  }
 }
 
 /**
@@ -88,7 +98,7 @@ export async function applyBreak({ projectRoot, rootMode = 'repository', pass, i
     if (register.applied.some((entry) => entry.id === id)) fail('BREAK_INVALID', `A break named ${id} is already applied.`);
     const holder = register.applied.find((entry) => entry.pass !== pass);
     if (holder) fail('BREAK_LOCKED', `${holder.pass} holds the break lock with ${holder.id} in ${holder.file}; wait until it reverts.`);
-    const text = await readFile(location, 'utf8');
+    const text = await breakText(location, file);
     const found = occurrences(text, find);
     if (found !== 1) fail('BREAK_MATCH', `The find text occurs ${found} times in ${file}; a break swaps text that occurs exactly once.`);
     if (occurrences(text, replace) !== 0) fail('BREAK_MATCH', `The replace text already occurs in ${file}; choose text the revert can find exactly once.`);
@@ -111,7 +121,7 @@ export async function revertBreak({ projectRoot, rootMode = 'repository', id } =
     const entry = register.applied.find((candidate) => candidate.id === id);
     if (!entry) fail('BREAK_UNKNOWN', `No break named ${JSON.stringify(id)} is applied.`);
     const location = await projectFile(root, entry.file);
-    const text = await readFile(location, 'utf8');
+    const text = await breakText(location, entry.file);
     const found = occurrences(text, entry.replace);
     // Recorded but never written (stopped between the two): the find text is still there once, so only the record goes.
     const unwritten = found === 0 && occurrences(text, entry.find) === 1;
