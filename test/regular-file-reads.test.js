@@ -5,24 +5,34 @@ import { mkdir, open, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path';
 import test from 'node:test';
 
-import { inspectPassRun, inspectProject, inspectProjectFormat, inspectSubsystems } from '../src/index.js';
+import {
+  inspectClaudeHooks, inspectOpenCodePlugin, inspectPassRun, inspectProject, inspectProjectFormat, inspectSkills, inspectSubsystems,
+  syncOpenCodePlugin,
+} from '../src/index.js';
+import { ignoreManagedCopies } from '../src/index/agent-skills.js';
 import { readBlueprint } from '../src/index/blueprint.js';
+import { breakStatus } from '../src/index/breaks.js';
+import { readClaudeSessionRender } from '../src/index/claude-session.js';
+import { inspectCodexHooks } from '../src/index/codex-hooks.js';
 import { readCollaboration } from '../src/index/collaboration.js';
 import { readEngineering, selectEngineeringProfile } from '../src/index/engineering.js';
 import { inspectPassRecord } from '../src/index/pass-record.js';
 import { startPass } from '../src/index/pass-start.js';
 import { appendFinding, appendLedger, appendTicks, passStatus, runFolder, writeQueue } from '../src/index/pass-state.js';
 import { inspectVerification, writeVerification } from '../src/index/project-state.js';
+import { OPENCODE_PLUGIN_PATH } from '../src/index/paths.js';
+import { changedScreenshots, handoverScreenshots, listScreens } from '../src/index/screenshots.js';
 import { readStack } from '../src/index/stack.js';
+import { sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
 import { passProject } from './pass-helpers.js';
 
 // Files Genesis reads from a working tree an agent can write, refused unless each is a regular file: a FIFO would hang
 // the read until something writes to it, and a link would read whatever it points at.
 
-// Once a reader has `fifo` open, opens it for writing, writes `content` and closes it, so a read that waits on it ends,
-// having read what the writer chose; the returned stop ends the trying, as a reader that refused the FIFO leaves no one
-// to open it for.
+// Each time a reader has `fifo` open, opens it for writing, writes `content` and closes it, so a read that waits on it
+// ends, having read what the writer chose, however many reads there are; the returned stop ends the trying, as a reader
+// that refused the FIFO leaves no one to open it for.
 function feedWhenRead(fifo, content) {
   let stopped = false;
   const fed = (async () => {
@@ -36,13 +46,21 @@ function feedWhenRead(fifo, content) {
         continue;
       }
       try { await handle.write(content); } catch (error) {
-        if (error.code !== 'EPIPE') throw error;
+        if (!['EPIPE', 'EAGAIN'].includes(error.code)) throw error;
       } finally { await handle.close(); }
-      return;
+      // The reader reads to the end before a next one comes, so the next is not fed while this one still reads.
+      await new Promise((resolve) => { setTimeout(resolve, 200); });
     }
   })();
   return () => { stopped = true; return fed; };
 }
+
+// The read refused with `code`, its message saying the file is no regular file.
+const refusedAs = (code) => (read, how) => assert.rejects(read(), (error) => {
+  assert.equal(error.code, code, `as ${how}: ${error.message}`);
+  assert.match(error.message, /not a regular file/u);
+  return true;
+});
 
 // The read refused as no regular file, the message naming `relative`.
 const notRegular = (relative) => (read, how) => assert.rejects(read(), (error) => {
@@ -170,4 +188,37 @@ test('a pass\'s state lines are never appended through a link or to a FIFO', asy
   try {
     await assert.rejects(appendLedger(folder, [{ path: 'src/a.js', state: 'unread', info: '' }]), { code: 'FILE_NOT_REGULAR' });
   } finally { await reader.close(); }
+});
+
+test('Genesis\'s other state in Git\'s directory and the agents\' hook files must be regular files', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await syncOpenCodePlugin({ projectRoot: root });
+  await mkdir(path.join(root, '.git/genesis/passes/screens'), { recursive: true });
+  await writeFile(path.join(root, '.git/genesis/passes/breaks.json'), '{ "applied": [] }\n');
+  await writeFile(path.join(root, '.git/genesis/passes/screens/screens.json'), '{ "screens": [] }\n');
+  await writeFile(path.join(root, '.git/genesis/passes/screens/index.json'), '{ "shots": {} }\n');
+  await writeFile(path.join(root, '.git/genesis/passes/master-pass.md'), '# Master pass\n\n## Steps\n\nPass: deslop\n');
+  await mkdir(path.join(root, '.claude'), { recursive: true });
+  await writeFile(path.join(root, '.claude/settings.json'), '{}\n');
+  await mkdir(path.join(root, '.codex'), { recursive: true });
+  await writeFile(path.join(root, '.codex/hooks.json'), '{}\n');
+  await writeFile(path.join(root, '.git/genesis/claude-render.json'), JSON.stringify({ renderedAt: Date.now(), text: 'x', hash: sha256('x'), hostCharacters: 0 }));
+  const render = path.join(root, '.git/genesis/claude-render.json');
+  for (const [relative, read, refused] of [
+    ['.git/genesis/passes/breaks.json', () => breakStatus({ projectRoot: root })],
+    ['.git/genesis/passes/screens/screens.json', () => listScreens({ projectRoot: root })],
+    ['.git/genesis/passes/screens/index.json', () => changedScreenshots({ projectRoot: root, pass: 'deslop' })],
+    ['.git/genesis/passes/master-pass.md', () => handoverScreenshots({ projectRoot: root, pass: 'deslop' })],
+    ['.git/genesis/claude-render.json', () => readClaudeSessionRender(render, { since: 0, waitMs: 0 }), async (read, how) => {
+      assert.deepEqual(await read(), { status: 'mismatch' }, `the render as ${how}`);
+    }],
+    ['.agents/skills/.genesis-managed.json', () => inspectSkills({ projectRoot: root }), refusedAs('AGENT_SKILLS_MANIFEST_INVALID')],
+    ['.claude/settings.json', () => inspectClaudeHooks({ projectRoot: root }), refusedAs('CLAUDE_SETTINGS_INVALID')],
+    ['.codex/hooks.json', () => inspectCodexHooks({ projectRoot: root }), refusedAs('CODEX_HOOKS_INVALID')],
+    [OPENCODE_PLUGIN_PATH, () => inspectOpenCodePlugin({ projectRoot: root }), async (read, how) => {
+      assert.deepEqual(await read(), { status: 'outdated' }, `the plugin as ${how}`);
+    }],
+    ['.gitignore', () => ignoreManagedCopies(root)],
+  ]) await t.test(relative, () => refusesEach(root, relative, read, refused));
+  assert.deepEqual(await inspectOpenCodePlugin({ projectRoot: root }), { status: 'current' });
 });

@@ -7,7 +7,7 @@ import { inspectionRoot } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
 import { loggedPassRun } from './pass-run-log.js';
 import { runGitText, runProcess } from './process.js';
-import { writeFileAtomic } from './utils.js';
+import { readRegularFile, writeFileAtomic } from './utils.js';
 
 // A pass's screenshots of a committed state are kept in Git's own directory, never committed, and named after the
 // commit they show, so a later pass reuses a picture only while HEAD is that commit and the tree is clean. A picture of
@@ -70,7 +70,7 @@ const now = () => new Date().toISOString().replace(/\.\d{3}Z$/u, 'Z');
 
 async function readJson(file, empty) {
   try {
-    return JSON.parse(await readFile(file, 'utf8'));
+    return JSON.parse(await readRegularFile(file));
   } catch (error) {
     if (error?.code === 'ENOENT') return empty;
     throw error;
@@ -336,7 +336,7 @@ async function ledgerReasons(root, rootMode, pass) {
   const ledger = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/passes/master-pass.md']));
   let text;
   try {
-    text = await readFile(ledger, 'utf8');
+    text = await readRegularFile(ledger);
   } catch (error) {
     if (error?.code === 'ENOENT') return [];
     throw error;

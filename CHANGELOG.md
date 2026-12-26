@@ -22,6 +22,14 @@
   `<pass>-<YYYYMMDD>T<HHMMSS>Z`, is refused with `PASS_STATE_INVALID` before
   finish or abandon could move the run elsewhere, and `pass start` refuses a
   pass folder that is a link rather than remove what it points at.
+- Genesis's other files in Git's directory (the break register, the screen
+  list and screenshot index, the Master pass ledger, the Claude session
+  render) and the files it reads back in the project (the managed skills
+  manifest, `.gitignore`, `.claude/settings.json`, `.codex/hooks.json`, the
+  OpenCode plugin) are read only as regular files. A FIFO or link there is
+  refused with `FILE_NOT_REGULAR`, or answered as each caller answers a file
+  it cannot use: an invalid skills manifest, Claude settings or Codex hooks, a
+  render that does not match, an outdated OpenCode plugin.
 
 ## 1.11.1
 

@@ -1,10 +1,9 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
 import { classifyProjectKind } from './project-files.js';
-import { writeFileAtomic } from './utils.js';
+import { readRegularFile, writeFileAtomic } from './utils.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { genesisHookCommand as hookCommand, genesisHookWindowsCommand } from './hook-command.js';
 
@@ -69,7 +68,7 @@ function removeGenesisProjectHooks(hooks) {
 
 async function installedHooksSource(location) {
   try {
-    const source = await readFile(location, 'utf8');
+    const source = await readRegularFile(location);
     const value = JSON.parse(source);
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('expected an object');
     if (value.hooks !== undefined && (!value.hooks || typeof value.hooks !== 'object' || Array.isArray(value.hooks))) {

@@ -13,7 +13,7 @@ import { inspectOpenCodePlugin, installOpenCodePlugin } from './opencode-plugin.
 import { MASTER_PASS, PASSES } from './passes.js';
 import { OPENCODE_PLUGIN_PATH } from './paths.js';
 import { runGit } from './process.js';
-import { isAtomicTemporary, sha256, stableJson, writeFileAtomic } from './utils.js';
+import { isAtomicTemporary, readRegularFile, sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -479,7 +479,7 @@ function newerGenesisDiagnostic(written, running) {
 async function readManifest(projectRoot) {
   const location = path.join(projectRoot, MANIFEST_PATH);
   let value;
-  try { value = JSON.parse(await readFile(location, 'utf8')); } catch (error) {
+  try { value = JSON.parse(await readRegularFile(location)); } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) {
       return { location, value: { schemaVersion: MANIFEST_VERSION, skills: {} } };
     }
@@ -655,7 +655,7 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
   if (running) manifest.value.genesisVersion = running;
   const rendered = stableJson(manifest.value);
   let previous = null;
-  try { previous = await readFile(manifest.location, 'utf8'); } catch (error) {
+  try { previous = await readRegularFile(manifest.location); } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
   }
   if (rendered !== previous) {
@@ -690,7 +690,7 @@ export async function syncManagedCopies({ projectRoot, stack } = {}) {
 export async function ignoreManagedCopies(projectRoot) {
   const location = path.join(projectRoot, '.gitignore');
   let source = '';
-  try { source = await readFile(location, 'utf8'); } catch (error) {
+  try { source = await readRegularFile(location); } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
   }
   const present = new Set(source.split(/\r?\n/u).map((line) => line.trim()));
