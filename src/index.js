@@ -302,6 +302,14 @@ export {
   screenshotPath, takeScreenshots,
 } from './index/screenshots.js';
 export { inspectProjectPassRun as inspectPassRun, logPassRunEvent, PASS_RUN_SCHEMA } from './index/pass-run-log.js';
+export { startPass } from './index/pass-start.js';
+export { passStatus } from './index/pass-state.js';
+export { setPassFiles, tickPassFiles } from './index/pass-files.js';
+export { addPassFinding, checkPassFinding, dismissPassFinding } from './index/pass-findings.js';
+export { writePassStep } from './index/pass-steps.js';
+export { passReviewPrompt, verifyPass } from './index/pass-verify.js';
+export { abandonPass, finishPass } from './index/pass-finish.js';
+export { passQueue, passQueueAdd, passQueueClear, passQueueNext } from './index/pass-queue.js';
 export { inspectOpenCodePlugin, installOpenCodePlugin as syncOpenCodePlugin } from './index/opencode-plugin.js';
 
 export { ARCHITECTURE_OBSERVATIONS_SCHEMA, validateArchitectureObservations, connectArchitectureObservations, mergeArchitectureObservations } from './index/architecture-observations.js';
