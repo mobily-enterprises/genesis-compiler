@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- `genesis pass` runs a pass as its own procedure, with Genesis alone: `pass
+  start` writes the run's ledger in Git's own directory (`--state-dir`,
+  `$GENESIS_PASS_STATE_DIR`), `tick`, `add` and `leave-out` keep it, `fix add`,
+  `fix check` and `fix dismiss` prove each finding red then green, and the steps
+  run in order (started, read, fixed, `review` and `step reviewed`, `verify`,
+  `finish`); `finish` refuses `PASS_STEPS_MISSING` until every step holds, then
+  records the pass as `passes done <pass> --commit` does and starts the next
+  item of `pass queue`. Every command takes `--json`, exits 2 on a refusal and
+  changes nothing then; a host may set `GENESIS_PASS_COMMAND` for its own
+  command. It is additive: nothing changes for an existing host until it
+  switches, and `passes done` still records by hand. See docs/passes.md.
+- `PASS LEDGER`, `PASS REPORT`, the Master pass prompt and every pass skill
+  name the pass's own steps instead of a host's plan: the run starts and ticks
+  through `genesis pass` (or the host's `GENESIS_PASS_COMMAND`), its checklist
+  is its own checklist file, its review is its reviewed step, and it records
+  itself only with `pass finish`; the Master pass queues its passes, and the UI
+  masterclass pass runs as its own run rather than one plan. Projects pick the
+  skills up at their next `genesis skills sync` or session start.
 - Engineering requirements now refuse Markdown heading lines outside fenced
   code blocks, as collaboration requirements do, and both accept a `#` line
   inside a code block: a `genesis/engineering.md` whose requirements hold such
