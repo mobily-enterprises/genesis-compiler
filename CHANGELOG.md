@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `genesis pass finish` records a pass with its done commit, the `HEAD` it was
+  verified on, as `passes done <pass> --at <HEAD> --commit` does, so the entry
+  is `{ commit, lastRun }` rather than only its time. The finished marker, the
+  queue item and the answer carry `doneCommit` beside `recordCommit`, and a
+  `verify: end` queue records the Master pass with each pass at its done commit
+  (an item a queue finished before keeps its record commit). A run started in
+  the same second as one already in `done/` no longer fails its move with
+  ENOTEMPTY: it goes to `done/<runId>-2/`.
+- `genesis pass fix add --kind coverage --break <patch>` refuses
+  `PASS_FIX_BREAK_TOUCHES_TESTS` only when the break changes one of the
+  fix's named `--test` files. A break of a file under the Stack's
+  `## Test locations` that the named tests check (a proof script or helper)
+  is the protected source and is accepted.
+
 - The Deslop and Test pass lenses no longer add a checklist item per file
   (the pass's ledger lists the files), and a pass run since a commit reports
   how many changed ranges it read with their context. The Master pass counts

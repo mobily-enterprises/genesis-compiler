@@ -63,10 +63,14 @@ test('a verify: end queue whose every pass finished records the Master pass with
   await passQueueNext(at);
   await readFixReview(at, root);
   await verifiedByHost(at, root);
+  const done = await git(root, ['rev-parse', 'HEAD']);
   const finished = await finishPass(at);
   const added = JSON.parse(await readFile(path.join(root, 'genesis/passes-added.json'), 'utf8'));
   assert.deepEqual(added['master-pass'].passes, ['review']);
-  assert.equal(added['master-pass'].commit, finished.recordCommit);
+  // 27 Dec 2026: each pass, and the Master pass with them, counts from the commit the pass was verified on.
+  assert.equal(finished.doneCommit, done);
+  assert.equal(added['master-pass'].commit, done);
+  assert.equal(added.review.commit, done);
   assert.match(await git(root, ['log', '-1', '--format=%s']), /^Pass finished: Master pass/u);
 });
 
@@ -94,8 +98,11 @@ test('a Save that rewrites a finished pass\'s record commit, and the next run\'s
   assert.equal(last.recorded, true);
   const added = JSON.parse(await readFile(path.join(root, 'genesis/passes-added.json'), 'utf8'));
   assert.deepEqual(added['master-pass'].passes, ['review', 'deslop']);
-  assert.equal(added['master-pass'].commit, last.recordCommit);
-  assert.equal(added.review.commit, saved);
-  assert.equal(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')).deslop.commit, last.recordCommit);
+  // 27 Dec 2026: each pass counts from its done commit, the commit it was verified on: the review's is the saved
+  // version it ran on, still in HEAD's history; the Master pass's is the last pass's.
+  assert.equal(first.doneCommit, base);
+  assert.equal(added['master-pass'].commit, last.doneCommit);
+  assert.equal(added.review.commit, base);
+  assert.equal(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')).deslop.commit, last.doneCommit);
   assert.match(await git(root, ['log', '-1', '--format=%s']), /^Pass finished: Master pass/u);
 });

@@ -381,7 +381,8 @@ is a finding too, since it lets the next slowdown pass unseen.
      tree (revert the guard, invert the condition, drop the check), saving
      `git diff -- <source files>` to a file outside the tree's tracked files
      (the pass's folder), and restoring the source; the patch must apply to
-     the commit that adds the test and change no test file. The check applies
+     the commit that adds the test and change none of the fix's named test
+     files. The check applies
      it in a copy, where the test must fail, and runs the test without it,
      where it must pass.
 2. `--kind harness`: a harness, speed or isolation change keeps the same tests

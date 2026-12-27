@@ -8,7 +8,6 @@ import {
 } from './pass-state.js';
 import { gitOrEmpty, runGit, runPassingOutput } from './process.js';
 import { readStack } from './stack.js';
-import { inspectProjectTests, atTestLocation } from './test-locations.js';
 import { sha256 } from './utils.js';
 import {
   FAILING_KEPT, namedResults, readTestReport, resolveTestCommand, testRun,
@@ -48,19 +47,18 @@ function patchFiles(text) {
 
 const breakFile = (folder, n) => path.join(folder, 'breaks', `${n}.patch`);
 
-// A coverage finding's break, read from `file`: refused when it is no patch or touches a test file, a test of the
-// finding's or any file under the Stack's `## Test locations`.
-async function readBreak(root, file, tests, stackPackages) {
+// A coverage finding's break, read from `file`: refused when it is no patch or touches one of the finding's tests. Any
+// other file is the source the tests protect, even one under the Stack's `## Test locations` (a proof script or helper).
+async function readBreak(root, file, tests) {
   let text;
   try { text = await readFile(path.resolve(root, file), 'utf8'); } catch {
     refuse('PASS_FIX_BREAK_INVALID', `--break ${file} is no file Genesis can read; give the patch that breaks the protected source.`);
   }
   const files = patchFiles(text);
   if (files.length === 0) refuse('PASS_FIX_BREAK_INVALID', `--break ${file} is no patch: it changes no file (write it with git diff).`);
-  const { locations } = await inspectProjectTests({ projectRoot: root, stackPackages });
-  const touched = files.filter((changed) => tests.includes(changed) || atTestLocation(locations, changed));
+  const touched = files.filter((changed) => tests.includes(changed));
   if (touched.length > 0) {
-    refuse('PASS_FIX_BREAK_TOUCHES_TESTS', `--break ${file} changes ${touched.join(', ')}, a test file; a break changes only the source the tests protect.`, { files: touched });
+    refuse('PASS_FIX_BREAK_TOUCHES_TESTS', `--break ${file} changes ${touched.join(', ')}, one of the finding's tests; a break changes only the source the tests protect.`, { files: touched });
   }
   return { text, files };
 }
@@ -72,7 +70,7 @@ async function readBreak(root, file, tests, stackPackages) {
  * @returns {Promise<{ n: number }>} the finding's number, one more than the run's highest
  */
 export async function addPassFinding({
-  pass = null, summary, tests, files = [], kind = 'behaviour', breakPatch = null, stackPackages = [], ...options
+  pass = null, summary, tests, files = [], kind = 'behaviour', breakPatch = null, ...options
 } = {}) {
   const { root, stateRoot } = await passContext(options);
   const { folder } = await openRun(stateRoot, pass);
@@ -85,7 +83,7 @@ export async function addPassFinding({
     refuse('PASS_FIX_BREAK_REQUIRED', 'A coverage finding needs --break <patch>: the patch that breaks the source its tests protect, so they are seen to fail.');
   }
   if (kind !== 'coverage' && given) refuse('PASS_FIX_BREAK_INVALID', `--break proves a coverage finding, not a ${kind} one.`);
-  const broken = kind === 'coverage' ? await readBreak(root, breakPatch, tests, stackPackages) : null;
+  const broken = kind === 'coverage' ? await readBreak(root, breakPatch, tests) : null;
   const n = Math.max(0, ...(await readFindings(folder)).keys()) + 1;
   const finding = { n, summary, files, tests, kind, state: 'open' };
   if (broken) {

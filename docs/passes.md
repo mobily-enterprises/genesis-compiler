@@ -296,10 +296,15 @@ newer commits.
 `pass finish` refuses with `PASS_STEPS_MISSING` unless markers 1 to 5 hold,
 nothing waits, no finding is open, `genesis break status` is empty, the tree is
 clean and the tree hash `verified` recorded equals the current one. Then it
-writes the pass record exactly as `genesis passes done <pass> --commit` does
-(see [The pass record](#the-pass-record)), in a commit of its own, `Pass
-finished: <title> at <short>`, moves the run to `done/`, and, unless
-`--no-next`, starts the queue's next item.
+writes the pass record exactly as `genesis passes done <pass> --at <HEAD>
+--commit` does (see [The pass record](#the-pass-record)): the entry names the
+done commit, the `HEAD` the pass was verified on, as `commit`, and is committed
+in a commit of its own, `Pass finished: <title> at <short>`. It moves the run
+to `done/<runId>/` (`done/<runId>-2/` and so on when an earlier run started in
+the same second holds that name), keeps `doneCommit` and `recordCommit` on the
+finished marker and the queue item, and, unless `--no-next`, starts the queue's
+next item. A `verify: end` queue's last finish records the Master pass with
+each pass at its done commit.
 
 ### Commands
 
@@ -397,8 +402,10 @@ kind, as every finding was before kinds, reads as `behaviour`.
 - **coverage:** a new test for behaviour that already works, which can never
   be red on the parent. `--break <patch>` gives the break: a patch (`git diff`
   of the protected source, reverted or mutated) that names the source the
-  tests protect. It must change no test file: none of the finding's tests and
-  nothing under the Stack's `## Test locations` (`PASS_FIX_BREAK_TOUCHES_TESTS`).
+  tests protect. It must change none of the finding's tests
+  (`PASS_FIX_BREAK_TOUCHES_TESTS`); any other file is source it may break,
+  even one under the Stack's `## Test locations` (a proof script or helper
+  the tests check).
   `fix add` keeps the patch in the run (`breaks/<n>.patch`) and records its
   digest and files (`"break": { "sha256": "sha256:…", "files": [...] }`).
   `fix check` applies it to the fix commit in a throwaway copy, where it must

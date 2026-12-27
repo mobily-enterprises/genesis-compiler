@@ -241,7 +241,7 @@ async function breakPatch(root, file, text) {
   return saved;
 }
 
-test('a finding has a kind, behaviour by default; a coverage finding needs a break that changes no test file', async (t) => {
+test('a finding has a kind, behaviour by default; a coverage finding needs a break that changes none of its tests', async (t) => {
   const project = await passProject(t, { 'src/a.js': 'export const a = 2;\n', 'test/helper.js': 'export const h = 1;\n' }, {
     sections: [{ name: 'Test locations', lines: ['- `test/`'] }],
   });
@@ -256,24 +256,34 @@ test('a finding has a kind, behaviour by default; a coverage finding needs a bre
   await assert.rejects(addPassFinding({ ...finding, kind: 'coverage', breakPatch: path.join(root, 'none.patch') }), refused('PASS_FIX_BREAK_INVALID'));
   await writeFile(path.join(root, '.git/empty.patch'), 'not a patch\n');
   await assert.rejects(addPassFinding({ ...finding, kind: 'coverage', breakPatch: path.join(root, '.git/empty.patch') }), refused('PASS_FIX_BREAK_INVALID'));
-  // A break of a test file, the finding's own or any under the Stack's Test locations, breaks the test, not the source.
+  // A break of one of the finding's tests breaks the test, not the source, alone or beside another file.
   await writeFile(path.join(root, 'test/a.test.mjs'), A_TEST);
   await commitAll(root, 'A test');
   const ofTest = await breakPatch(root, 'test/a.test.mjs', A_TEST.replace('2', '1'));
   const ofHelper = await breakPatch(root, 'test/helper.js', 'export const h = 2;\n');
-  for (const patch of [ofTest, ofHelper]) {
-    await assert.rejects(addPassFinding({ ...finding, kind: 'coverage', breakPatch: patch }), refused('PASS_FIX_BREAK_TOUCHES_TESTS'));
+  const ofBoth = path.join(root, '.git/both.patch');
+  await writeFile(ofBoth, `${await readFile(ofHelper, 'utf8')}${await readFile(ofTest, 'utf8')}`);
+  for (const patch of [ofTest, ofBoth]) {
+    await assert.rejects(addPassFinding({ ...finding, kind: 'coverage', breakPatch: patch }), (error) => {
+      refused('PASS_FIX_BREAK_TOUCHES_TESTS')(error);
+      assert.deepEqual(error.details, { files: ['test/a.test.mjs'] }, 'it names only the finding\'s tests');
+      return true;
+    });
   }
   assert.equal(await readFile(path.join(folder, 'findings.jsonl'), 'utf8').catch(() => ''), '', 'a refusal writes nothing');
 
   assert.deepEqual(await addPassFinding(finding), { n: 1 });
   assert.deepEqual(await addPassFinding({ ...finding, kind: 'harness' }), { n: 2 });
   assert.deepEqual(await addPassFinding({ ...finding, kind: 'coverage', breakPatch: source }), { n: 3 });
+  // A file under the Stack's Test locations that is none of the finding's tests (a helper or proof script the tests
+  // check) is the protected source, so its break is accepted.
+  assert.deepEqual(await addPassFinding({ ...finding, kind: 'coverage', breakPatch: ofHelper }), { n: 4 });
   const lines = await findingLines(folder);
-  assert.deepEqual(lines.map(({ kind }) => kind), ['behaviour', 'harness', 'coverage']);
+  assert.deepEqual(lines.map(({ kind }) => kind), ['behaviour', 'harness', 'coverage', 'coverage']);
   const text = await readFile(source, 'utf8');
   assert.deepEqual(lines[2].break, { sha256: `sha256:${createHash('sha256').update(text).digest('hex')}`, files: ['src/a.js'] });
   assert.equal(await readFile(path.join(folder, 'breaks/3.patch'), 'utf8'), text, 'the run keeps the break it recorded');
+  assert.deepEqual(lines[3].break.files, ['test/helper.js']);
 });
 
 test('coverage: the break laid on the fix makes the new test fail, and without it the test passes', async (t) => {

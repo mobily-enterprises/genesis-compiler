@@ -43,10 +43,13 @@ verified while it passed on HEAD with the code's current hash (or, in a
 `verify: end` queue, a checkpoint at HEAD for every pass but the last). Each
 needs the one before. `finish` refuses `PASS_STEPS_MISSING` until all hold, no
 break is applied and the tree is clean, at any size; it then records the pass
-as `passes done <pass> --commit` does, but only for the pass's own run (whole,
-or since its recorded commit), moves the run to `done/`, marks its queue item
-and starts the next one. A `verify: end` queue whose every pass finished also
-records the Master pass, each pass at its record commit.
+as `passes done <pass> --at <HEAD> --commit` does, its entry naming the done
+commit the pass was verified on, but only for the pass's own run (whole, or
+since its recorded commit), moves the run to `done/` (a run started in the same
+second as one already there gets a numbered folder), marks its queue item with
+its done and record commits and starts the next one. A `verify: end` queue
+whose every pass finished also records the Master pass, each pass at its done
+commit.
 
 A fix check proves a finding red then green: the test fails in a copy of the
 fix commit's parent with the commit's test files laid on, and passes at the

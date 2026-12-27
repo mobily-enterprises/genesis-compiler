@@ -108,8 +108,8 @@ The checklist and its evidence
   naming the test files that prove it and the files it changes, and its kind:
   `--kind behaviour` (the default) for a defect fixed, `--kind coverage
   --break <patch>` for a new test of behaviour that already works (the patch,
-  from `git diff`, breaks the source the test protects and changes no test
-  file), `--kind harness` for a harness, speed or isolation change that keeps
+  from `git diff`, breaks the source the test protects and changes none of
+  the fix's named test files), `--kind harness` for a harness, speed or isolation change that keeps
   the same tests passing. Once its fix
   and test are committed, prove it with `{passCommand} fix check <n> --commit
   <sha>`: Genesis runs the test files with the project's test runner (the

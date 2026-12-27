@@ -67,11 +67,13 @@ test('finish refuses until every marker holds, at any size, then records the pas
   assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Deslop at ${head.slice(0, 7)}`);
   assert.equal(finished.recordCommit, await git(root, ['rev-parse', 'HEAD']));
   const record = JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'));
-  assert.equal(record.deslop.lastRun, finished.recordedAt);
+  // 27 Dec 2026: every record names its done commit, the HEAD the pass was verified on, not only the time.
+  assert.equal(finished.doneCommit, head);
+  assert.deepEqual(record.deslop, { commit: head, lastRun: finished.recordedAt });
   assert.deepEqual(await readdir(path.join(stateDir, 'deslop/done')), [run.runId]);
   const last = (await stepsOf(path.join(stateDir, 'deslop/done', run.runId))).at(-1);
   assert.equal(last.step, 'finished');
-  assert.deepEqual(last.evidence, { recordCommit: finished.recordCommit, at: finished.recordedAt });
+  assert.deepEqual(last.evidence, { doneCommit: head, recordCommit: finished.recordCommit, at: finished.recordedAt });
   assert.equal((await passStatus(at)).run, null);
 });
 
@@ -121,7 +123,7 @@ test('a run since a commit the host chose finishes unrecorded', async (t) => {
   await throughVerified(folder, root);
 
   const finished = await finishPass({ ...at, pass: 'deslop' });
-  assert.deepEqual(finished, { recordCommit: null, recordedAt: null, recorded: false, next: null });
+  assert.deepEqual(finished, { doneCommit: null, recordCommit: null, recordedAt: null, recorded: false, next: null });
   assert.equal(await git(root, ['rev-parse', 'HEAD']), head);
   assert.equal(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'), recordBefore);
   assert.deepEqual(await readdir(path.join(stateDir, 'deslop/done')), [run.runId]);
@@ -138,10 +140,11 @@ test('a run since the pass\'s own record is recorded, and its queue item is mark
   const { folder } = await openRunOf(stateDir, root, { scope: { kind: 'since', since: committed }, queueId: 'q1' });
   await throughVerified(folder, root);
 
+  const done = await git(root, ['rev-parse', 'HEAD']);
   const finished = await finishPass({ ...at, noNext: true });
   assert.equal(finished.recorded, true);
   assert.equal(finished.recordCommit, await git(root, ['rev-parse', 'HEAD']));
-  assert.deepEqual((await readQueue(stateDir)).items, [{ pass: 'deslop', state: 'finished', runId: 'deslop-20261226T050000Z', recordCommit: finished.recordCommit }]);
+  assert.deepEqual((await readQueue(stateDir)).items, [{ pass: 'deslop', state: 'finished', runId: 'deslop-20261226T050000Z', doneCommit: done, recordCommit: finished.recordCommit }]);
 });
 
 // 26 Dec 2026: Vibe64's Save folded the commit a run since the pass's record started from into one commit with later
@@ -205,4 +208,18 @@ test('finish and abandon refuse a done folder that is a link, moving nothing whe
   await assert.rejects(finishPass(at), refused('PASS_STATE_INVALID'));
   assert.deepEqual(await readdir(elsewhere), []);
   assert.equal((await stepsOf(folder)).at(-1).step, 'verified');
+});
+
+// 27 Dec 2026: run ids name their start to the second, so a second run of a pass started in the same second as one
+// already in done/ failed its move there with ENOTEMPTY. Each run keeps a folder of its own.
+test('two runs of a pass with the same id each keep their own done folder', async (t) => {
+  const { root, stateDir, at } = await passProject(t);
+  const { run } = await openRunOf(stateDir, root);
+  await abandonPass({ ...at, pass: 'deslop', reason: 'first' });
+  await openRunOf(stateDir, root);
+  await abandonPass({ ...at, pass: 'deslop', reason: 'second' });
+  const done = (await readdir(path.join(stateDir, 'deslop/done'))).sort();
+  assert.deepEqual(done, [run.runId, `${run.runId}-2`]);
+  const reasons = await Promise.all(done.map(async (name) => (await stepsOf(path.join(stateDir, 'deslop/done', name))).at(-1).evidence.reason));
+  assert.deepEqual(reasons, ['first', 'second']);
 });

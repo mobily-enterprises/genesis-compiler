@@ -28,11 +28,20 @@ async function ownRun(root, run) {
   return Boolean(since) && !await inHeadHistory(root, since) && countedFromEntry(root, since, run.pass, entry);
 }
 
-// Moves the run's folder, whole, to `done/<runId>/`.
+// Moves the run's folder, whole, to `done/<runId>/`, or `done/<runId>-<n>/` when an earlier run started in the same
+// second already holds that name.
 async function moveDone(stateRoot, folder, run) {
-  const done = doneFolder(stateRoot, run.pass, run.runId);
-  await mkdir(path.dirname(done), { recursive: true });
-  await rename(folder, done);
+  const first = doneFolder(stateRoot, run.pass, run.runId);
+  await mkdir(path.dirname(first), { recursive: true });
+  for (let n = 1; ; n += 1) {
+    const done = n === 1 ? first : `${first}-${n}`;
+    try {
+      await rename(folder, done);
+      return;
+    } catch (error) {
+      if (!['ENOTEMPTY', 'EEXIST'].includes(error?.code)) throw error;
+    }
+  }
 }
 
 // Marks the run's item in the queue it belongs to; the queue, or null when the run is not that queue's.
@@ -65,28 +74,32 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
       + `\`${passCommandName()} status\` shows each step.`, { missing });
   }
 
+  // The commit the pass was verified on, before its record commit: the one the record names and counts from.
+  let doneCommit = null;
   let recordCommit = null;
   let recordedAt = null;
   const recorded = await ownRun(root, run);
   if (recorded) {
-    const done = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: [run.pass], commitRecord: true, now });
+    doneCommit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+    const done = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: [run.pass], at: doneCommit, commitRecord: true, now });
     recordCommit = done.committed;
     recordedAt = done.lastRun;
   }
-  await appendStep(folder, 'finished', 'agent', { recordCommit, at: recordedAt }, now);
+  await appendStep(folder, 'finished', 'agent', { doneCommit, recordCommit, at: recordedAt }, now);
   await moveDone(stateRoot, folder, run);
 
-  const queue = await markQueueItem(stateRoot, run, { state: 'finished', recordCommit });
+  const queue = await markQueueItem(stateRoot, run, { state: 'finished', doneCommit, recordCommit });
   let next = null;
   if (queue) {
     const settled = !queue.items.some(({ state }) => state === 'queued' || state === 'running');
     const finished = queue.items.filter(({ state }) => state === 'finished');
     if (queue.verify === 'end' && settled && finished.length === queue.items.length) {
-      // Each pass counts from the commit that carries its own record, or, when a Save rewrote that commit, the commit in
-      // HEAD's history that carries its entry now; one that was not recorded leaves the Master pass unrecorded too.
+      // Each pass counts from the commit it was verified on (its record commit, as a queue finished before 1.11.3 kept
+      // it), or, when a Save rewrote that commit, the commit in HEAD's history that carries its entry now; one that was
+      // not recorded leaves the Master pass unrecorded too.
       await recordProjectPassDone({
         projectRoot: root, rootMode: 'directory', master: true, passes: finished.map((item) => item.pass),
-        seen: Object.fromEntries(finished.filter((item) => item.recordCommit).map((item) => [item.pass, item.recordCommit])),
+        seen: Object.fromEntries(finished.filter((item) => item.recordCommit).map((item) => [item.pass, item.doneCommit ?? item.recordCommit])),
         commitRecord: true, now,
       });
     }
@@ -95,7 +108,7 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
       next = started.run ? { pass: started.run.pass, prompt: started.prompt } : null;
     }
   }
-  return { recordCommit, recordedAt, recorded, next };
+  return { doneCommit, recordCommit, recordedAt, recorded, next };
 }
 
 /**
