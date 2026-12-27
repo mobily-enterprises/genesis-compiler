@@ -372,10 +372,23 @@ is a finding too, since it lets the next slowdown pass unseen.
    behavior with no test, gets its test seen to fail, then the fix.
    `genesis pass fix check` reads which tests ran from the runner's own
    report: a finding's test files must hold tests that run, since a run of
-   none of them (every test skipped, an empty file) proves nothing.
-2. A harness, speed or isolation change keeps the same tests and assertions
-   passing, with its part's time before and after, in absolute numbers ("163 s
-   to 41 s"), never only as a ratio.
+   none of them (every test skipped, an empty file) proves nothing. Record
+   each finding with the kind its proof takes:
+   - `--kind behaviour` (the default): the product was wrong and the commit
+     fixes it; red on the parent with the new test laid on, green on the fix.
+   - `--kind coverage --break <patch>`: a new test for behaviour that already
+     works. Make the break by changing the protected source in the working
+     tree (revert the guard, invert the condition, drop the check), saving
+     `git diff -- <source files>` to a file outside the tree's tracked files
+     (the pass's folder), and restoring the source; the patch must apply to
+     the commit that adds the test and change no test file. The check applies
+     it in a copy, where the test must fail, and runs the test without it,
+     where it must pass.
+2. `--kind harness`: a harness, speed or isolation change keeps the same tests
+   and assertions passing. The check runs them before and after the commit and
+   refuses a renamed, dropped or newly skipped test. Report the part's time
+   before and after, in absolute numbers ("163 s to 41 s"), never only as a
+   ratio; the check records both times and never enforces them.
 3. Fix the cause where it belongs: the shared test harness, the runner's
    configuration, the script that runs the parts, the guidance, so the next test
    is right too, not one call site.

@@ -138,6 +138,7 @@ test('a malformed pass command line is refused by the CLI before any operation r
     [['fix', 'check', '1', '--commit', 'abc1234', '--command', 'x', '--red-exit', '1', '--red-ref', 'r', '--green-exit', '0', '--green-ref', 'g', '--by', 'host:test'], 'CLI_OPTION_NOT_APPLICABLE'],
     [['fix', 'check', '1', '--commit', 'abc1234', '--results', '{}'], 'CLI_PASS_OPTION_REQUIRED'],
     [['fix', 'check', '1', '--commit', 'abc1234', '--red-exit', '1', '--red-ref', 'r', '--green-exit', '0', '--green-ref', 'g', '--by', 'host:test', '--results', '{red'], 'CLI_ARGUMENT_INVALID'],
+    [['fix', 'check', '1', '--commit', 'abc1234', '--kind', 'harness'], 'CLI_OPTION_NOT_APPLICABLE'],
     [['fix', 'dismiss', '1'], 'CLI_PASS_OPTION_REQUIRED'],
     [['step', 'reviewed'], 'CLI_PASS_OPTION_REQUIRED'],
     [['step', 'verified'], 'CLI_PASS_OPTION_REQUIRED'],
@@ -207,6 +208,17 @@ test('a fix check with a host\'s per-test results through the CLI', async (t) =>
   const proven = await pass([...host, ...results({ runner: 'vitest', passed: 0, failed: 1, failing: ['a is 3'] }, { runner: 'vitest', passed: 1, failed: 0 })]);
   assert.equal(proven.code, 0, proven.stderr);
   assert.equal(proven.stdout, 'Finding 1: proven (red: 1 failed, 0 passed; green: 0 failed, 1 passed)\n');
+  // Kinds: harness is taken, coverage needs its break (a file named from the current directory).
+  assert.deepEqual(JSON.parse((await pass(['fix', 'add', 'faster', '--test', 'test/a.test.js', '--kind', 'harness', '--json'])).stdout), { n: 2 });
+  const breakless = await pass(['fix', 'add', 'a stays', '--test', 'test/a.test.js', '--kind', 'coverage', '--json']);
+  assert.equal(breakless.code, 2);
+  assert.equal(JSON.parse(breakless.stdout).code, 'PASS_FIX_BREAK_REQUIRED');
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 4;\n');
+  await writeFile(path.join(stateDir, 'a.patch'), `${await git(root, ['diff'])}\n`);
+  await git(root, ['checkout', '--', 'src/a.js']);
+  const covered = await pass(['fix', 'add', 'a stays', '--test', 'test/a.test.js', '--kind', 'coverage', '--break', path.relative(process.cwd(), path.join(stateDir, 'a.patch')), '--json']);
+  assert.equal(covered.code, 0, covered.stdout);
+  assert.deepEqual(JSON.parse(covered.stdout), { n: 3 });
 });
 
 test('--state-dir applies only to pass', async (t) => {

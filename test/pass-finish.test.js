@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { applyBreak } from '../src/index/breaks.js';
 import { abandonPass, finishPass } from '../src/index/pass-finish.js';
+import { writePassStep } from '../src/index/pass-steps.js';
 import { recordProjectPassDone } from '../src/index/pass-record.js';
 import {
   appendLedger, appendStep, appendTicks, passStatus, readQueue, runFolder, treeHash, writeJson, writeQueue,
@@ -72,6 +73,28 @@ test('finish refuses until every marker holds, at any size, then records the pas
   assert.equal(last.step, 'finished');
   assert.deepEqual(last.evidence, { recordCommit: finished.recordCommit, at: finished.recordedAt });
   assert.equal((await passStatus(at)).run, null);
+});
+
+test('a ledger written before fix kinds and per-test proofs still reads and finishes', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { folder } = await openRunOf(stateDir, root);
+  const head = await git(root, ['rev-parse', 'HEAD']);
+  // Findings as a run wrote them before kinds: no kind, and a proof of exits and references alone.
+  const old = [
+    { n: 1, summary: 'a is wrong', files: ['src/a.js'], tests: ['test/a.test.js'], state: 'open' },
+    { n: 1, summary: 'a is wrong', files: ['src/a.js'], tests: ['test/a.test.js'], state: 'proven',
+      proof: { commit: head, red: { exit: 1, ref: 'r' }, green: { exit: 0, ref: 'g' }, by: 'host:test' } },
+    { n: 2, summary: 'not one', files: [], tests: ['test/b.test.js'], state: 'dismissed', reason: 'not wrong' },
+  ];
+  await writeFile(path.join(folder, 'findings.jsonl'), `${old.map((line) => JSON.stringify(line)).join('\n')}\n`);
+  await appendTicks(folder, [{ path: 'src/a.js', at: new Date().toISOString(), by: 'agent', blob: await git(root, ['rev-parse', 'HEAD:src/a.js']) }]);
+  await appendStep(folder, 'read', 'agent', { files: 1 });
+  const fixed = await writePassStep({ ...at, step: 'fixed' });
+  assert.deepEqual(fixed.step.evidence, { findings: 2, proven: 1, dismissed: 1 });
+  assert.deepEqual((await passStatus(at)).findings.map(({ state }) => state), ['proven', 'dismissed']);
+  await appendStep(folder, 'reviewed', 'agent', { through: head });
+  await appendStep(folder, 'verified', 'host:test', { head, tree: await treeHash(root), exit: 0, ref: 'run-1' });
+  assert.equal((await finishPass(at)).recorded, true);
 });
 
 test('an applied break refuses finish and changes nothing', async (t) => {

@@ -15,6 +15,15 @@
   records the Master pass instead of refusing it. Refused
   `PASS_RECORD_COMMIT_INVALID` (or, for a run's start, `PASS_COMMIT_INVALID`)
   only when neither the id nor its anchor is in `HEAD`'s history, naming both.
+- `genesis pass fix add --kind behaviour|coverage|harness` (default
+  `behaviour`; a finding written without a kind reads as one). A `coverage`
+  finding, a new test for behaviour that already works, gives `--break
+  <patch>`, a patch of the source the tests protect that changes no test file;
+  `fix check` applies it to the fix commit and needs the tests to execute and
+  fail there, then pass without it, and records the patch's sha256 digest. A
+  `harness` finding is proven by the tests passing before and after the fix
+  with the same set of test names and no more skipped, both times recorded and
+  never enforced. A host proves both with `--results`.
 - `genesis pass fix check` judges a fix by the tests each run executed, not by
   its exit: red needs at least one of the finding's tests to execute and fail
   on the parent, green needs every one of its files to have tests that execute

@@ -105,7 +105,12 @@ The checklist and its evidence
   checklist file named above, opening with `Request: ` and the run's request.
 - Add each finding to the pass's state too, as you find it, with
   `{passCommand} fix add "<summary>" --test <file>... [--file <file>...]`,
-  naming the test files that prove it and the files it changes. Once its fix
+  naming the test files that prove it and the files it changes, and its kind:
+  `--kind behaviour` (the default) for a defect fixed, `--kind coverage
+  --break <patch>` for a new test of behaviour that already works (the patch,
+  from `git diff`, breaks the source the test protects and changes no test
+  file), `--kind harness` for a harness, speed or isolation change that keeps
+  the same tests passing. Once its fix
   and test are committed, prove it with `{passCommand} fix check <n> --commit
   <sha>`: Genesis runs the test files with the project's test runner (the
   Stack's command for named test files, or the runner's own command you give
@@ -114,7 +119,9 @@ The checklist and its evidence
   and fail, then at the commit, where each file's tests must run and pass. It
   reads which tests ran from the runner's own report, never its exit alone: a
   run of none of them (every test skipped, an empty file) proves nothing, and
-  it refuses the fix otherwise.
+  it refuses the fix otherwise. A coverage fix is proven with its break
+  applied to the commit instead of on the parent; a harness fix by the same
+  test names passing on the parent and the commit, no more skipped.
 [host]
   The host runs that check on its own machines.
 [end]
