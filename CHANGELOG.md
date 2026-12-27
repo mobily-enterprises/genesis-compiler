@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The Deslop and Test pass lenses no longer add a checklist item per file
+  (the pass's ledger lists the files), and a pass run since a commit reports
+  how many changed ranges it read with their context. The Master pass counts
+  its first step from the files or ranges a pass's ledger lists. Projects get
+  the guidance at their next `genesis skills sync` or session start.
+
 ## 1.11.2
 
 - A commit id Genesis stored before a Save rewrote it (same tree, new parent,

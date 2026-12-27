@@ -66,8 +66,8 @@ in full, under its own lens, as its `PASS LEDGER` says; a file read for one
 pass is read again in full for the next, never read once for several passes'
 lenses at once. Each pass keeps its own ledger and checklist. The Master
 pass never restates, shortens or loosens that guidance; it adds only the order,
-the checkpoint between passes, the ledger, the one whole-suite question at its
-end and the combined report.
+the checkpoint between passes, the Master ledger, the one whole-suite question
+at its end and the combined report.
 
 ## Queue the passes
 
@@ -121,8 +121,8 @@ The current step is the first whose done is below its total; when none is,
 every step is done. Mark a step `[x]` when its done equals its total, the
 current step `[~]`, and later steps `[ ]`; the numbers decide, the marks only
 show them. Rewrite the section when the pass starts (its first step's total
-from its checklist's parts), as each step starts and ends, and whenever a done
-or total changes; it ends at the next heading. The Record step is the pass's
+from the files or ranges its ledger lists), as each step starts and ends, and
+whenever a done or total changes; it ends at the next heading. The Record step is the pass's
 own last step, the Genesis `pass finish` operation, which records the pass once
 every step its `PASS LEDGER` names holds and starts the next pass the queue
 holds, then the Master ledger updated with the pass's commits and checklist

@@ -96,38 +96,22 @@ export const ownSource = (packageRoots) => {
   return (file) => excluded(file) === null;
 };
 
-// One repository's Git-visible text files outside Genesis's own files, the package folders and lockfiles, each with
-// its line count, named from `prefix`. A file Git knows unchanged is counted by its blob id, read only the first time
-// that content is seen; a changed or untracked file is read, so a listing reads the files changed since the index.
-async function repositorySourceLines(root, packageRoots, prefix, lines, cache) {
-  const { unchanged, changed } = await gitVisibleFileChanges(root, { includePath: ownSource(packageRoots) });
-  const name = (file) => (prefix ? path.posix.join(prefix, file) : file);
-  const reads = changed.map((file) => ({ file, oid: null }));
-  for (const [file, { oid, mode }] of unchanged) {
-    // A link or submodule is not source an agent reads line by line.
-    if (!REGULAR_FILE_MODES.has(mode)) continue;
-    cache.used.add(oid);
-    const known = knownLines(cache, oid);
-    if (known === undefined) reads.push({ file, oid });
-    else if (known !== null) lines.set(name(file), known);
+// The line count of a file named from `root`, read now: null for a binary file, undefined for one gone or no longer a
+// regular file, since a link or folder is not source an agent reads line by line either.
+async function readLines(root, file) {
+  const full = path.join(root, file);
+  let info;
+  try { info = await lstat(full); }
+  catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return undefined;
+    throw error;
   }
-  for (let index = 0; index < reads.length; index += BATCH) {
-    await Promise.all(reads.slice(index, index + BATCH).map(async ({ file, oid }) => {
-      const full = path.join(root, file);
-      let info;
-      try { info = await lstat(full); }
-      catch (error) {
-        // A deleted file is no longer source.
-        if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return;
-        throw error;
-      }
-      // A link or folder is not source an agent reads line by line.
-      if (!info.isFile()) return;
-      const count = fileLines(await readFile(full));
-      if (oid) cache.added[oid] = count;
-      if (count !== null) lines.set(name(file), count);
-    }));
-  }
+  return info.isFile() ? fileLines(await readFile(full)) : undefined;
+}
+
+// Runs `work` over `items`, BATCH at a time, so a long list never opens every file at once.
+async function inBatches(items, work) {
+  for (let index = 0; index < items.length; index += BATCH) await Promise.all(items.slice(index, index + BATCH).map(work));
 }
 
 /**
@@ -152,20 +136,31 @@ function resolved(location) {
 }
 
 /**
- * The source a pass covers, each file with its line count: the project's own (Git-visible text files outside
- * Genesis's own files, the Stack's package folders and lockfiles) and each repository the app is built from
- * (`connectedRoots`), whose files are named from the project's root (`../connected/<name>/<file>`). One walk, whatever
- * is sized from it, two Git processes per repository, and a read of each file changed since Git's index or whose
- * content was never counted before, so a listing costs what the changed files cost, never the codebase or its passes.
+ * The project's own source, each file with its line count: its Git-visible text files outside Genesis's own files,
+ * the Stack's package folders and lockfiles, for the share of it a run since a commit changes. Two Git processes, and
+ * a read of each file changed since Git's index or whose content was never counted before: a file Git knows unchanged
+ * is counted by its blob id, read only the first time that content is seen, so it costs what the changed files cost.
  * @returns {Promise<Map<string, number>>}
  */
-export async function projectSourceLines(root, stack, connectedRoots = []) {
-  const names = connectedSourceNames(root, connectedRoots);
+export async function projectSourceLines(root, stack) {
   const lines = new Map();
-  // A blob id names the same content in any repository, so the project's counts serve its connected repositories too.
   const cache = await readLineCounts(root);
-  await repositorySourceLines(root, stackPackageRoots(stack), '', lines, cache);
-  for (const [index, connected] of connectedRoots.entries()) await repositorySourceLines(connected, [], names[index], lines, cache);
+  const { unchanged, changed } = await gitVisibleFileChanges(root, { includePath: ownSource(stackPackageRoots(stack)) });
+  const reads = changed.map((file) => ({ file, oid: null }));
+  for (const [file, { oid, mode }] of unchanged) {
+    // A link or submodule is not source an agent reads line by line.
+    if (!REGULAR_FILE_MODES.has(mode)) continue;
+    cache.used.add(oid);
+    const known = knownLines(cache, oid);
+    if (known === undefined) reads.push({ file, oid });
+    else if (known !== null) lines.set(file, known);
+  }
+  await inBatches(reads, async ({ file, oid }) => {
+    const count = await readLines(root, file);
+    if (count === undefined) return;
+    if (oid) cache.added[oid] = count;
+    if (count !== null) lines.set(file, count);
+  });
   await writeLineCounts(cache);
   return new Map([...lines].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
@@ -178,21 +173,10 @@ export async function projectSourceLines(root, stack, connectedRoots = []) {
  */
 export async function sourceLinesOf(root, stack, files) {
   const lines = new Map();
-  const own = files.filter(ownSource(stackPackageRoots(stack)));
-  for (let index = 0; index < own.length; index += BATCH) {
-    await Promise.all(own.slice(index, index + BATCH).map(async (file) => {
-      const full = path.join(root, file);
-      let info;
-      try { info = await lstat(full); }
-      catch (error) {
-        if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return;
-        throw error;
-      }
-      if (!info.isFile()) return;
-      const count = fileLines(await readFile(full));
-      if (count !== null) lines.set(file, count);
-    }));
-  }
+  await inBatches(files.filter(ownSource(stackPackageRoots(stack))), async (file) => {
+    const count = await readLines(root, file);
+    if (count != null) lines.set(file, count);
+  });
   return lines;
 }
 

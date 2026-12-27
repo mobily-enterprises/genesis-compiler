@@ -73,7 +73,7 @@ technology guidance for an agent the person already uses.
 commit reads (each changed source file's changed lines with 10 lines of context,
 merged), the share of the source they cover and `fallback` at 50%, where the run
 covers the whole app; `--pass review` leaves out the declared test files. A
-since-run's prompt points at it, and its parts name those ranges.
+since-run's prompt points at it, and its ledger lists those ranges.
 `applyBreak`, `revertBreak`, `breakStatus` and `runWithBreak` (`genesis break apply|revert|status|run`)
 make a deliberate break by swapping one exact text, recorded in `.git/genesis/passes/breaks.json` with one pass
 holding breaks at a time, and revert it by that swap alone; `run` makes its breaks (one, or an array) in a
@@ -304,7 +304,7 @@ the prompt alike (`genesis prompt --connected-root <absolute path>`, repeatable)
 checked by `connectedSourceNames()`, and `passRunScope()` names
 them in a whole run's scope (`../connected/<name>`), so its ledger lists their
 files; `masterPassSection()` adds `--connected-root` for each to every pass's
-`prompt --task` line, so a Master pass's passes cover them too. `projectSourceLines()` still walks the whole source for `inspect changes`,
+`prompt --task` line, so a Master pass's passes cover them too. `projectSourceLines()` walks the whole source for `inspect changes`,
 whose fallback share needs it, counting a file Git's status shows unchanged by
 its blob id from line counts kept in the repository's Genesis cache
 (`<git-common-dir>/genesis-cache/source-lines/`), so its content is read only
@@ -372,7 +372,7 @@ or repeated prompt.
 - `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.
 - `masterSelection()` — reads the run and the passes a Master pass request asks for, in the Master order, refusing any other.
 - `masterPassSection()` — lists a Master pass's passes with each one's run request and the Master ledger.
-- `projectSourceLines()` — walks the project's own source once, and each repository the app is built from, giving each text file's line count for `inspect changes`' share.
+- `projectSourceLines()` — walks the project's own source once, giving each text file's line count for `inspect changes`' share.
 - `sourceLinesOf()` — the line counts of only the given files that are the project's own source, for the Master run since its last completion.
 - `connectedSourceNames()` — names the repositories the app is built from relative to the project's root, refusing a root that is not absolute.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.

@@ -86,8 +86,8 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
   // It ends with its report: the person, or the host on their behalf, records it once they declare it finished.
   assert.match(prompt, /\nPASS REPORT\n/u);
   assert.doesNotMatch(prompt, /PASS RECORD|passes done/u);
-  const deep = await generatePrompt({ projectRoot: root, task: ID, request: RUN });
-  assert.match(deep.prompt, /\nPASS LEDGER\n\nThis run's checklist is the file `[^`]+\/\.git\/genesis\/passes\/ui-masterclass-pass\.md`, and no other\./u);
+  const whole = await generatePrompt({ projectRoot: root, task: ID, request: RUN });
+  assert.match(whole.prompt, /\nPASS LEDGER\n\nThis run's checklist is the file `[^`]+\/\.git\/genesis\/passes\/ui-masterclass-pass\.md`, and no other\./u);
   // A narrowed request is the task, never the pass.
   const section = await generatePrompt({ projectRoot: root, task: ID, request: 'UI masterclass pass the Orders section' });
   assert.equal(requestOf(section.prompt), 'UI masterclass pass the Orders section');
@@ -151,9 +151,9 @@ test('the UI masterclass pass runs only when a person names it: never recommende
     assert.equal(masterList(prompt)[0].request, RUN, name);
     assert.doesNotMatch(prompt, /It leaves out/u, name);
   }
-  const ownDeep = (await generatePrompt({ projectRoot: root, task: ID, request: RUN })).prompt;
-  assert.match(ownDeep, /\nPASS LEDGER\n/u);
-  assert.doesNotMatch(ownDeep, /PASS RECORD|passes done/u);
+  const ownRun = (await generatePrompt({ projectRoot: root, task: ID, request: RUN })).prompt;
+  assert.match(ownRun, /\nPASS LEDGER\n/u);
+  assert.doesNotMatch(ownRun, /PASS RECORD|passes done/u);
   const master = await recordPassDone({ projectRoot: root, passes: ['deslop', ID], master: true, now: new Date('2026-03-01T12:00:00Z') });
   assert.deepEqual(master.recorded, ['master-pass', ID, 'deslop']);
 });

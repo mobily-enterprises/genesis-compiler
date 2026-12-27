@@ -267,7 +267,8 @@ function ownPassRuns(pass, since, masterStart) {
 
 // The Master pass's runs: the whole app, and the changes since its last completed run, each with the request for every
 // pass it offers and, as `selectedRequest`, the request for the passes a person chooses, `{passes}` standing for their
-// names separated by commas. In a listing each is sized: the whole app's own source, or the files the changes touch.
+// names separated by commas. In a listing the run since the last one is sized by the files its changes touch
+// (`changed`); the whole app never is.
 function masterRuns(since, changed = null) {
   return [
     { id: 'whole', label: 'Whole app', request: MASTER_PASS.request },
@@ -837,9 +838,9 @@ export async function inspectProjectPasses({ projectRoot, rootMode = 'repository
   // An entry holding no commit that no commit carries yet offers no run since it, which the listing says.
   const uncommitted = entries.filter(([id, entry]) => entry && !Object.hasOwn(entry, 'commit') && !commits.get(id)).map(([id]) => id);
   const since = commits.get(MASTER_PASS.task) ?? null;
-  // A whole run is offered unsized, so a listing never costs what the codebase costs; the Master pass's run since its
-  // last one is sized by the source files its changes touch, read once each.
-  const changed = since && !support.unavailable ? sourceSize(await sourceLinesOf(root, stack, await changedSince(root, since.commit))) : null;
+  // Only the Master pass's run since its last one is sized, reading only the files its changes touch. `since` is null
+  // whenever the Master pass is unavailable.
+  const changed = since && sourceSize(await sourceLinesOf(root, stack, await changedSince(root, since.commit)));
   return {
     contract: GENESIS_CONTRACTS.passes,
     unavailable: support.unavailable,

@@ -230,6 +230,9 @@ Report
   ticked with evidence", then how many ticks rest on each kind of evidence:
   tests, kept measurements or output, commits, and commands with the refusals
   they saw.
+- A run since a commit counts its ranges instead, for example "41 of 41
+  changed ranges read with their context", and names any it only searched
+  against the whole app.
 - List every unticked item with its reason, and every commit of the run.
 - Say how the run was done: with several agents (how many, over which files),
   or as one agent working through the ledger.

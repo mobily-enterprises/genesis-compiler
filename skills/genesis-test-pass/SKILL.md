@@ -473,9 +473,9 @@ starts from the suite's last whole run instead, as "Measure the run" says.
 
 This pass adds to the checklist these items:
 
-- every test file, read in full: what it proves, its level, its time, what it
-  owns and what it shares, and every test in it weakened, skipped, retried,
-  loosened, duplicated or mostly setup;
+- what every test file, read in full, shows: what it proves, its level, its
+  time, what it owns and what it shares, and every test in it weakened,
+  skipped, retried, loosened, duplicated or mostly setup;
 - every part of the suite: its command, preparation, concurrency and time, and
   the whole-run script with one part failed on purpose;
 - every piece of guidance about tests, every Stack mechanical check's
