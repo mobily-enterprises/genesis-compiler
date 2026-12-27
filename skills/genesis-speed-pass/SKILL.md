@@ -5,280 +5,149 @@ description: Make software take the time its work needs through an explicitly re
 
 # Genesis speed pass
 
-Make the software take the time its work needs, and prove each gain by
-measuring the same wait before and after. A speed pass is explicit: never run
-it merely because implementation finished.
+Make the software take the time its work needs, and show each gain by measuring
+the same wait before and after. Run it only when asked.
 
 Run Genesis operations as the "Run Genesis commands" section of
-`.agents/skills/genesis-project/SKILL.md` says, resolving the invocation once,
-before the first one.
+`.agents/skills/genesis-project/SKILL.md` says.
+Follow the configured Collaboration approach for user-facing updates.
 
-Follow the configured Collaboration approach for user-facing updates, including
-its technical depth and response length. Report concrete progress,
-findings, or blockers; do not announce that you are following guidance.
+## Start
 
-## Load the effective project instructions once
+If the task already holds `GENESIS CONTEXT` whose task is `speed-pass`, follow
+it. Otherwise run the Genesis `prompt --task speed-pass` operation once: with
+no request for a bare `Speed pass`, `Speed pass the whole app.` for the whole
+app, or the user's exact request for a section, commits or their own changes.
+Follow the printed prompt in this same turn.
 
-A speed pass request may arrive as a complete Genesis-generated prompt or as a
-direct request such as `Speed pass` or `Speed pass the Orders section`.
-
-If the current task already contains `GENESIS CONTEXT` whose task is
-`speed-pass`, continue with it directly. Do not generate another prompt.
-
-Otherwise, before resolving scope, run the Genesis `prompt --task speed-pass`
-operation once using the invocation rule above. For a bare `Speed pass`
-request, pass no request argument. When the user names a section, commits or
-your own changes, pass that exact request as one safely quoted argument. Treat
-the printed prompt as the instructions for this same turn; do not dispatch it
-to another agent and do not generate it again. This step composes the selected
-Stack's speed pass guidance and any project customization with the portable
-contract below.
-
-When the user asks for this pass or for the whole app, pass the pass's
-request, `Speed pass the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `PASS LEDGER` sections.
-
-## Resolve the scope
-
-Inspect `git status --short` and the staged and unstaged diffs before editing.
-A dirty worktree is allowed. Preserve the existing index and unrelated work; do
-not stage, stash, commit, or discard changes as a prerequisite.
-
-When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since a commit, judged against the whole
-app: since its last completed run, since the last completed Master pass, or
-since a commit the request names) or a run over the changes since a base commit
-the request names, and its scope is the one that section states, whatever the
-defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
-section; follow it with "Pass ledger" below.
-
-- **The whole app (default).** Every screen, view or command a person opens
-  and the main actions in it, and every route, job, loop or process the
-  software runs.
-- **A section.** A named area (a module, a route subtree, a set of screens or
-  commands): its screens and its server paths, touched or not.
-- **The changes.** Your own changes for the current task, or explicit commits,
-  established and resolved as for Deslop: the screens and paths they create or
-  change, and what they made slower.
+The scope is the one `PASS RUN` states. Without that section: the whole app by
+default (every screen and command people open, their main actions, and every
+route, job and process), a named section (its screens and server paths), or
+your own changes or named commits (what they create or change, and what they
+made slower). Ask when it is unclear. Keep unrelated uncommitted work and the
+index as they are.
 
 The test suite's time is not this pass's: the Test pass owns it
-(`.agents/skills/genesis-test-pass/SKILL.md`), with the suite's preparation,
-parallel runs, sleeps and the level of each test, starting from one whole run
-of the suite, read for where its time goes. A slow suite goes under "Outside
-this scope", naming the Test pass.
+(`.agents/skills/genesis-test-pass/SKILL.md`), starting from one whole run of
+the suite, read for where its time goes. A slow suite goes under "Outside this
+scope", naming the Test pass.
 
-If the scope is ambiguous, ask which section or changes.
+Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
+Without that section, leave the changes uncommitted for review.
 
 ## Measure first
 
-Read the engineering approach and these sections of the sanity checks guide
-(`.agents/skills/genesis-project/references/sanity-checks.md`): "How to use
-this guide", "Work that repeats or lingers", "The wait a person sees",
-"Screens in use" and "Data: loading a dataset". They describe what good looks
-like; this pass measures the whole scope against them and fixes what they
-find.
+Read the engineering approach and the "Work that repeats or lingers", "The
+wait a person sees", "Screens in use" and "Data: loading a dataset" sections of
+`.agents/skills/genesis-project/references/sanity-checks.md`.
 
-Then list, for the scope, where people wait: the first screen and each
-navigation, the main actions from click or key press to result, the main
-routes, commands and jobs, startup, and any work that runs while nobody asks
-for anything. A guess about where time goes is usually wrong, and a fix aimed
-at the wrong place costs complexity for nothing, so measure each wait before
-changing anything:
+Then list where people wait: the first screen and each navigation, the main
+actions from click to result, the main routes, commands and jobs, startup, and
+work that runs while nobody asks. Measure each wait before changing anything;
+guesses about where time goes are usually wrong.
 
-- **Measure what people meet.** Use a realistic build (the production build,
-  not a development server), realistic data sizes (hundreds of rows in each
-  list, long histories, large files) and, where it matters, a cold start as
-  well as a warm one. A development server, an empty database or a warm cache
-  hides most of what a person waits for.
-- **Record how each number was taken**: the machine and its load, the build,
-  the data size, cold or warm, so the measurement after can be taken the same
-  way. Take each one more than once, and compare like with like: the same
-  machine, load and data before and after.
-- **Prefer counts where they answer the question.** Requests, queries, bytes,
-  processes, renders and preparations per run change less with the machine
-  than clock times do. Use a clock for what only a clock shows, and split each
-  time into its parts (waiting, network, database, computing, rendering)
-  before choosing a fix.
+- **Measure what people meet:** a production build, realistic data sizes, and
+  cold as well as warm where it matters.
+- **Record how each number was taken** (machine and load, build, data size,
+  cold or warm), take it more than once, and measure after the same way.
+- **Prefer counts** (requests, queries, bytes, processes, renders) over clock
+  times where they answer the question. Split each time into its parts before
+  choosing a fix.
 
-The areas below are advice with their reasons. Apply the ones that fit the
-software: a library has no screens, a command-line program has no first page
-load but has a start-up time, and a game measures frame times and level loads
-more than requests. Say which areas do not apply, and why.
+Apply the areas below that fit the software, and say which do not apply and
+why: a library has no screens, and a game measures frame times and level loads
+more than requests.
 
 ## Client speed
 
-People wait for the first screen, for each navigation, for each action to show
-its result, and for typing, scrolling or a frame that lags.
+Measure what the first screen loads (sizes and what pulls each chunk in), the
+network waterfall, requests per screen and action (duplicates, one per item,
+polling, oversized answers), and the main thread (long tasks, re-renders,
+off-screen work, frame times).
 
-Measure on a production build, with a cold cache and a warm one, realistic
-data and, where possible, the slower network and device the people who use it
-have:
-
-- what the first screen loads before it shows: scripts, styles, fonts and
-  images, their sizes compressed and not, the largest chunks and what pulls
-  each one in;
-- the network waterfall: requests made one after another that could run
-  together, and requests that wait for code that could have started them
-  sooner;
-- requests per screen and per action: the same request twice, a request per
-  item in a list, polling, and responses much larger than what the screen
-  shows;
-- the main thread: long tasks, re-rendering on each keystroke or tick, work
-  for content nobody can see (a list rendering every row), and for a game or
-  animation, the time per frame, its worst frames and what each spends it on.
-
-Fix the causes:
-
-- **Load what the screen needs.** Split code a screen does not need into
-  chunks loaded with the screens that do, so a library one screen uses does
-  not load on every screen, and keep the first screen's code to what every
-  screen needs.
-- **Batch requests, and drop duplicates.** Related records in one request
-  instead of one per item; one shared read for the same data, however many
-  components show it; independent requests started together.
-- **Drop needless polling.** A poll stands in for an event: listen for the
-  event where the software has one (a push, a socket message, the action that
-  changed the data). A poll that has to stay runs only while its result is
-  visible, as rarely as its purpose allows.
-- **Render what is visible.** Page or virtualize long lists, compute derived
-  values once per change rather than once per render, and move or split work
-  that blocks input.
-- **Keep what does not change.** Content-hashed assets cached for long, images
-  at the size they are shown, and data kept while it is fresh, with a stated
-  rule for when it changes.
-
-Prove it with the numbers before and after: what the first screen loads,
-requests per screen and per action, and the main actions' time from click to
-result, cold and warm.
+- **Load what the screen needs.** Split code into chunks loaded with the
+  screens that use it; the first screen loads only what every screen needs.
+- **Batch requests, and drop duplicates.** One request for related records, one
+  shared read for the same data, independent requests started together.
+- **Drop needless polling.** Listen for the event where there is one; a poll
+  that stays runs only while visible, as rarely as it can.
+- **Render what is visible.** Page or virtualize long lists, derive values once
+  per change, and move work that blocks input.
+- **Keep what does not change.** Long-cached hashed assets, images at their
+  shown size, and data kept while fresh by a stated rule.
 
 ## Server speed
 
-Measure, on test copies at realistic data sizes:
+Measure, on test copies at realistic sizes, the main routes, commands and jobs
+(first and later, split into database, outbound calls, computing, serializing
+and waiting), startup, the hot paths with a profiler, outbound calls made in
+series or per item, and what stays alive and working when idle.
 
-- latency of the main routes, commands and jobs, the first after a start and
-  later ones, each split into its parts: the database, outbound calls,
-  computing in the process, serializing the answer and waiting;
-- startup, from launch to ready to serve, and what it spends that time on;
-- the hot paths of the slow ones, with a profiler where the time is computing:
-  work repeated on every request whose answer does not change (reading
-  configuration or files, compiling templates or schemas, discovering
-  metadata, building clients or connections);
-- outbound calls made one after another that could run together, or made once
-  per item;
-- what runs while nobody asks for anything: the processes, servers, timers and
-  connections alive after the software has been idle a while, and the work
-  they do.
+- **Do once what does not change.** At startup, or cached with an owner and a
+  rule for when it changes.
+- **Nothing runs without real use.** Start a process at its first use and stop
+  it when idle.
+- **Run independent work together, within a bound**, and batch calls per item.
+- **Work nobody waits for leaves the request**, to a queue or a job.
+- **Start-up does only what serving needs.**
+- **Answers hold what is used.** Page or stream large answers.
 
-Fix the causes:
-
-- **Do once what does not change.** Compute it at startup, or cache it with a
-  named owner and a stated rule for when it changes, instead of on every
-  request.
-- **Nothing runs without real use.** Start a process, server or worker when its
-  first real use comes, give it an owner that stops it when it goes idle, and
-  keep answers rather than idle processes.
-- **Run independent work together, within a bound.** Calls that do not depend
-  on each other run concurrently up to a limit, and a call per item becomes
-  one batch.
-- **Work nobody waits for leaves the request.** A slow side effect (sending
-  email, building a report, syncing elsewhere) goes to a queue or a job, so the
-  request answers once its own work is done.
-- **Start-up does only what serving needs.** Defer optional setup to its first
-  use, and keep maintenance out of the paths that serve people.
-- **Answers hold what is used.** Page or stream large answers, and send what
-  the screen shows rather than whole records.
-
-When the time is in the database, the data pass owns the cure: query counts
-that grow with the rows read, reads narrowed in code instead of in the query,
-and indexes for the filters the software really runs belong to the data pass
-skill (`.agents/skills/genesis-data-pass/SKILL.md`). Apply its method to that
-path, with its counts at a few rows and at a realistic size, or list the path
-under "Outside this scope" when it lies beyond the scope. This pass does not
-restate those rules; it measures the whole wait, end to end, and reports it
-before and after.
+When the time is in the database, the data pass owns the cure
+(`.agents/skills/genesis-data-pass/SKILL.md`): apply its method to that path,
+with its counts at a few rows and at a realistic size, or list the path
+under "Outside this scope" when it lies beyond the scope. This pass measures
+the whole wait, end to end.
 
 ## Measure again, and keep it
 
 Never raise a time limit, add retries, or shrink realistic data or coverage to
-get faster: a raised limit hides the slowness, a retry hides a race, and
-smaller data hides work done per row.
+get faster.
 
 For each wait:
 
-1. Take the measurement before, recorded as above.
-2. Fix the cause where it belongs (the build's configuration, the owner of
-   the repeated work, the framework), not at one call site, so the next screen
-   or route is fast too.
-3. Take the same measurement after, the same way, and report both as absolute
-   numbers ("163 s to 41 s", "38 requests to 6"), never only as a ratio.
-4. Keep it where a count can guard it: a test that asserts the count (requests
-   per screen, queries per path, processes left after idle, preparations per
-   run, what the first screen's code imports), seen to fail once without the
-   fix. Assert counts rather than tight times, which change with the machine;
-   a time bound, where one is needed, is a generous outer limit set from the
-   measured need.
+1. Measure before.
+2. Fix the cause where it belongs (the build, the owner of the repeated work,
+   the framework), not at one call site.
+3. Measure after, the same way, and report both as absolute numbers ("38
+   requests to 6"), never only a ratio.
+4. Where a count can guard it, add a test that asserts the count, and watch it
+   fail once without the fix: break the code by hand, then revert it. Assert
+   counts, not tight times; a time bound is a generous limit from measured
+   need.
 5. Run the checks the Stack guidance names.
-
-Once every wait is done, ask once about one timed whole run of the suite, as
-`PASS REPORT` says; inside a Master pass, the Master pass asks, at its end.
 
 ## Boundaries
 
-- **Never weaken anything to get faster.** Do not raise a time limit, add a
-  retry, skip or delete a test, drop an assertion, shrink realistic data,
-  loosen a check or a protection, serve stale data where fresh data is
-  needed, or drop work the product needs. Each hides the cause instead of
-  removing it. When the speed someone wants needs a trade (staler data, a
-  smaller feature, less coverage), explain the trade and let the person
-  decide.
-- The pass changes how the software spends time, never what it does: no
-  behavior, product rule or result changes, and every existing behavior
-  assertion stays.
-- Measure on copies the run controls: test databases it creates and drops,
-  local builds and local servers. Never measure against a development or
-  production database, and never load a production deployment or another
-  party's service.
-- Share the machine fairly: stay within its test budget, never fill a shared
-  machine with repeated full runs, and wait for long runs without polling.
-- **Fix at the owner.** When the framework or a library causes the slowness, report the exact change it needs under "Outside this scope"
-  instead of working around it in the app.
+- **Never weaken anything to get faster.** No skipped test, dropped assertion,
+  loosened check, stale data where fresh is needed, or dropped work. When the
+  wanted speed needs a trade, explain it and let the person decide.
+- Change how the software spends time, never what it does.
+- Measure only on copies the run controls, never a development or production
+  database, a production deployment or another party's service. Stay within
+  the machine's test budget.
+- **Fix at the owner.** When the framework or a library causes the slowness,
+  report the change it needs under "Outside this scope" instead of working
+  around it.
 - **Report what it can't fix.** A product decision is a question for the
   person, with a recommended answer; a slow outside service or a hosting limit
-  goes under "Outside this scope" with its numbers, what it needs and who must
-  act.
-- The selected Stack's speed pass guidance names how its build splits client
-  code, its request patterns and how to time its server; follow it.
-- You may edit source, configuration and tests in scope; every existing
-  behavior assertion stays. Do not edit `.genesis/`, Git
-  metadata, dependency directories, generated build output, retained
-  migration history, or external resources.
+  goes under "Outside this scope" with its numbers and who must act.
+- The Stack's speed pass guidance names how its build splits code, its request
+  patterns and how to time its server; follow it.
+- Do not edit `.genesis/`, Git metadata, dependency folders, generated output,
+  retained migrations or external resources.
 
-Leave the pass as ordinary uncommitted work for review and a later normal
-commit. Never amend or rewrite selected commits. Summarize the resolved scope,
-each wait with how it was measured and its numbers before and after, each cause
-found and its fix, the tests guarding each fix and their failing run without
-it, the paths fixed with the data pass's method, the areas that do not apply
-and why, files changed, checks actually run, and what lies outside this scope,
-with what it needs and who must act. End the report with one line: how many
-test runs the pass made, their total time and its longest single run.
+## Report
 
-The pass records itself only with its own last step: it ends with its report,
-and it is finished once the Genesis `pass finish` operation records it, when
-every step its `PASS LEDGER` names holds; a run without that section is never
-recorded. The whole suite runs once, at the end, only with the person's OK, as
-`PASS REPORT` says; until the end, run focused checks only. Work as the
-engineering approach's "Your own test loop" says: fix in groups, run the narrow
-files that cover each group once, then lint and the tests covering the pass's
-changes in one run, and leave the full run to the pass's end.
+The scope, each wait with how it was measured and its numbers before and after,
+each cause and its fix, the tests guarding them, the paths fixed with the data
+pass's method, the areas that do not apply and why, the checks run, and
+what lies outside this scope with who must act.
 
-## Pass ledger
+## Checklist items
 
-When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
-reads, what counts as read, the ledger, evidence, commits and report for every
-pass. This pass adds to the checklist these items:
+Add to the `PASS LEDGER` checklist:
 
 - every screen's first load and each navigation, every main request, command
-  and job, startup, and work that runs while nobody asks for anything, each
-  measured before and after;
+  and job, startup, and idle work, each measured before and after;
 - the cross-subsystem item: the same work done in several places (duplicate
   fetches, the same computation on several paths).
