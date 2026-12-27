@@ -311,7 +311,7 @@ refusal exits 2, changes nothing, and with `--json` prints `{ "ok": false,
 | `genesis pass tick <file>... [--by agent\|person\|host:<name>]` | Ticks files read in full. |
 | `genesis pass add <file>... [--by ...]` | Adds files to the ledger. |
 | `genesis pass leave-out <file>... --reason "<why>" [--by ...]` | Leaves files out. Unless by `person`, each waits (`waiting`) until a person decides. |
-| `genesis pass fix add "<summary>" --test <file>... [--file <file>...]` | Adds a finding with the test files that prove it and the files it changes. |
+| `genesis pass fix add "<summary>" --test <file>... [--file <file>...] [--kind behaviour\|coverage\|harness] [--break <patch>]` | Adds a finding with the test files that prove it, the files it changes and its kind (default `behaviour`); a `coverage` finding gives its `--break`. See [Kinds of fix](#kinds-of-fix). |
 | `genesis pass fix check <n> --commit <sha> [--command "<cmd>"]` | Proves finding `<n>`: Genesis runs the finding's test files with the project's test runner in a throwaway copy of `<sha>^` with the commit's test files laid on it, where at least one of them must execute and fail, then at `<sha>`, where every file must have tests that execute and all of them pass; see [Proving a fix](#proving-a-fix). Refuses `PASS_FIX_NOT_RED`, `PASS_FIX_NOT_GREEN`, `PASS_FIX_NO_NAMED_TEST_RAN`, `PASS_FIX_RUNNER_UNKNOWN` and `PASS_FIX_RESULTS_UNREADABLE`. A host that runs both on its own machines passes `--red-exit --red-ref --green-exit --green-ref --by host:<name>` instead, and with them `--results '<JSON>'`, each run's per-test results. |
 | `genesis pass fix dismiss <n> --reason "<why>"` | Dismisses a finding that is not one. |
 | `genesis pass step <fixed\|reviewed\|verified>` | Records a step. Refuses `PASS_STEP_OUT_OF_ORDER` and `PASS_STEP_UNPROVEN`. |
@@ -383,6 +383,40 @@ one whose tests all passed.
   one passed, none executed is refused), and the exits are recorded, not
   judged. Without them, the exits decide as before. A proof recorded before
   per-test results still reads as proven.
+
+### Kinds of fix
+
+`pass fix add --kind` says what a fix's proof is. A finding written without a
+kind, as every finding was before kinds, reads as `behaviour`.
+
+- **behaviour** (the default): a defect fixed. Its proof is the red and green
+  above.
+- **coverage:** a new test for behaviour that already works, which can never
+  be red on the parent. `--break <patch>` gives the break: a patch (`git diff`
+  of the protected source, reverted or mutated) that names the source the
+  tests protect. It must change no test file: none of the finding's tests and
+  nothing under the Stack's `## Test locations` (`PASS_FIX_BREAK_TOUCHES_TESTS`).
+  `fix add` keeps the patch in the run (`breaks/<n>.patch`) and records its
+  digest and files (`"break": { "sha256": "sha256:…", "files": [...] }`).
+  `fix check` applies it to the fix commit in a throwaway copy, where it must
+  apply cleanly (`PASS_FIX_BREAK_INVALID` otherwise), and the tests must
+  execute and fail there (red); then, without it, execute and pass (green).
+- **harness:** a harness, speed or isolation change, where the same tests pass
+  before and after. The check runs the tests at the parent, as it holds them,
+  and at the fix. Both must be green, with the same set of test names
+  (`PASS_FIX_TESTS_CHANGED`, naming those lost and gained, for a renamed or
+  dropped test) and no more skipped (`PASS_FIX_MORE_SKIPPED`). The proof keeps
+  `before` and `after`, each with its counts, its test names and its time
+  (`durationMs`). A speed gain's times are recorded, never enforced: timing
+  noise would make a threshold flaky.
+
+A host proves these with `--results` too, which a coverage or harness fix
+needs (`PASS_FIX_RESULTS_REQUIRED`): for coverage `{"break":"<sha256 of the
+recorded break>","red":{...},"green":{...}}` (`PASS_FIX_BREAK_MISMATCH` for
+another digest), red being the run with the break applied; for harness
+`{"before":{...,"tests":[...],"durationMs":N},"after":{...}}`, with
+`--red-exit`/`--red-ref` naming the run before and `--green-exit`/`--green-ref`
+the run after.
 
 ### The queue and the Master pass
 
