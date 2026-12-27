@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.3
 
 - `genesis pass finish` records a pass with its done commit, the `HEAD` it was
   verified on, as `passes done <pass> --at <HEAD> --commit` does, so the entry
