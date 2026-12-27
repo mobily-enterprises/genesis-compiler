@@ -110,3 +110,7 @@ write or check a finding's or a changed behavior's test. When the project
 declares no test locations, the ledger keeps them and the report says so.
 
 In a pass run too, each defect gets its failing test first, then its fix.
+A missing test written for behaviour that already works is a commit of the
+test alone, and it is provable: record it with `pass fix add --kind coverage
+--break <patch>`, the patch breaking the source the test protects, and `pass
+fix check` sees the test fail with the break applied and pass without it.
