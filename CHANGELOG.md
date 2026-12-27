@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.2
 
 - A commit id Genesis stored before a Save rewrote it (same tree, new parent,
   as Vibe64's Save collapses a session's commits) no longer blocks recording:
