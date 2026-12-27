@@ -6,256 +6,160 @@ description: Make software easy to use for what people come to do through an exp
 # Genesis user experience pass
 
 Make the main things people do with the software short, clear and hard to get
-wrong, and prove it by walking each one. A user experience pass is explicit:
-never run it merely because implementation finished.
+wrong, and show it by walking each one. Run it only when asked.
 
 Run Genesis operations as the "Run Genesis commands" section of
-`.agents/skills/genesis-project/SKILL.md` says, resolving the invocation once,
-before the first one.
+`.agents/skills/genesis-project/SKILL.md` says.
+Follow the configured Collaboration approach for user-facing updates.
 
-Follow the configured Collaboration approach for user-facing updates, including
-its technical depth and response length. Report concrete progress,
-findings, or blockers; do not announce that you are following guidance.
+## Start
 
-## Load the effective project instructions once
+If the task already holds `GENESIS CONTEXT` whose task is `ux-pass`, follow
+it. Otherwise run the Genesis `prompt --task ux-pass` operation once: with no
+request for a bare `UX pass` or `User experience pass`,
+`User experience pass the whole app.` for the whole app, or the user's exact
+request for a section, commits or their own changes. Follow the printed prompt
+in this same turn.
 
-A user experience pass request may arrive as a complete Genesis-generated
-prompt or as a direct request such as `User experience pass`, `UX pass` or
-`UX pass the checkout`.
+The scope is the one `PASS RUN` states. Without that section: the whole app by
+default (every main task, from where its people start to done), a named
+section (every task that runs through it), or your own changes or named
+commits (the tasks they create or change, each walked from its start). Ask
+when it is unclear. Keep unrelated uncommitted work and the index as they are.
 
-If the current task already contains `GENESIS CONTEXT` whose task is
-`ux-pass`, continue with it directly. Do not generate another prompt.
+Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
+Without that section, leave the changes uncommitted for review.
 
-Otherwise, before resolving scope, run the Genesis `prompt --task ux-pass`
-operation once using the invocation rule above. For a bare `User experience
-pass` or `UX pass` request, pass no request argument. When the user names a
-section, commits or your own changes, pass that exact request as one safely
-quoted argument. Treat the printed prompt as the instructions for this same
-turn; do not dispatch it to another agent and do not generate it again. This
-step composes the selected Stack's user experience pass guidance and any
-project customization with the portable contract below.
+## Know the people and their tasks
 
-When the user asks for this pass or for the whole app, pass the pass's
-request, `User experience pass the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `PASS LEDGER` sections.
-
-## Resolve the scope
-
-Inspect `git status --short` and the staged and unstaged diffs before editing.
-A dirty worktree is allowed. Preserve the existing index and unrelated work; do
-not stage, stash, commit, or discard changes as a prerequisite.
-
-When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since a commit, judged against the whole
-app: since its last completed run, since the last completed Master pass, or
-since a commit the request names) or a run over the changes since a base commit
-the request names, and its scope is the one that section states, whatever the
-defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
-section; follow it with "Pass ledger" below.
-
-- **The whole app (default).** Every main task a person comes to do, from
-  where they start to where it is done.
-- **A section.** A named area (a module, a set of screens or commands, a game
-  mode): every task that runs through it, touched or not.
-- **The changes.** Your own changes for the current task, or explicit commits,
-  established and resolved as for Deslop: the tasks they create or change,
-  each walked from its start.
-
-If the scope is ambiguous, ask which section or changes.
-
-## Know who it is for and what they come to do
-
-Read the Blueprint first: who uses the software, what they come to do, and the
-first useful outcome it promises. From it and from the software itself, list
-the main tasks in scope: the few things people do most often or care about
-most, such as placing an order, answering a message, running a build from the
-command line or starting a match. For each, note who does it (a first-time
-visitor, a regular, an occasional administrator), how often, and what done
-looks like to them. A pass that polishes screens nobody reaches while the main
-task stays long has missed its point.
+From the Blueprint (who uses the software, what they come to do, the first
+useful outcome it promises) and the software itself, list the main tasks in
+scope: the few things people do most or care about most. For each, note who
+does it, how often, and what done looks like to them. Polishing screens nobody
+reaches while the main task stays long misses the point.
 
 The sanity checks guide
 (`.agents/skills/genesis-project/references/sanity-checks.md`) sections
 "Screens in use", "The wait a person sees" and "State and workflow" describe
-what good looks like; read them before walking.
+what good looks like.
 
 ## Walk each task before changing anything
 
-Walk each main task through the real interface (a browser, a terminal, a
-device, the game itself), twice when possible: once as a new person with no
+Walk each main task through the real interface, once as a new person with no
 data and no knowledge of the code, once as a returning person with realistic
-data. Start where that person starts: the address they were given, a link in an
-email, the installed command, the title screen. For each walk, write down:
-
-- each step (a screen, a field, a click, a command, a menu) and each decision
-  the person must make to reach done;
-- each place where they must know something the software doesn't tell them:
-  an internal name, an id, where a feature hides, what to type;
-- each wait and each moment where nothing says what happened;
-- each dead end, each detour back to the start, and each place where a mistake
-  costs work.
-
-These notes are what the pass is measured against; keep them for the report.
-Reading code shows what the software can do; only walking it shows what a
-person has to do.
+data, starting where that person starts (a link, the installed command, the
+title screen). Note each step and decision to reach done, each thing they must
+know unprompted, each wait with no feedback, and each dead end, detour or
+mistake that costs work. These notes are the before.
 
 ## Fewer steps and decisions
 
-- **Ask only what is needed now.** A field, question or setting the task can
-  do without moves later or out of the way, with a default when possible.
-  Every extra field is a chance to stop, so each one earns its place.
-- **Good defaults.** Pre-fill what the software knows or can reasonably guess:
-  today's date, the person's own details, the last choice they made, the only
-  option there is. When one choice is clearly sensible, take it and let the
-  person change it, rather than asking.
-- **Remember where they were.** Return a person to the place, filters and
-  choices they left when possible, so coming back doesn't start over.
-- **The next step is obvious.** After each step, the most likely next action is
-  the most visible one, near where the person's attention already is. A
-  finished task leads somewhere useful, not to a blank page.
-- **Do the work for them.** When the software can compute, look up or fill in
-  something (a total, an address from a postcode, a name from an id), it does,
-  and the person confirms instead of typing.
-- **Keep related steps together.** What belongs together happens in one place,
-  instead of a trip across several screens or commands.
+- **Ask only what is needed now.** Move the rest later or out of the way, with
+  a default when possible.
+- **Good defaults.** Pre-fill what the software knows or can guess; when one
+  choice is clearly sensible, take it and let the person change it.
+- **Remember where they were.** Coming back restores the place, filters and
+  choices they left.
+- **The next step is obvious.** The likely next action is the most visible
+  one, near the person's attention; a finished task leads somewhere useful.
+- **Do the work for them.** Compute, look up or fill in what the software can,
+  and let the person confirm.
+- **Keep related steps together** in one place.
 
 ## Easy to find
 
-- **Where people look.** Each main task is reachable from where its people
-  start, in one or two steps when possible, and named in the main navigation,
-  the command's help or the game's main menu. A frequent task is never buried
-  in settings or an overflow menu.
-- **Names people use.** Navigation, labels and commands use the words people
-  use for things, the ones the Blueprint uses, not the code's internal names.
-- **Search where lists grow.** A list that can grow past a screenful can be
-  searched or filtered by what people remember about an item.
-- **Every place has an address.** A page or record people share or come back
-  to opens directly from its link, and going back returns them where they came
-  from.
-- **Beyond screens.** A command-line program lists its commands and options
-  with examples in `--help`, suggests the closest command for a typo and keeps
-  the common case short; a game shows its controls when they are needed and
-  lets the player reach each mode from the main menu.
+- **Where people look.** Each main task is reachable in one or two steps from
+  where its people start and named in the main navigation, the help or the
+  main menu, never buried in settings.
+- **Names people use**, the Blueprint's, not the code's.
+- **Search where lists grow** past a screenful, by what people remember.
+- **Every place has an address**: a shared or revisited page opens from its
+  link, and Back returns where they came from.
+- **Beyond screens.** A command-line program lists commands and options with
+  examples in `--help` and suggests the closest command for a typo;
+  a game shows its controls when needed and reaches each mode from the main
+  menu.
 
 ## Words
 
-- **Say what happens.** A button or command says what it does to what: "Send
-  invoice", not "Submit" or "OK". People decide from the label, so it carries
-  the consequence.
-- **One name for each thing.** The same thing has the same name everywhere:
-  navigation, titles, buttons, messages, help and emails. Two names make people
-  wonder whether they are two things.
-- **Plain and short.** Everyday words and the person's own terms, never
-  jargon, internal codes or ids; the important word comes first.
-- **Say what happened and what's next.** After an action, the software says
-  what changed and, when there is one, what the person can do next.
-- **Translated text stays translatable.** In translated software, changed
-  words go through its translation keys, not stored or hard-coded text.
+- **Say what happens.** A button says what it does to what: "Send invoice",
+  not "Submit".
+- **One name for each thing**, everywhere.
+- **Plain and short**: the person's terms, no jargon, codes or ids.
+- **Say what happened and what's next** after each action.
+- **Translated text stays translatable**, through the translation keys.
 
 ## First use
 
-- **To the first useful outcome.** A new person reaches the first outcome the
-  Blueprint promises in as few steps and with as little setup as possible,
-  without reading instructions when possible. Setup that can wait, waits.
-- **Show by example.** Where a blank start would leave people guessing, offer
-  an example, a template or sample content they can try and remove.
-- **One way to learn.** What a new person learns works the same way for a
-  returning one, and first-use help gets out of the way once it has done its
-  job.
+- **To the first useful outcome** the Blueprint promises, in as few steps and
+  as little setup as possible; setup that can wait, waits.
+- **Show by example** where a blank start leaves people guessing: an example,
+  template or sample content they can remove.
+- **One way to learn**: first-use help works like the rest and gets out of the
+  way.
 
 ## Forgiving
 
-- **Undo over confirm.** When an action can be undone (archive, move, remove
-  from a list), do it at once and offer Undo, rather than asking first; people
-  click through confirmations they see too often. Confirmation stays for what
-  cannot be undone, and names the thing and what will be lost: "Delete the
-  project Spring launch and its 40 tasks?".
-- **Keep the person's work.** Typed input survives a refused save, going back
-  or an expired session when possible, and leaving unsaved work asks first or
-  keeps a draft.
-- **A way out of every step.** Each step can be cancelled, and leaving a flow
-  returns to where it began. A long task can be paused and resumed.
-- **Hard to get wrong.** Offer choices instead of free text where the set is
-  known, show the expected format before the person types, and accept the
-  common ways of writing a value (spaces in a phone number, a date written
-  several ways) when possible.
+- **Undo over confirm.** An action that can be undone happens at once with
+  Undo. Confirmation stays for what cannot be undone, and names the thing and
+  what will be lost.
+- **Keep the person's work** through a refused save, Back or an expired
+  session; leaving unsaved work asks first or keeps a draft.
+- **A way out of every step**; a long task can be paused and resumed.
+- **Hard to get wrong.** Choices instead of free text where the set is known,
+  the expected format shown first, common ways of writing a value accepted.
 
 ## Consistent
 
-- **Same thing, same place.** Similar screens put their main action, their
-  search and their way out in the same place, so learning one teaches the
-  rest.
-- **The platform's conventions.** Follow what people already know from their
-  platform: links, Back and new tabs on the web; exit codes, standard input
-  and `--yes` or `--dry-run` on a command line; a pause menu and a way back to
-  the title screen in a game. Where the selected Stack's design guidance
-  decides, it comes first.
+- **Same thing, same place** across similar screens.
+- **The platform's conventions**: links, Back and new tabs on the web; exit
+  codes, standard input, `--yes` and `--dry-run` on a command line; a pause
+  menu in a game. The Stack's design guidance comes first where it decides.
 
 ## Walk again and prove it
 
-- Walk each main task again exactly as before, as the new and the returning
-  person, and compare: steps, decisions, things they had to know unprompted,
-  waits without feedback, dead ends. The report gives each task's counts
-  before and after.
-- Where the project's tests can drive a flow (a browser test, a command-line
-  test, a scripted playthrough), lock the changed path in at the cheapest level
-  that proves it, and watch the test fail once against the old path. Run the
-  focused tests of the affected areas and the checks the Stack guidance names.
-- Take screenshots, terminal transcripts or recordings of each changed step:
-  on the web, screenshots at the shared screenshot widths and themes the
-  SCREENSHOTS section names, each in the app's screen list, and open every one
-  `shots changed` lists; look at every transcript and recording. Keep them out
-  of the repository's tracked files, delete temporary test files, and close
-  every browser and process you start.
+Walk each task again as before, as both people, and compare steps, decisions,
+things known unprompted, silent waits and dead ends; the report gives
+each task's counts before and after. Where tests can drive a flow, a changed
+path gets a test that fails first against the old path.
+
+On the web, take screenshots of each changed step at the shared screenshot
+widths and themes the SCREENSHOTS section names, each in the app's screen
+list, and open every one `shots changed` lists. Read every terminal transcript
+or recording you take.
 
 ## Boundaries
 
-- **The path changes, the product doesn't.** The pass changes the steps,
-  words, defaults, order and placement a task takes. It adds no feature and
-  changes no permission, product rule, price, limit or stored data. A missing
-  feature, a rule that makes a task long, or a choice only the person can make
+- **The path changes, the product doesn't.** Change steps, words, defaults,
+  order and placement; no new feature and no change to a permission, product
+  rule, price, limit or stored data. A missing feature, a rule that makes a
+  task long, or a choice only the person can make
   is a question for the person, with a recommended answer.
 - **Never trade safety for a step.** Never remove a permission check, a
-  validation, the confirmation of an irreversible action, or a security step
-  such as a second factor to make a task shorter.
-- **Other passes look for their parts.** How screens look belongs to the UI
-  pass and the visual identity pass; loading, empty and error states, edge
-  cases and accessibility belong to the quality pass. This pass does not search
+  validation, the confirmation of an irreversible action or a second factor.
+- How screens look belongs to the UI and identity passes; states, edge cases
+  and accessibility to the quality pass. This pass does not search
   for them, but fixes what it notices there within the scope.
-- The selected Stack's user experience pass guidance names where navigation,
-  actions, defaults and words live in its technology; follow it.
-- **Fix at the owner.** When the framework itself makes a task long, report the
-  exact framework change under "Outside this scope" instead of working around
-  it in the app.
-- You may edit source, styles, messages and tests in scope; every existing
-  behavior assertion stays, and an assertion of old wording or an old step
-  changes with it. Do not edit `.genesis/`, Git metadata, dependency
-  directories, generated build output, retained migration history, or external
-  resources. When a task's observable steps change, keep the Blueprint, the
-  Program and the project's usage documentation in step.
+- The Stack's user experience pass guidance names where navigation, actions,
+  defaults and words live; follow it.
+- **Fix at the owner.** When the framework makes a task long, report the
+  change it needs under "Outside this scope" instead of working around it.
+- Every existing behaviour assertion stays; one of old wording or an old step
+  changes with it. When a task's steps change, update the Blueprint, the
+  Program and the usage documentation. Do not edit `.genesis/`, Git metadata,
+  dependency folders, generated output, retained migrations or external
+  resources.
 
-Leave the pass as ordinary uncommitted work for review and a later normal
-commit. Never amend or rewrite selected commits. Summarize the resolved scope,
-the main tasks with who does them, each task's steps and decisions before and
-after, what changed and why, the tests, screenshots and transcripts actually
-taken and run (with their paths), files changed, and what lies outside this
-scope, with what it needs and who must act. End the report with one line: how
-many test runs the pass made, their total time and its longest single run.
+## Report
 
-The pass records itself only with its own last step: it ends with its report,
-and it is finished once the Genesis `pass finish` operation records it, when
-every step its `PASS LEDGER` names holds; a run without that section is never
-recorded. The whole suite runs once, at the end, only with the person's OK, as
-`PASS REPORT` says; until the end, run focused checks only. Work as the
-engineering approach's "Your own test loop" says: fix in groups, run the narrow
-files that cover each group once, then lint and the tests covering the pass's
-changes in one run, and leave the full run to the pass's end.
+The scope, the main tasks with who does them, each task's steps and decisions
+before and after, what changed and why, the tests, screenshots and transcripts
+with their paths, and what lies outside this scope with what it needs and who
+must act.
 
-## Pass ledger
+## Checklist items
 
-When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
-reads, what counts as read, the ledger, evidence, commits and report for every
-pass. This pass adds to the checklist these items:
+Add to the `PASS LEDGER` checklist:
 
 - every main task, walked as a new and as a returning person, with its steps
   and decisions counted before and after;
