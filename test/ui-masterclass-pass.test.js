@@ -102,10 +102,10 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
 });
 
 // 24 Dec 2026 (review): Genesis finds a pass's folder through `git rev-parse --git-path`, which in a linked worktree is
-// that worktree's own, so `shots`, `break` and `passes log` run in a step's worktree used another ledger and breaks.
+// that worktree's own, so pass operations run in a step's worktree used another ledger.
 test('the UI masterclass pass runs Genesis pass operations only in the main worktree', async () => {
   const skill = flat(await readFile(new URL(`../skills/genesis-${ID}/SKILL.md`, import.meta.url), 'utf8'));
-  assert.ok(skill.includes('Genesis pass operations (`shots`, `break`, `passes log`) run only in the main worktree, where the coordinator works: a linked worktree has pass folders of its own, so they would read another ledger, other breaks and other screenshots.'));
+  assert.ok(skill.includes('Genesis pass operations (`pass`, `shots`) run only in the main worktree, where the coordinator works: a linked worktree has pass folders of its own, so they would read another ledger and other screenshots.'));
 });
 
 test('the UI masterclass pass runs only when a person names it: never recommended, never over a base a host chose, and never in a Master pass that names no passes', async (t) => {
@@ -248,7 +248,7 @@ test("the UI masterclass pass's skill is the portable method, whole: authority, 
     assert.ok(text.includes(phrase), phrase);
   }
   for (const scope of [/\*\*The whole app \(default\)\.\*\*/u, /\*\*A section\.\*\*/u, /\*\*The changes\.\*\*/u]) assert.match(skill, scope);
-  assert.match(skill, /contains `GENESIS CONTEXT` whose task is\s+`ui-masterclass-pass`/u);
+  assert.match(skill, /holds `GENESIS CONTEXT` whose task is\s+`ui-masterclass-pass`/u);
   assert.match(skill, /prompt --task ui-masterclass-pass/u);
   assert.match(skill, /\*\*Fix at the owner\.\*\*[^*]*?under\s+"Outside\s+this\s+scope"/u);
   assert.doesNotMatch(skill, /follow-up finding|findings left unchanged|left unfixed|finding with a recommendation/u);
