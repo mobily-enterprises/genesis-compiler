@@ -45,7 +45,7 @@ const USAGE = `Usage:
   genesis pass status [<pass>]
   genesis pass tick <file...> [--by agent|person|host:<name>] [--pass <pass>]
   genesis pass add <file...> [--by ...] | leave-out <file...> --reason <why> [--by ...]
-  genesis pass fix add <summary> --test <file>... [--file <file>...]
+  genesis pass fix add <summary> --test <file>... [--file <file>...] [--kind behaviour|harness | --kind coverage --break <patch>]
   genesis pass fix check <n> --commit <sha> [--command <command>]
   genesis pass fix check <n> --commit <sha> --red-exit <n> --red-ref <id> --green-exit <n> --green-ref <id> --by host:<name> [--results <JSON {red,green}>]
   genesis pass fix dismiss <n> --reason <why>
@@ -212,7 +212,7 @@ const PASS_FORMS = {
   tick: { operands: (n) => n >= 1, options: ['by', 'pass'] },
   add: { operands: (n) => n >= 1, options: ['by', 'pass'] },
   'leave-out': { operands: (n) => n >= 1, options: ['reason', 'by', 'pass'], requires: ['reason'] },
-  'fix add': { operands: (n) => n === 1, options: ['test', 'file'], requires: ['test'] },
+  'fix add': { operands: (n) => n === 1, options: ['test', 'file', 'kind', 'break'], requires: ['test'] },
   'fix check': { operands: (n) => n === 1, options: ['commit', 'command', 'red-exit', 'red-ref', 'green-exit', 'green-ref', 'by', 'results'], requires: ['commit'] },
   'fix dismiss': { operands: (n) => n === 1, options: ['reason'], requires: ['reason'] },
   'step fixed': { operands: (n) => n === 0 },
@@ -236,7 +236,7 @@ const PASS_OPTIONS = {
   'state-dir': { type: 'string' },
   ...Object.fromEntries(['whole', 'since-last', 'checkpoint', 'no-next'].map((name) => [name, { type: 'boolean' }])),
   ...Object.fromEntries(['since', 'request', 'by', 'pass', 'reason', 'commit', 'command', 'red-exit', 'red-ref', 'green-exit',
-    'green-ref', 'results', 'through', 'head', 'tree', 'exit', 'ref', 'verify'].map((name) => [name, { type: 'string' }])),
+    'green-ref', 'results', 'kind', 'break', 'through', 'head', 'tree', 'exit', 'ref', 'verify'].map((name) => [name, { type: 'string' }])),
   ...Object.fromEntries(['test', 'file'].map((name) => [name, { type: 'string', multiple: true }])),
 };
 
@@ -299,6 +299,8 @@ function parsePassCommand(rest) {
   for (const [name, value] of Object.entries(values)) {
     if (!['json', 'stack-package'].includes(name)) options[camelCase(name)] = ['red-exit', 'green-exit', 'exit'].includes(name) ? Number(value) : value;
   }
+  // A break patch is a file named from the current directory.
+  if (given('break')) options.break = path.resolve(values.break);
   if (given('results')) {
     try { options.results = JSON.parse(values.results); } catch {
       fail('CLI_ARGUMENT_INVALID', 'Option --results takes one JSON object, {"red":{"runner":"…","passed":0,"failed":1,"skipped":0,"failing":["…"]},"green":{…}}.');
@@ -699,8 +701,9 @@ function writePass({ form, reason }, operands, result) {
   } else if (form === 'fix add') say(`Finding ${result.n}: ${operands[0]}`);
   else if (form === 'fix check') {
     const side = (name, { exit, passed, failed }) => (passed === undefined ? `${name} exit ${exit}` : `${name}: ${failed} failed, ${passed} passed`);
-    const { red, green } = result.proof;
-    say(`Finding ${result.n}: proven (${side('red', red)}${red.passed === undefined ? ',' : ';'} ${side('green', green)})`);
+    const { red, green, before, after } = result.proof;
+    if (before) say(`Finding ${result.n}: proven, a harness change (before: ${before.passed} passed in ${before.durationMs ?? '?'} ms; after: ${after.passed} passed in ${after.durationMs ?? '?'} ms)`);
+    else say(`Finding ${result.n}: proven (${side('red', red)}${red.passed === undefined ? ',' : ';'} ${side('green', green)})`);
   }
   else if (form === 'fix dismiss') say(`Finding ${result.n}: dismissed (${result.reason})`);
   else if (form.startsWith('step ')) say(`Step ${result.step.step} written; now ${stepName(result.current)}`);

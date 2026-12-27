@@ -104,7 +104,9 @@ async function runPass({ form, ...options }, operands, at, stackPackages) {
     tick: () => tickPassFiles({ ...at, pass, files: operands, by }),
     add: () => setPassFiles({ ...at, pass, action: 'add', files: operands, by }),
     'leave-out': () => setPassFiles({ ...at, pass, action: 'leave-out', files: operands, reason, by }),
-    'fix add': () => addPassFinding({ ...at, summary: operands[0], tests: options.test, files: options.file ?? [] }),
+    'fix add': () => addPassFinding({
+      ...at, stackPackages, summary: operands[0], tests: options.test, files: options.file ?? [], kind: options.kind, breakPatch: options.break,
+    }),
     'fix check': () => checkPassFinding({
       ...at, stackPackages, n: Number(operands[0]), commit: options.commit, command: options.command,
       redExit: options.redExit, redRef: options.redRef, greenExit: options.greenExit, greenRef: options.greenRef,

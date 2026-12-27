@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { appendFile, chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -50,14 +51,14 @@ test('findings are numbered, need a summary and a test, and are dismissed only w
 
   assert.deepEqual(await addPassFinding({ ...at, summary: 'a is wrong', tests: ['test/a.test.js'], files: ['src/a.js'] }), { n: 1 });
   assert.deepEqual(await addPassFinding({ ...at, pass: 'review', summary: 'dead code', tests: ['test/b.test.js'] }), { n: 2 });
-  assert.deepEqual((await findingLines(folder))[0], { n: 1, summary: 'a is wrong', files: ['src/a.js'], tests: ['test/a.test.js'], state: 'open' });
+  assert.deepEqual((await findingLines(folder))[0], { n: 1, summary: 'a is wrong', files: ['src/a.js'], tests: ['test/a.test.js'], kind: 'behaviour', state: 'open' });
 
   await assert.rejects(dismissPassFinding({ ...at, n: 2 }), refused('PASS_REASON_REQUIRED'));
   await assert.rejects(dismissPassFinding({ ...at, n: 9, reason: 'no' }), refused('PASS_FINDING_UNKNOWN'));
   await dismissPassFinding({ ...at, n: 2, reason: 'not dead' });
   const lines = await findingLines(folder);
   assert.equal(lines.length, 3);
-  assert.deepEqual(lines[2], { n: 2, summary: 'dead code', files: [], tests: ['test/b.test.js'], state: 'dismissed', reason: 'not dead' });
+  assert.deepEqual(lines[2], { n: 2, summary: 'dead code', files: [], tests: ['test/b.test.js'], kind: 'behaviour', state: 'dismissed', reason: 'not dead' });
   assert.deepEqual(await addPassFinding({ ...at, summary: 'third', tests: ['test/c.test.js'] }), { n: 3 });
   await assert.rejects(checkPassFinding({ ...at, n: 2, commit: 'HEAD', redExit: 1, redRef: 'r', greenExit: 0, greenRef: 'g', by: 'host:test' }), refused('PASS_FINDING_DISMISSED'));
 });
@@ -83,7 +84,7 @@ test('a host check needs a host, a red that failed and a green that passed, and 
 
   const checked = await checkPassFinding({ ...host, redExit: 1, greenExit: 0 });
   assert.deepEqual(checked, {
-    n, summary: 'a is wrong', files: ['src/a.js'], tests: ['test/a.test.js'], state: 'proven',
+    n, summary: 'a is wrong', files: ['src/a.js'], tests: ['test/a.test.js'], kind: 'behaviour', state: 'proven',
     proof: { commit: fix, red: { exit: 1, ref: 'r' }, green: { exit: 0, ref: 'g' }, by: 'host:test' },
   });
   assert.deepEqual((await findingLines(folder)).at(-1), checked);
@@ -226,5 +227,166 @@ test('a host\'s per-test results are judged as Genesis judges its own runs, and 
   const checked = await checkPassFinding({ ...results(run('vitest', 0, 1, ['a is 2']), { runner: 'vitest', passed: 1, failed: 0 }), redExit: 0 });
   assert.deepEqual(checked.proof, {
     commit: fix, red: { exit: 0, ref: 'r', ...run('vitest', 0, 1, ['a is 2']) }, green: { exit: 0, ref: 'g', ...run('vitest', 1, 0) }, by: 'host:test',
+  });
+});
+
+// A break patch of `file`, written with git diff from `text` and the file restored: the patch the agent keeps.
+async function breakPatch(root, file, text) {
+  const was = await readFile(path.join(root, file), 'utf8');
+  await writeFile(path.join(root, file), text);
+  const patch = await git(root, ['diff', '--', file]);
+  await writeFile(path.join(root, file), was);
+  const saved = path.join(root, '.git', `${path.basename(file)}-${Math.random().toString(16).slice(2)}.patch`);
+  await writeFile(saved, `${patch}\n`);
+  return saved;
+}
+
+test('a finding has a kind, behaviour by default; a coverage finding needs a break that changes no test file', async (t) => {
+  const project = await passProject(t, { 'src/a.js': 'export const a = 2;\n', 'test/helper.js': 'export const h = 1;\n' }, {
+    sections: [{ name: 'Test locations', lines: ['- `test/`'] }],
+  });
+  const { root, at } = project;
+  const folder = await openReview(project);
+  const finding = { ...at, summary: 'a stays 2', tests: ['test/a.test.mjs'] };
+  await assert.rejects(addPassFinding({ ...finding, kind: 'speed' }), refused('PASS_FIX_KIND_INVALID'));
+  await assert.rejects(addPassFinding({ ...finding, kind: 'coverage' }), refused('PASS_FIX_BREAK_REQUIRED'));
+  const source = await breakPatch(root, 'src/a.js', 'export const a = 1;\n');
+  await assert.rejects(addPassFinding({ ...finding, breakPatch: source }), refused('PASS_FIX_BREAK_INVALID'));
+  await assert.rejects(addPassFinding({ ...finding, kind: 'harness', breakPatch: source }), refused('PASS_FIX_BREAK_INVALID'));
+  await assert.rejects(addPassFinding({ ...finding, kind: 'coverage', breakPatch: path.join(root, 'none.patch') }), refused('PASS_FIX_BREAK_INVALID'));
+  await writeFile(path.join(root, '.git/empty.patch'), 'not a patch\n');
+  await assert.rejects(addPassFinding({ ...finding, kind: 'coverage', breakPatch: path.join(root, '.git/empty.patch') }), refused('PASS_FIX_BREAK_INVALID'));
+  // A break of a test file, the finding's own or any under the Stack's Test locations, breaks the test, not the source.
+  await writeFile(path.join(root, 'test/a.test.mjs'), A_TEST);
+  await commitAll(root, 'A test');
+  const ofTest = await breakPatch(root, 'test/a.test.mjs', A_TEST.replace('2', '1'));
+  const ofHelper = await breakPatch(root, 'test/helper.js', 'export const h = 2;\n');
+  for (const patch of [ofTest, ofHelper]) {
+    await assert.rejects(addPassFinding({ ...finding, kind: 'coverage', breakPatch: patch }), refused('PASS_FIX_BREAK_TOUCHES_TESTS'));
+  }
+  assert.equal(await readFile(path.join(folder, 'findings.jsonl'), 'utf8').catch(() => ''), '', 'a refusal writes nothing');
+
+  assert.deepEqual(await addPassFinding(finding), { n: 1 });
+  assert.deepEqual(await addPassFinding({ ...finding, kind: 'harness' }), { n: 2 });
+  assert.deepEqual(await addPassFinding({ ...finding, kind: 'coverage', breakPatch: source }), { n: 3 });
+  const lines = await findingLines(folder);
+  assert.deepEqual(lines.map(({ kind }) => kind), ['behaviour', 'harness', 'coverage']);
+  const text = await readFile(source, 'utf8');
+  assert.deepEqual(lines[2].break, { sha256: `sha256:${createHash('sha256').update(text).digest('hex')}`, files: ['src/a.js'] });
+  assert.equal(await readFile(path.join(folder, 'breaks/3.patch'), 'utf8'), text, 'the run keeps the break it recorded');
+});
+
+test('coverage: the break laid on the fix makes the new test fail, and without it the test passes', async (t) => {
+  const project = await passProject(t, { 'src/a.js': 'export const a = 2;\n', 'src/b.js': 'export const b = 1;\n' });
+  const { root, at } = project;
+  await openReview(project);
+  // The behaviour already holds: the fix is a commit of the test alone.
+  await mkdir(path.join(root, 'test'), { recursive: true });
+  await writeFile(path.join(root, 'test/a.test.mjs'), A_TEST);
+  const fix = await commitAll(root, 'Cover a');
+  const command = 'node --test';
+  const add = async (text, file = 'src/a.js') => (await addPassFinding({
+    ...at, summary: 'a stays 2', tests: ['test/a.test.mjs'], kind: 'coverage', breakPatch: await breakPatch(root, file, text),
+  })).n;
+  // A break that leaves the test passing proves nothing; one written against other text does not apply.
+  await assert.rejects(checkPassFinding({ ...at, n: await add('export const b = 5;\n', 'src/b.js'), commit: fix, command }), refused('PASS_FIX_NOT_RED'));
+  // A patch written against a = 3, which the fix never held.
+  const stale = await breakPatch(root, 'src/a.js', 'export const a = 4;\n');
+  await writeFile(stale, (await readFile(stale, 'utf8')).replace('-export const a = 2;', '-export const a = 3;'));
+  const { n: notApplying } = await addPassFinding({ ...at, summary: 'a stays 2', tests: ['test/a.test.mjs'], kind: 'coverage', breakPatch: stale });
+  await assert.rejects(checkPassFinding({ ...at, n: notApplying, commit: fix, command }), refused('PASS_FIX_BREAK_INVALID'));
+
+  const n = await add('export const a = 1;\n');
+  const checked = await checkPassFinding({ ...at, n, commit: fix, command });
+  assert.equal(checked.kind, 'coverage');
+  assert.deepEqual(checked.proof, {
+    commit: fix, break: checked.break,
+    red: { exit: 1, ref: `genesis:${RUN_ID}:${n}:red`, ...run('node --test', 0, 1, ['a is 2']) },
+    green: { exit: 0, ref: `genesis:${RUN_ID}:${n}:green`, ...run('node --test', 1, 0) },
+    by: 'agent',
+  });
+  assert.equal(await readFile(path.join(root, 'src/a.js'), 'utf8'), 'export const a = 2;\n', 'the break never reaches the working tree');
+});
+
+// A node:test file of the named tests, each passing or skipped.
+const testsOf = (names, skipped = []) => `import test from 'node:test';\n${names.map((name) => `test('${name}', ${skipped.includes(name) ? '{ skip: true }, ' : ''}() => {});`).join('\n')}\n`;
+
+test('harness: the same set of test names passes before and after, no more skipped, both times recorded', async (t) => {
+  const project = await passProject(t, { 'src/a.js': 'export const a = 2;\n', 'test/a.test.mjs': testsOf(['x', 'y']) });
+  const { root, at } = project;
+  await openReview(project);
+  const { n } = await addPassFinding({ ...at, summary: 'a faster harness', tests: ['test/a.test.mjs'], kind: 'harness' });
+  const commitTests = async (text, message) => {
+    await writeFile(path.join(root, 'test/a.test.mjs'), text);
+    return commitAll(root, message);
+  };
+  const command = 'node --test';
+  const kept = await commitTests(`// Shared setup, once.\n${testsOf(['x', 'y'])}`, 'A faster harness');
+  const renamed = await commitTests(testsOf(['x', 'z']), 'Rename y');
+  const dropped = await commitTests(testsOf(['x']), 'Drop z');
+  await commitTests(testsOf(['x', 'y']), 'Bring y back');
+  const skipped = await commitTests(testsOf(['x', 'y'], ['y']), 'Skip y');
+  const refusal = async (commit, code) => {
+    const error = await checkPassFinding({ ...at, n, commit, command }).catch((caught) => caught);
+    refused(code)(error);
+    return error;
+  };
+  assert.deepEqual((await refusal(renamed, 'PASS_FIX_TESTS_CHANGED')).details, { removed: ['y'], added: ['z'] });
+  assert.deepEqual((await refusal(dropped, 'PASS_FIX_TESTS_CHANGED')).details, { removed: ['z'], added: [] });
+  await refusal(skipped, 'PASS_FIX_MORE_SKIPPED');
+
+  const checked = await checkPassFinding({ ...at, n, commit: kept, command });
+  const { before, after, ...rest } = checked.proof;
+  assert.deepEqual(rest, { commit: kept, by: 'agent' });
+  for (const [side, record] of [['before', before], ['after', after]]) {
+    assert.equal(typeof record.durationMs, 'number', side);
+    assert.deepEqual({ ...record, durationMs: 0 }, {
+      exit: 0, ref: `genesis:${RUN_ID}:${n}:${side}`, ...run('node --test', 2, 0), tests: ['x', 'y'], durationMs: 0,
+    });
+  }
+});
+
+test('a finding written before kinds is a behaviour fix and is proven as one', async (t) => {
+  const project = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { root, at } = project;
+  const folder = await openReview(project);
+  await appendFile(path.join(folder, 'findings.jsonl'), `${JSON.stringify({ n: 1, summary: 'a must be 2', files: [], tests: ['test/a.test.mjs'], state: 'open' })}\n`);
+  const { fix } = await testThenFix(root);
+  const checked = await checkPassFinding({ ...at, n: 1, commit: fix, command: 'node --test' });
+  assert.equal(checked.kind, undefined, 'the old line is not rewritten with a kind');
+  assert.deepEqual([checked.state, checked.proof.red.failed, checked.proof.green.passed], ['proven', 1, 1]);
+});
+
+test('a host proves coverage and harness fixes with its per-test results', async (t) => {
+  const project = await passProject(t, { 'src/a.js': 'export const a = 2;\n' });
+  const { root, at } = project;
+  await openReview(project);
+  const source = await breakPatch(root, 'src/a.js', 'export const a = 1;\n');
+  const coverage = await addPassFinding({ ...at, summary: 'a stays 2', tests: ['test/a.test.js'], kind: 'coverage', breakPatch: source });
+  const harness = await addPassFinding({ ...at, summary: 'faster', tests: ['test/a.test.js'], kind: 'harness' });
+  await writeFile(path.join(root, 'test.txt'), 'x\n');
+  const fix = await commitAll(root, 'A fix');
+  const host = { ...at, commit: fix, redExit: 1, redRef: 'r', greenExit: 0, greenRef: 'g', by: 'host:test' };
+  const digest = (await findingLines(path.join(at.stateDir, 'review', 'run'))).find(({ n }) => n === coverage.n).break.sha256;
+
+  await assert.rejects(checkPassFinding({ ...host, n: coverage.n }), refused('PASS_FIX_RESULTS_REQUIRED'));
+  await assert.rejects(checkPassFinding({ ...host, n: coverage.n, results: { break: 'sha256:0', red: run('vitest', 0, 1), green: run('vitest', 1, 0) } }), refused('PASS_FIX_BREAK_MISMATCH'));
+  await assert.rejects(checkPassFinding({ ...host, n: coverage.n, results: { break: digest, red: run('vitest', 1, 0), green: run('vitest', 1, 0) } }), refused('PASS_FIX_NOT_RED'));
+  const covered = await checkPassFinding({ ...host, n: coverage.n, results: { break: digest, red: run('vitest', 0, 1, ['a']), green: run('vitest', 1, 0) } });
+  assert.equal(covered.proof.break.sha256, digest);
+  assert.deepEqual(covered.proof.red, { exit: 1, ref: 'r', ...run('vitest', 0, 1, ['a']) });
+
+  const side = (tests, extra = {}) => ({ ...run('vitest', tests.length, 0), tests, ...extra });
+  await assert.rejects(checkPassFinding({ ...host, n: harness.n }), refused('PASS_FIX_RESULTS_REQUIRED'));
+  await assert.rejects(checkPassFinding({ ...host, n: harness.n, results: { before: run('vitest', 1, 0), after: side(['a']) } }), refused('PASS_FIX_RESULTS_INVALID'));
+  await assert.rejects(checkPassFinding({ ...host, n: harness.n, results: { before: side(['a', 'b']), after: side(['a', 'c']) } }), refused('PASS_FIX_TESTS_CHANGED'));
+  await assert.rejects(checkPassFinding({ ...host, n: harness.n, results: { before: side(['a']), after: { ...side(['a']), skipped: 1 } } }), refused('PASS_FIX_MORE_SKIPPED'));
+  await assert.rejects(checkPassFinding({ ...host, n: harness.n, results: { before: { ...side(['a']), failed: 1 }, after: side(['a']) } }), refused('PASS_FIX_NOT_GREEN'));
+  const sped = await checkPassFinding({ ...host, n: harness.n, results: { before: side(['b', 'a'], { durationMs: 163000 }), after: side(['a', 'b'], { durationMs: 41000 }) } });
+  assert.deepEqual(sped.proof, {
+    commit: fix,
+    before: { exit: 1, ref: 'r', ...run('vitest', 2, 0), tests: ['a', 'b'], durationMs: 163000 },
+    after: { exit: 0, ref: 'g', ...run('vitest', 2, 0), tests: ['a', 'b'], durationMs: 41000 },
+    by: 'host:test',
   });
 });
