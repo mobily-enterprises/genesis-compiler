@@ -193,43 +193,53 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   assert.doesNotMatch(text, /deep/iu);
   assert.match(text, /^ {2}runs, in order: review, test-pass, security-pass, data-pass, speed-pass, quality-pass, ux-pass, ui-pass, deslop; only when named: identity-pass, ui-masterclass-pass; last run: never$/mu);
 
+  // A pass is recorded at the commit it was done at: HEAD, without --at.
+  const git = (...args) => exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
+  await git('commit', '-q', '--allow-empty', '-m', 'A project');
+  const first = (await git('rev-parse', 'HEAD')).stdout.trim();
   const recorded = JSON.parse((await succeeds(['passes', 'done', 'quality-pass', '--project-root', root, '--json'])).stdout);
   assert.deepEqual(recorded.recorded, ['quality-pass']);
   assert.match(recorded.lastRun, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u);
-  // Without --at the entry holds its time, and counts from the commit that will carry it.
-  assert.equal(recorded.commit, null);
+  assert.equal(recorded.commit, first);
+  assert.equal(recorded.committed, null);
   assert.deepEqual(recorded.changedFiles, ['genesis/passes.json']);
+  assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')), { 'quality-pass': { commit: first, lastRun: recorded.lastRun } });
   const after = JSON.parse((await succeeds(['inspect', 'passes', '--project-root', root, '--json'])).stdout);
   assert.equal(after.passes.find(({ id }) => id === 'quality-pass').lastRun, recorded.lastRun);
-  assert.match((await succeeds(['passes', 'done', 'data-pass', '--project-root', root])).stdout, /^data-pass: recorded \S+Z in genesis\/passes\.json; it counts from the commit that carries it$/mu);
-  // The Master pass records the passes it ran with it, in its order, and each of them.
   assert.match(
-    (await succeeds(['passes', 'done', 'master-pass', 'deslop', 'security-pass', '--project-root', root])).stdout,
-    /^master-pass, security-pass, deslop: recorded \S+Z in genesis\/passes\.json, genesis\/passes-added\.json; it counts from the commit that carries it$/mu,
+    (await succeeds(['passes', 'done', 'deslop', 'security-pass', '--project-root', root])).stdout,
+    new RegExp(`^deslop, security-pass: recorded \\S+Z at ${first} in genesis/passes\\.json\\n$`, 'u'),
   );
-  // With --at, a pass counts from that commit of HEAD's history.
-  await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', 'commit', '-q', '--allow-empty', '-m', 'A project'], { cwd: root });
+  // With --at, a pass is recorded at that commit of HEAD's history.
+  await git('commit', '-q', '--allow-empty', '-m', 'More work');
   assert.match(
-    (await succeeds(['passes', 'done', 'data-pass', '--at', 'HEAD', '--project-root', root])).stdout,
-    /^data-pass: recorded \S+Z at [0-9a-f]{40} in genesis\/passes\.json$/mu,
+    (await succeeds(['passes', 'done', 'data-pass', '--at', 'HEAD~1', '--project-root', root])).stdout,
+    new RegExp(`^data-pass: recorded \\S+Z at ${first} in genesis/passes\\.json\\n$`, 'u'),
   );
   const notCommit = await runCliInProcess(['passes', 'done', 'data-pass', '--at', '0000000', '--project-root', root]);
   assert.equal(notCommit.code, 1);
   assert.match(notCommit.stderr, /^PASS_RECORD_COMMIT_INVALID: "0000000" is not a commit in HEAD's history/mu);
-  for (const option of [['--at', 'HEAD'], ['--commit'], ['--request', 'Deslop the whole app deeply.']]) {
+  for (const option of [['--at', 'HEAD'], ['--commit']]) {
     const elsewhere = await runCliInProcess(['inspect', 'passes', ...option, '--project-root', root]);
     assert.equal(elsewhere.code, 1, option[0]);
-    assert.match(elsewhere.stderr, /CLI_OPTION_NOT_APPLICABLE: Options --at, --commit and --request apply only to passes done\./u, option[0]);
+    assert.match(elsewhere.stderr, /CLI_OPTION_NOT_APPLICABLE: Options --at and --commit apply only to passes done\./u, option[0]);
   }
-  // A record that is a bare time is named in the listing, with its fix.
-  await writeFile(path.join(root, 'genesis/passes-added.json'), '{ "review": "2026-12-12T02:55:20Z" }\n');
-  assert.match(
-    (await succeeds(['inspect', 'passes', '--project-root', root])).stdout,
-    /^PASS_RECORD_OLD: The pass record holds a bare time for review, .* genesis passes done review --at <commit>\./mu,
-  );
-  const master = await runCliInProcess(['passes', 'done', 'master-pass', 'deslop', 'deslop', '--project-root', root]);
-  assert.equal(master.code, 1);
-  assert.match(master.stderr, /^PASS_RECORD_PASSES_INVALID: /mu);
+  // A record left in genesis/passes-added.json is merged into genesis/passes.json, which alone remains.
+  const second = (await git('rev-parse', 'HEAD')).stdout.trim();
+  await writeFile(path.join(root, 'genesis/passes-added.json'), `{ "review": { "commit": "${first}", "lastRun": "2026-12-12T02:55:20Z" } }\n`);
+  const merged = JSON.parse((await succeeds(['passes', 'done', 'ux-pass', '--project-root', root, '--json'])).stdout);
+  assert.deepEqual(merged.changedFiles, ['genesis/passes.json']);
+  await assert.rejects(readFile(path.join(root, 'genesis/passes-added.json')), { code: 'ENOENT' });
+  const record = JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'));
+  assert.deepEqual(record.review, { commit: first, lastRun: '2026-12-12T02:55:20Z' });
+  assert.deepEqual(record['ux-pass'], { commit: second, lastRun: merged.lastRun });
+  assert.doesNotMatch((await succeeds(['inspect', 'passes', '--project-root', root])).stdout, /^PASS_RECORD_|^ {2}unavailable:/mu);
+  // The Master pass is recorded by its runs, never by hand, and each pass is named once.
+  for (const passes of [['master-pass', 'deslop'], ['deslop', 'deslop']]) {
+    const refused = await runCliInProcess(['passes', 'done', ...passes, '--project-root', root]);
+    assert.equal(refused.code, 1, passes.join(' '));
+    assert.match(refused.stderr, /^PASS_RECORD_PASSES_INVALID: Name each pass to record once/mu, passes.join(' '));
+  }
   for (const args of [['passes'], ['passes', 'done'], ['passes', 'list'], ['passes', 'list', 'deslop']]) {
     const refused = await runCliInProcess([...args, '--project-root', root]);
     assert.equal(refused.code, 1);
@@ -237,7 +247,7 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   }
   const unknown = await runCliInProcess(['passes', 'done', 'work', '--project-root', root]);
   assert.equal(unknown.code, 1);
-  assert.match(unknown.stderr, /^PASS_UNKNOWN: "work" is not a pass/mu);
+  assert.match(unknown.stderr, /^PASS_RECORD_PASSES_INVALID: Name each pass to record once, one or more of deslop, /mu);
 });
 
 test('CLI exposes opaque Stack sections without executing consumer-owned behavior', async (t) => {
@@ -467,24 +477,19 @@ test('CLI failures show the bounded command output that explains them', async (t
   );
 });
 
-// 21 Dec 2026: `genesis inspect run --project-root group` from the parent folder failed with ERR_INVALID_ARG_VALUE.
+// 21 Dec 2026: `genesis inspect ... --project-root group` from the parent folder failed with ERR_INVALID_ARG_VALUE.
 test('CLI resolves a relative --project-root against the current directory', async (t) => {
   // A folder Genesis has not initialized: an initialized test project never reaches the code that needs it absolute.
   const parent = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
   t.after(() => rm(parent, { recursive: true, force: true }));
   await mkdir(path.join(parent, 'group'));
   await initGitRepository(path.join(parent, 'group'));
-  const outputs = [];
-  for (const args of [['inspect', 'run'], ['inspect', 'project']]) {
-    const result = await exec(process.execPath, [cli, ...args, '--project-root', 'group'], { cwd: parent })
-      .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }), (error) => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }));
-    assert.doesNotMatch(result.stderr, /ERR_INVALID_ARG_VALUE/u, args.join(' '));
-    assert.equal(result.code, 0, `${args.join(' ')}\n${result.stdout}\n${result.stderr}`);
-    outputs.push(result.stdout);
-  }
-  // Their text: no run logged, and the project's state, source and Genesis, with what to do next.
-  assert.equal(outputs[0], 'master-pass: no run logged\n');
-  assert.match(outputs[1], /^Project: [a-z-]+; source: [a-z-]+; Genesis: [a-z-]+\nNext action: [^\n]+\. Templates: (available|not applicable)\.\n$/u);
+  const result = await exec(process.execPath, [cli, 'inspect', 'project', '--project-root', 'group'], { cwd: parent })
+    .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }), (error) => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }));
+  assert.doesNotMatch(result.stderr, /ERR_INVALID_ARG_VALUE/u);
+  assert.equal(result.code, 0, `${result.stdout}\n${result.stderr}`);
+  // Its text: the project's state, source and Genesis, with what to do next.
+  assert.match(result.stdout, /^Project: [a-z-]+; source: [a-z-]+; Genesis: [a-z-]+\nNext action: [^\n]+\. Templates: (available|not applicable)\.\n$/u);
 });
 
 // A refusal of the project's Stack names where it is and what is there, in the CLI's own words as in session context.
@@ -552,26 +557,15 @@ test('CLI help is an option before --, never a word after it', async (t) => {
   assert.match((await succeeds(['check', '-h'])).stdout, /^Usage:/u);
 });
 
-// 24 Dec 2026: --at, --commit and --request were taken and ignored by passes log, a pass named twice in --seen kept
-// its last commit, and the help's Options left out --since, --seen and --run.
-test('CLI refuses options a command would ignore, and its help names every option', async (t) => {
-  const root = await testProject(t);
-  for (const option of [['--at', 'HEAD'], ['--commit'], ['--request', 'Deslop the whole app deeply.']]) {
-    const log = await runCliInProcess(['passes', 'log', 'review', '{"kind":"settled"}', ...option, '--project-root', root]);
-    assert.equal(log.code, 1, option[0]);
-    assert.match(log.stderr, /^CLI_OPTION_NOT_APPLICABLE: Options --at, --commit and --request apply only to passes done\./u, option[0]);
-  }
-  const twice = await runCliInProcess(['passes', 'done', 'review', '--seen', 'review=abc1234', '--seen', 'review=def5678', '--project-root', root]);
-  assert.equal(twice.code, 1);
-  assert.match(twice.stderr, /^CLI_ARGUMENT_INVALID: --seen names review twice/u);
-
+// 24 Dec 2026: the help's Options left out --since.
+test('CLI help names every option, and passes done with the only options it takes', async () => {
   const { stdout } = await succeeds(['--help']);
   const options = stdout.split('\nOptions:\n')[1].split('\n\n')[0];
   for (const name of ['project-root', 'root-mode', 'stack-package', 'template-source', 'task', 'directory', 'all', 'stale', 'pass',
-    'screen', 'state', 'width', 'theme', 'role', 'at', 'commit', 'request', 'since', 'seen', 'run', 'call-web', 'json', 'claude-part', 'help']) {
+    'screen', 'state', 'width', 'theme', 'role', 'at', 'commit', 'since', 'call-web', 'json', 'claude-part', 'help']) {
     assert.match(options, new RegExp(`--${name}\\b`, 'u'), name);
   }
-  assert.match(stdout, /genesis passes done <pass\.\.\.> \[--at <commit> \| --seen <pass>=<commit>\.\.\.\]/u);
+  assert.match(stdout, /^ {2}genesis passes done <pass\.\.\.> \[--at <commit>\] \[--commit\]$/mu);
 });
 
 // 24 Dec 2026 (review question 4): parsers and codex install work on no project, yet took --stack-package and
@@ -655,9 +649,6 @@ test('CLI refuses each malformed command line with its own code, and an option o
     [['shots', 'list', '--stale'], 'CLI_OPTION_NOT_APPLICABLE', 'Option --stale applies only to shots prune.'],
     [['check', '--pass', 'review'], 'CLI_OPTION_NOT_APPLICABLE',
       'Option --pass applies only to inspect changes and shots take, changed, handover and prune.'],
-    [['check', '--seen', 'review=abc1234'], 'CLI_OPTION_NOT_APPLICABLE', 'Option --seen applies only to passes done.'],
-    [['passes', 'done', 'review', '--seen', 'review'], 'CLI_ARGUMENT_INVALID', 'Use --seen <pass>=<commit>, such as --seen review=abc1234.'],
-    [['check', '--run', 'review'], 'CLI_OPTION_NOT_APPLICABLE', 'Option --run applies only to inspect run.'],
     ...[['--all'], ['--directory', 'parsers']].map((option) => [['check', ...option], 'CLI_OPTION_NOT_APPLICABLE',
       'Options --all and --directory apply only to parsers commands; --all also to shots prune.']),
     [['shots', 'list', '--width', '390'], 'CLI_OPTION_NOT_APPLICABLE',

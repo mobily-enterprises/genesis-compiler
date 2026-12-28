@@ -7,8 +7,8 @@ import { testProject } from './helpers.js';
 // Under a host (GENESIS_PASS_HOST), the host runs a pass's start, its checks, review and final check, and finishes it;
 // the prompt names only what the agent runs, through the host's command. Without one, the agent runs every step.
 
-const HOST_RUNS = ['start', 'step fixed', 'step reviewed', 'review', 'verify', 'finish', 'abandon', 'queue'];
-const AGENT_RUNS = ['tick', 'add', 'leave-out', 'fix add', 'fix check', 'fix dismiss'];
+const HOST_RUNS = ['start', 'step reviewed', 'review', 'verify', 'finish', 'abandon', 'queue'];
+const AGENT_RUNS = ['tick', 'add', 'leave-out', 'finding'];
 // The pass command run as an operation: `<command> <operation>`, in code or flowing text.
 const runs = (prompt, command, operation) => prompt.replace(/\s+/gu, ' ').includes(`${command} ${operation}`);
 

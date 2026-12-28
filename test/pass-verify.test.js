@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
-  appendLedger, appendStep, appendTicks, PASS_SCHEMA, passSteps, readSteps, runFolder, writeJson,
+  appendLedger, appendLines, appendStep, appendTicks, PASS_SCHEMA, passSteps, readSteps, runFolder, writeJson,
 } from '../src/index/pass-state.js';
 import { passReviewPrompt, verifyPass } from '../src/index/pass-verify.js';
 import { commitAll, git, passProject, refused, save } from './pass-helpers.js';
@@ -12,7 +12,7 @@ import { commitAll, git, passProject, refused, save } from './pass-helpers.js';
 const PASSING = '- Verify `focused`: `node` `-e` `process.exit(0)`';
 const FAILING = '- Verify `focused`: `node` `-e` `process.exit(3)`';
 
-// An open deslop run over src/a.js, every file ticked and fixed, reviewed through HEAD unless `reviewed` is false, as
+// An open deslop run over src/a.js, every file ticked, reviewed through HEAD unless `reviewed` is false, as
 // the start, tick and step commands would leave it.
 async function openRun(root, stateDir, { reviewed = true } = {}) {
   const folder = runFolder(stateDir, 'deslop');
@@ -22,7 +22,6 @@ async function openRun(root, stateDir, { reviewed = true } = {}) {
   await appendLedger(folder, [{ path: 'src/a.js', state: 'unread', info: '1-1' }]);
   await appendTicks(folder, [{ path: 'src/a.js', at: new Date().toISOString(), by: 'agent', blob: await git(root, ['rev-parse', 'HEAD:src/a.js']) }]);
   await appendStep(folder, 'read', 'agent', { files: 1 });
-  await appendStep(folder, 'fixed', 'agent');
   if (reviewed) await appendStep(folder, 'reviewed', 'agent', { through: head });
   await writeJson(path.join(folder, 'run.json'), {
     schema: PASS_SCHEMA, runId: 'deslop-20261226T000000Z', pass: 'deslop', title: 'Deslop', scope: { kind: 'whole' },
@@ -56,7 +55,7 @@ test('a passing Verification writes the verified marker on HEAD and the tree it 
   const folder = await openRun(root, stateDir);
   const { verification, step } = await verifyPass(at);
   assert.equal(verification.status, 'passed');
-  assert.equal(step.n, 6);
+  assert.equal(step.n, 5);
   const marker = (await readSteps(folder)).findLast(({ step: name }) => name === 'verified');
   assert.equal(marker.by, 'agent');
   assert.deepEqual(marker.evidence, {
@@ -82,6 +81,33 @@ test('the review prompt runs Review and Deslop over the changes since the run st
   assert.equal(answer.prompts[0].request, `Review: the changes since base commit ${short}, judged against the whole app.`);
   assert.equal(answer.prompts[1].request, `Deslop: the changes since base commit ${short}, judged against the whole app.`);
   for (const { prompt } of answer.prompts) assert.match(prompt, new RegExp(`git diff ${short}`, 'u'));
+});
+
+// 27 Dec 2026: with fix proofs gone, the review is the pass's honesty check: it reads the whole diff, tests included,
+// and checks each recorded fix against its commit.
+test('the review prompt is the honesty check: it names every changed file, tests included, and each recorded finding', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n', 'test/old.test.js': 'old\n' });
+  const folder = await openRun(root, stateDir);
+  await mkdir(path.join(root, 'test'), { recursive: true });
+  await writeFile(path.join(root, 'test/a.test.js'), 'a is 2\n');
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 2;\n');
+  await git(root, ['rm', '-q', 'test/old.test.js']);
+  const fix = await commitAll(root, 'Fix a');
+  await appendLines(path.join(folder, 'findings.jsonl'), [
+    JSON.stringify({ n: 1, summary: 'a was 1', state: 'fixed', commit: fix }),
+    JSON.stringify({ n: 2, summary: 'b is unused', state: 'not-fixed', reason: 'loaded by name' }),
+  ]);
+
+  const [review, deslop] = (await passReviewPrompt(at)).prompts;
+  const section = review.prompt.slice(review.prompt.indexOf('PASS REVIEW'));
+  assert.notEqual(review.prompt.indexOf('PASS REVIEW'), -1);
+  for (const line of ['A test/a.test.js', 'M src/a.js', 'D test/old.test.js', `1. Fixed in ${fix.slice(0, 7)}: a was 1`, '2. Not fixed: b is unused (loaded by name)']) {
+    assert.ok(section.includes(line), line);
+  }
+  assert.match(section, /weaken/u);
+  assert.match(section, /delete/u);
+  assert.match(section, /fails without/u);
+  assert.equal(deslop.prompt.includes('PASS REVIEW'), false, 'the honesty check is the review\'s');
 });
 
 // 26 Dec 2026: Vibe64's Save rewrites the commits since the last Save into one (same tree, new parent), so a run's start

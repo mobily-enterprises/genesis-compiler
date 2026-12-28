@@ -21,7 +21,7 @@ async function started(root, stateDir, ledger = [
   await appendLedger(folder, ledger);
   await appendStep(folder, 'started', 'agent', {});
   await writeJson(path.join(folder, 'run.json'), {
-    schema: 'genesis.pass.v1', runId: 'deslop-20261226T000000Z', pass: 'deslop', title: 'Deslop',
+    schema: 'genesis.pass.v2', runId: 'deslop-20261226T000000Z', pass: 'deslop', title: 'Deslop',
     scope: { kind: 'whole' }, startCommit: await headCommit(root), startedAt: new Date().toISOString(),
     request: 'Deslop the whole app.', queueId: null,
   });
@@ -45,7 +45,7 @@ test('ticks: a path off the ledger is refused, the first tick counts, and the la
   assert.equal(status.step.n, 2);
   await setPassFiles({ ...at, action: 'leave-out', files: ['src/b.js'], reason: 'a fixture', by: 'person' });
   status = await passStatus(at);
-  assert.deepEqual(status.step, { n: 3, of: 6, name: 'Fix each finding' });
+  assert.deepEqual(status.step, { n: 3, of: 5, name: 'Review' });
   assert.ok(status.steps.some(({ step }) => step === 'read'));
 
   // A file added afterwards is read again before the step holds.

@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **The pass procedure is simplified to read, fix, review, one final test run,
+  save.** Fix proofs are gone: `pass fix add|check|dismiss`, red and green
+  runs, fix kinds and `--break` patches, the proven and dismissed states and
+  `pass step fixed`. A finding is a record, `pass finding "<what and why>"
+  --commit <sha>` when fixed or `--reason "<why not>"` when not. The steps are
+  started, read, reviewed, verified and finished. The review prompt that
+  `pass review` prints ends with a `PASS REVIEW` section, the pass's honesty
+  check: the run's whole diff, tests included, and its findings, refusing a
+  weakened or deleted check and a behaviour fix with no test.
+- `genesis break`, the run log (`genesis passes log`, `genesis inspect run`),
+  the Master ledger and `genesis passes done --request|--seen|master-pass` are
+  gone: a Master pass is the queue, which records it.
+- The pass record is one file, `genesis/passes.json`, every entry naming its
+  commit. `genesis migrate`, or the next record written, converts
+  `genesis/passes-added.json` and entries without a commit once.
+- An open run stored before this release is converted once when read: a
+  proven finding becomes fixed, any other not fixed with its reason.
+- The pass listing drops `sinceBase`, `warnings` and `unavailable`, and the
+  requests written before 1.10.63 ("deeply") are no longer recognised.
+
 ## 1.11.3
 
 - `genesis pass finish` records a pass with its done commit, the `HEAD` it was

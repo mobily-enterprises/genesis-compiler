@@ -1,9 +1,8 @@
 import { mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 
-import { breakStatus } from './breaks.js';
 import { passQueueNext } from './pass-queue.js';
-import { countedFromEntry, inHeadHistory, inspectPassRecord, passRecordStart, recordProjectPassDone } from './pass-record.js';
+import { inspectPassRecord, passRecordStart, recordProjectPassDone } from './pass-record.js';
 import {
   appendStep, cleanTree, doneFolder, openRun, passCommandName, passContext, passSteps, readQueue, refuse, writeQueue,
 } from './pass-state.js';
@@ -16,16 +15,15 @@ import { gitOrEmpty } from './process.js';
 const fullCommit = (root, commit) => gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
 
 // Whether the run is the pass's own run, the one its record counts: over the whole app, or since the commit the pass's
-// last record counts from. A run over a base a host chose is never recorded. A run since a commit a Save rewrote (same
-// tree, new parent), which HEAD's history no longer holds, is its own while the pass's entry is the one it counted from.
+// last record counts from, as its entry names it or, after a Save rewrote that, as it is found now. A run since another
+// commit is never recorded.
 async function ownRun(root, run) {
   if (run.scope.kind === 'whole') return true;
   const entry = (await inspectPassRecord(root)).record[run.pass];
-  const start = entry ? await passRecordStart(root, run.pass, entry) : null;
-  if (!start) return false;
-  const since = await fullCommit(root, run.scope.since);
-  if (await fullCommit(root, start.commit) === since) return true;
-  return Boolean(since) && !await inHeadHistory(root, since) && countedFromEntry(root, since, run.pass, entry);
+  if (!entry) return false;
+  if (entry.commit === run.scope.since) return true;
+  const start = await passRecordStart(root, run.pass, entry);
+  return Boolean(start) && await fullCommit(root, start.commit) === run.scope.since;
 }
 
 // Moves the run's folder, whole, to `done/<runId>/`, or `done/<runId>-<n>/` when an earlier run started in the same
@@ -57,7 +55,7 @@ async function markQueueItem(stateRoot, run, mark) {
 
 /**
  * Finishes the open run (the named pass's, or the queue's running item's first): refused PASS_STEPS_MISSING, changing
- * nothing, unless every step through verification holds now, no break is applied and the tracked tree is clean. The
+ * nothing, unless every step through verification holds now and the tracked tree is clean. The
  * pass's own run is recorded and committed as `genesis passes done <pass> --commit` does; then the finished marker, the
  * run moved to `done/`, its queue item marked, the Master pass recorded when a queue verified at its end has finished
  * every pass, and, unless `noNext`, the queue's next pass started.
@@ -67,7 +65,6 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
   const { root, stateRoot } = await passContext({ projectRoot, rootMode, stateDir });
   const { run, folder } = await openRun(stateRoot, pass);
   const { missing } = await passSteps(root, folder);
-  if ((await breakStatus({ projectRoot: root, rootMode: 'directory' })).applied.length) missing.push('breaks');
   if (!await cleanTree(root)) missing.push('clean-tree');
   if (missing.length) {
     refuse('PASS_STEPS_MISSING', `The ${run.pass} pass cannot finish: ${missing.join(', ')} do not hold. `
@@ -94,14 +91,14 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
     const settled = !queue.items.some(({ state }) => state === 'queued' || state === 'running');
     const finished = queue.items.filter(({ state }) => state === 'finished');
     if (queue.verify === 'end' && settled && finished.length === queue.items.length) {
-      // Each pass counts from the commit it was verified on (its record commit, as a queue finished before 1.11.3 kept
-      // it), or, when a Save rewrote that commit, the commit in HEAD's history that carries its entry now; one that was
-      // not recorded leaves the Master pass unrecorded too.
-      await recordProjectPassDone({
-        projectRoot: root, rootMode: 'directory', master: true, passes: finished.map((item) => item.pass),
-        seen: Object.fromEntries(finished.filter((item) => item.recordCommit).map((item) => [item.pass, item.doneCommit ?? item.recordCommit])),
-        commitRecord: true, now,
-      });
+      // Each pass counts from the commit it was done at, or, when a Save rewrote that, the commit in HEAD's history that
+      // carries its entry now; one that was not recorded leaves the Master pass unrecorded too.
+      if (finished.every((item) => item.doneCommit)) {
+        await recordProjectPassDone({
+          projectRoot: root, rootMode: 'directory', master: true, passes: finished.map((item) => item.pass),
+          seen: Object.fromEntries(finished.map((item) => [item.pass, item.doneCommit])), commitRecord: true, now,
+        });
+      }
     }
     if (!noNext) {
       const started = await passQueueNext({ projectRoot, rootMode, stateDir, stackPackages });

@@ -17,15 +17,14 @@ import { appendRegularFile, readRegularFile, refuseLinkedFolders, writeFileAtomi
 // without it holds no run. Each file is read and appended to only as a regular file: an agent can write this folder,
 // and a FIFO there would hang the command, a link lead its reads and appends elsewhere.
 
-export const PASS_SCHEMA = 'genesis.pass.v1';
+export const PASS_SCHEMA = 'genesis.pass.v2';
 export const PASS_QUEUE_SCHEMA = 'genesis.pass-queue.v1';
 
-/** The six steps of a pass, in order, by the marker each writes. */
+/** The steps of a pass, in order, by the marker each writes. */
 export const PASS_STEPS = Object.freeze([
   { step: 'started', name: 'Start' },
   { step: 'read', name: 'Read every file' },
-  { step: 'fixed', name: 'Fix each finding' },
-  { step: 'reviewed', name: 'Review and Deslop' },
+  { step: 'reviewed', name: 'Review' },
   { step: 'verified', name: 'Verification' },
   { step: 'finished', name: 'Finish' },
 ]);
@@ -37,8 +36,8 @@ export function passCommandName(environment = process.env) {
 
 /**
  * The host that runs passes, as GENESIS_PASS_HOST names it, or null when the agent runs a pass's every step itself.
- * Under a host the host starts each run, records what was read, runs the checks, the review and the final check, and
- * finishes it; the agent reads, ticks, adds, leaves out and adds, proves or dismisses findings.
+ * Under a host the host starts each run, runs the review and the final check, and finishes it; the agent reads, ticks,
+ * adds, leaves out and records findings.
  */
 export function passHostName(environment = process.env) {
   return environment.GENESIS_PASS_HOST?.trim() || null;
@@ -154,7 +153,7 @@ export async function readTicks(folder) {
 
 export const appendTicks = (folder, rows) => appendLines(path.join(folder, 'ticks.tsv'), rows.map(({ path: file, at, by, blob }) => tsvLine([file, at, by, blob])));
 
-/** The findings by number, the last line for a number winning. */
+/** The findings by number. */
 export async function readFindings(folder) {
   const findings = new Map();
   for (const finding of await jsonRows(path.join(folder, 'findings.jsonl'))) findings.set(finding.n, finding);
@@ -164,6 +163,24 @@ export async function readFindings(folder) {
 export const appendFinding = (folder, finding) => appendLines(path.join(folder, 'findings.jsonl'), [JSON.stringify(finding)]);
 
 export const readSteps = (folder) => jsonRows(path.join(folder, 'steps.jsonl'));
+
+const OPEN_WHEN_REPLACED = 'open when Genesis 1.12.0 removed fix proofs';
+
+// A run stored before Genesis 1.12.0 (`genesis.pass.v1`), converted once: a proven finding is fixed in its proof's
+// commit, a dismissed one not fixed with its reason, an open one not fixed; the `fixed` marker goes. run.json is
+// written last, so an interrupted conversion runs again.
+async function convertRun(folder, run) {
+  const findings = [...(await readFindings(folder)).values()].map(({ n, summary, state, proof, reason }) => (
+    state === 'proven' && proof?.commit ? { n, summary, state: 'fixed', commit: proof.commit }
+      : { n, summary, state: 'not-fixed', reason: state === 'dismissed' ? reason : OPEN_WHEN_REPLACED }));
+  const steps = (await readSteps(folder)).filter(({ step }) => step !== 'fixed');
+  const lines = (rows) => rows.map((row) => `${JSON.stringify(row)}\n`).join('');
+  await writeFileAtomic(path.join(folder, 'findings.jsonl'), lines(findings));
+  await writeFileAtomic(path.join(folder, 'steps.jsonl'), lines(steps));
+  const converted = { ...run, schema: PASS_SCHEMA };
+  await writeJson(path.join(folder, 'run.json'), converted);
+  return converted;
+}
 
 export const appendStep = (folder, step, by, evidence = {}, now = new Date()) => appendLines(
   path.join(folder, 'steps.jsonl'),
@@ -191,7 +208,7 @@ export async function readRun(stateRoot, pass) {
     || !run.runId.startsWith(`${pass}-`) || !RUN_STARTED.test(run.runId.slice(pass.length + 1))) {
     refuse('PASS_STATE_INVALID', `${file} is not a run Genesis started: its pass must be ${JSON.stringify(pass)}, the folder it is in, and its runId <pass>-<YYYYMMDD>T<HHMMSS>Z; remove ${path.dirname(file)} to start the pass again.`);
   }
-  return run;
+  return run.schema === 'genesis.pass.v1' ? convertRun(path.dirname(file), run) : run;
 }
 
 /** Every open run, the latest start first. */
@@ -282,7 +299,7 @@ const latest = (steps, step) => steps.findLast((entry) => entry.step === step) ?
 
 /**
  * Which steps hold now, each checked against the state as it is, never only its marker: read, while every ledger path
- * is ticked or left out and none waits; fixed, while no finding is open; reviewed, while it reviewed through HEAD;
+ * is ticked or left out and none waits; reviewed, while it reviewed through HEAD;
  * verified, while it passed on HEAD and the code still has the hash it passed with (a checkpoint, while HEAD is where
  * it was taken). Each needs the one before it. `missing` names the markers that do not hold, finish's excepted;
  * `current` is the first step that does not hold.
@@ -304,7 +321,6 @@ export async function passSteps(root, folder, { ledger, ticks, findings, steps, 
   const checks = {
     started: () => Boolean(latest(s, 'started')),
     read: () => Boolean(latest(s, 'read')) && counts.unread.length === 0 && counts.waiting.length === 0,
-    fixed: () => Boolean(latest(s, 'fixed')) && ![...f.values()].some(({ state }) => state === 'open'),
     reviewed: () => Boolean(reviewed) && reviewed.evidence.through === now.head,
     verified: verifiedHolds,
     finished: () => Boolean(latest(s, 'finished')),

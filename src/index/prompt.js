@@ -28,10 +28,7 @@ import { isProjectContentPath } from './paths.js';
 import { subsystemOwning } from './subsystems.js';
 import { SHOT_THEMES, SHOT_WIDTHS } from './screenshots.js';
 import { baseRequest, earlierRunRequest, MASTER_PASS, PASSES, runRequest } from './passes.js';
-import {
-  inHeadHistory, inspectPassRecord, oldRecordMessage, passRecordStart, passRecordStarts, uncommittedRecordMessage,
-  unknownRecordMessage,
-} from './pass-record.js';
+import { inHeadHistory, inspectPassRecord, passRecordStart, passRecordStarts } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
 import { passCommandName, passHostName } from './pass-state.js';
 import { changedSince, connectedSourceNames, sourceLinesOf, sourceSize } from './source-size.js';
@@ -291,11 +288,8 @@ function masterSince(root, record) {
 
 // What a prompt or a listing says about the pass record: the entries holding only a time, with their fix,
 // and the entries a newer Genesis wrote.
-function recordWarnings({ old, unknown }) {
-  return [
-    ...(old.length ? [asDiagnostic(new GenesisError('PASS_RECORD_OLD', oldRecordMessage(old)))] : []),
-    ...(unknown.length ? [asDiagnostic(new GenesisError('PASS_RECORD_UNKNOWN', unknownRecordMessage(unknown)))] : []),
-  ];
+function recordWarnings() {
+  return [];
 }
 
 // A request's last paragraph: a host may frame Genesis's request with its own paragraphs before it.
@@ -846,7 +840,6 @@ export async function inspectProjectPasses({ projectRoot, rootMode = 'repository
     unavailable: support.unavailable,
     warnings: [
       ...recordWarnings(inspected),
-      ...(uncommitted.length ? [asDiagnostic(new GenesisError('PASS_RECORD_UNCOMMITTED', uncommittedRecordMessage(uncommitted)))] : []),
     ],
     passes: PASSES.map((pass) => {
       const lastRun = record[pass.task]?.lastRun ?? null;

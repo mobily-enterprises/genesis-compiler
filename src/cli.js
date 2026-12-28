@@ -37,29 +37,19 @@ const USAGE = `Usage:
   genesis stack list
   genesis stack add <piece...>
   genesis skills sync
-  genesis passes done <pass...> [--at <commit> | --seen <pass>=<commit>...] [--commit]
-  genesis passes done master-pass <pass...> [--at <commit> | --seen <pass>=<commit>...] [--commit]
-  genesis passes done --request <run request> [--at <commit>] [--commit]
-  genesis passes log <run> <event JSON>   Log one step of a pass or Master pass run
+  genesis passes done <pass...> [--at <commit>] [--commit]
   genesis pass start <pass> (--whole | --since <commit> | --since-last) [--request <text>]
   genesis pass status [<pass>]
   genesis pass tick <file...> [--by agent|person|host:<name>] [--pass <pass>]
   genesis pass add <file...> [--by ...] | leave-out <file...> --reason <why> [--by ...]
-  genesis pass fix add <summary> --test <file>... [--file <file>...] [--kind behaviour|harness | --kind coverage --break <patch>]
-  genesis pass fix check <n> --commit <sha> [--command <command>]
-  genesis pass fix check <n> --commit <sha> --red-exit <n> --red-ref <id> --green-exit <n> --green-ref <id> --by host:<name> [--results <JSON {red,green}>]
-  genesis pass fix dismiss <n> --reason <why>
-  genesis pass step fixed | reviewed --through <sha>
+  genesis pass finding <what and why> (--commit <sha> | --reason <why not fixed>)
+  genesis pass step reviewed --through <sha>
   genesis pass step verified (--head <sha> --tree <hash> --exit 0 --ref <id> --by host:<name> | --checkpoint)
   genesis pass review | verify | finish [--no-next] | abandon <pass> --reason <why>
   genesis pass queue [add <pass...> (--whole | --since-last) [--verify each|end] [--request <text>] | next | clear]
                              A pass run step by step, its state kept by Genesis;
                              each takes [--state-dir <dir>] [--json], and a
                              refusal exits 2
-  genesis break run <pass> '<JSON {id,file,find,replace} | [...]>' -- <command...>
-                             Break the product on purpose in a copy of the tree,
-                             run the command there, delete the copy
-  genesis break apply <pass> '<JSON>' | revert <id> | status
   genesis shots path --screen <s> [--state <s>] --width <n> --theme <light|dark> [--role <r>]
                              Where a screenshot of the committed state goes
   genesis shots list [--json] | prune --stale | --pass <id> | --all
@@ -84,7 +74,6 @@ const USAGE = `Usage:
   genesis inspect skills
   genesis inspect passes
   genesis inspect tests      The declared test files (## Test locations), one per line
-  genesis inspect run [--run <id>]   A pass or Master pass run's status (default master-pass)
   genesis inspect changes --since <commit> [--pass <id>]
                              The ranges a pass's run since that commit reads
   genesis inspect section <name>
@@ -118,12 +107,8 @@ Options:
                          A screenshot's parts (shots path; --state and --role
                          also shots screens add; state default, role guest)
   --since <commit>       The commit a run counts from (inspect changes only)
-  --run <id>             The run to inspect (inspect run only; default master-pass)
-  --seen <pass>=<commit> The commit a pass saw through, which it counts from
-                         (passes done only; repeatable, once per pass; not with --at)
-  --at <commit>          The commit a pass counts from (passes done only; default: the commit carrying its record)
+  --at <commit>          The commit a pass was done at (passes done only; default HEAD)
   --commit               Commit the record files alone (passes done only)
-  --request <text>       Record the passes a run request ran (passes done only; exit 3 when it is not a pass run)
   --state-dir <dir>      The pass state folder (pass only; default
                          $GENESIS_PASS_STATE_DIR, else genesis/passes in Git's
                          own directory); pass commands take the options above
@@ -183,7 +168,7 @@ diff, then run genesis verify for the Stack's concrete checks.
 `;
 }
 
-const COMMANDS = new Set(['adopt', 'break', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'pass', 'passes', 'prompt', 'shots', 'skills', 'stack', 'templates', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'pass', 'passes', 'prompt', 'shots', 'skills', 'stack', 'templates', 'verify']);
 
 // The words after the first `--` belong to the command Genesis runs, or to a request, never to Genesis itself.
 function ownArguments(argv) {
@@ -205,17 +190,14 @@ function resolveRoot(options) {
 
 // Each `pass` command by its words: the operands it takes after them, the options it takes beyond those every pass
 // command takes, and the ones it requires. Pass commands parse their own options, as theirs differ from the other
-// commands' (`--commit` names a fix's commit here, and is a switch to `passes done`).
+// commands' (`--commit` names a finding's commit here, and is a switch to `passes done`).
 const PASS_FORMS = {
   start: { operands: (n) => n === 1, options: ['whole', 'since', 'since-last', 'request'] },
   status: { operands: (n) => n <= 1 },
   tick: { operands: (n) => n >= 1, options: ['by', 'pass'] },
   add: { operands: (n) => n >= 1, options: ['by', 'pass'] },
   'leave-out': { operands: (n) => n >= 1, options: ['reason', 'by', 'pass'], requires: ['reason'] },
-  'fix add': { operands: (n) => n === 1, options: ['test', 'file', 'kind', 'break'], requires: ['test'] },
-  'fix check': { operands: (n) => n === 1, options: ['commit', 'command', 'red-exit', 'red-ref', 'green-exit', 'green-ref', 'by', 'results'], requires: ['commit'] },
-  'fix dismiss': { operands: (n) => n === 1, options: ['reason'], requires: ['reason'] },
-  'step fixed': { operands: (n) => n === 0 },
+  finding: { operands: (n) => n === 1, options: ['commit', 'reason'] },
   'step reviewed': { operands: (n) => n === 0, options: ['through'], requires: ['through'] },
   'step verified': { operands: (n) => n === 0, options: ['head', 'tree', 'exit', 'ref', 'by', 'checkpoint'] },
   review: { operands: (n) => n === 0 },
@@ -235,18 +217,16 @@ const PASS_OPTIONS = {
   'stack-package': { type: 'string', multiple: true },
   'state-dir': { type: 'string' },
   ...Object.fromEntries(['whole', 'since-last', 'checkpoint', 'no-next'].map((name) => [name, { type: 'boolean' }])),
-  ...Object.fromEntries(['since', 'request', 'by', 'pass', 'reason', 'commit', 'command', 'red-exit', 'red-ref', 'green-exit',
-    'green-ref', 'results', 'kind', 'break', 'through', 'head', 'tree', 'exit', 'ref', 'verify'].map((name) => [name, { type: 'string' }])),
-  ...Object.fromEntries(['test', 'file'].map((name) => [name, { type: 'string', multiple: true }])),
+  ...Object.fromEntries(['since', 'request', 'by', 'pass', 'reason', 'commit', 'through', 'head', 'tree', 'exit', 'ref', 'verify']
+    .map((name) => [name, { type: 'string' }])),
 };
 
-// The options of a fix proven by a host's own runs, and of a verification a host ran: all of them or none.
-const HOST_PROOF = ['red-exit', 'red-ref', 'green-exit', 'green-ref', 'by'];
+// The options of a verification a host ran: all of them or none.
 const HOST_VERIFICATION = ['head', 'tree', 'exit', 'ref', 'by'];
 
 const camelCase = (name) => name.replace(/-([a-z])/gu, (_, letter) => letter.toUpperCase());
 
-/** A `pass` command line: its form (`fix check`), its operands after the form's words, and its options. */
+/** A `pass` command line: its form (`step reviewed`), its operands after the form's words, and its options. */
 function parsePassCommand(rest) {
   let parsed;
   try {
@@ -260,7 +240,7 @@ function parsePassCommand(rest) {
   const operands = positionals.slice(form?.split(' ').length);
   if (!Object.hasOwn(PASS_FORMS, form ?? '') || !PASS_FORMS[form].operands(operands.length)) {
     fail('CLI_PASS_ACTION_REQUIRED', 'Command pass requires: start <pass>, status [<pass>], tick <file...>, add <file...>, '
-      + 'leave-out <file...>, fix add <summary>, fix check <n>, fix dismiss <n>, step fixed, step reviewed, step verified, '
+      + 'leave-out <file...>, finding <summary>, step reviewed, step verified, '
       + 'review, verify, finish, abandon <pass>, queue, queue add <pass...>, queue next or queue clear; see genesis --help.');
   }
   const { options: own = [], requires = [] } = PASS_FORMS[form];
@@ -279,9 +259,8 @@ function parsePassCommand(rest) {
       fail('CLI_PASS_SCOPE_REQUIRED', `Command pass ${form} requires one of ${scopes.map((name) => `--${name}`).join(', ')}.`);
     }
   }
-  if (form === 'fix check' && (HOST_PROOF.some(given) || given('results'))) {
-    if (given('command')) fail('CLI_OPTION_NOT_APPLICABLE', 'Option --command is not applicable to pass fix check with a host\'s red and green runs.');
-    required(HOST_PROOF);
+  if (form === 'finding' && given('commit') === given('reason')) {
+    fail('CLI_PASS_OPTION_REQUIRED', 'Command pass finding requires one of --commit <the commit that fixed it> and --reason <why it is not fixed>.');
   }
   if (form === 'step verified') {
     if (values.checkpoint && HOST_VERIFICATION.some(given)) {
@@ -289,22 +268,12 @@ function parsePassCommand(rest) {
     }
     if (!values.checkpoint) required(HOST_VERIFICATION);
   }
-  if (['fix check', 'fix dismiss'].includes(form) && !/^[1-9][0-9]*$/u.test(operands[0])) {
-    fail('CLI_ARGUMENT_INVALID', `Command pass ${form} takes a finding's number, not ${JSON.stringify(operands[0])}.`);
-  }
-  for (const name of ['red-exit', 'green-exit', 'exit'].filter(given)) {
+  for (const name of ['exit'].filter(given)) {
     if (!/^-?[0-9]+$/u.test(values[name])) fail('CLI_ARGUMENT_INVALID', `Option --${name} takes an exit status, not ${JSON.stringify(values[name])}.`);
   }
   const options = { json: Boolean(values.json), stackPackages: values['stack-package'] ?? [], form };
   for (const [name, value] of Object.entries(values)) {
-    if (!['json', 'stack-package'].includes(name)) options[camelCase(name)] = ['red-exit', 'green-exit', 'exit'].includes(name) ? Number(value) : value;
-  }
-  // A break patch is a file named from the current directory.
-  if (given('break')) options.break = path.resolve(values.break);
-  if (given('results')) {
-    try { options.results = JSON.parse(values.results); } catch {
-      fail('CLI_ARGUMENT_INVALID', 'Option --results takes one JSON object, {"red":{"runner":"…","passed":0,"failed":1,"skipped":0,"failing":["…"]},"green":{…}}.');
-    }
+    if (!['json', 'stack-package'].includes(name)) options[camelCase(name)] = name === 'exit' ? Number(value) : value;
   }
   resolveRoot(options);
   return { command: 'pass', operands, options };
@@ -336,13 +305,10 @@ function parseCommand(argv) {
         directory: { type: 'string' },
         'project-root': { type: 'string' },
         since: { type: 'string' },
-        run: { type: 'string' },
-        seen: { type: 'string', multiple: true, default: [] },
         pass: { type: 'string' },
         'root-mode': { type: 'string' },
         'stack-package': { type: 'string', multiple: true, default: [] },
         'template-source': { type: 'string', multiple: true, default: [] },
-        request: { type: 'string' },
         task: { type: 'string' },
         screen: { type: 'string' },
         state: { type: 'string' },
@@ -368,8 +334,6 @@ function parseCommand(argv) {
     projectRoot: parsed.values['project-root'],
     rootMode: parsed.values['root-mode'],
     since: parsed.values.since,
-    run: parsed.values.run,
-    seen: parsed.values.seen,
     pass: parsed.values.pass,
     stackPackages: parsed.values['stack-package'],
     templateSources: parsed.values['template-source'].map((source) => {
@@ -379,7 +343,6 @@ function parseCommand(argv) {
       const hash = repositoryRef.lastIndexOf('#');
       return { namespace: source.slice(0, separator), repository: hash < 0 ? repositoryRef : repositoryRef.slice(0, hash), branch: hash < 0 ? 'main' : repositoryRef.slice(hash + 1) };
     }),
-    request: parsed.values.request,
     task: parsed.values.task,
     screen: parsed.values.screen,
     state: parsed.values.state,
@@ -402,18 +365,6 @@ function parseCommand(argv) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --pass applies only to inspect changes and shots take, changed, handover and prune.');
   }
   if (options.stale && shotsAction !== 'prune') fail('CLI_OPTION_NOT_APPLICABLE', 'Option --stale applies only to shots prune.');
-  if (options.seen.length && !(command === 'passes' && operands[0] === 'done')) {
-    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --seen applies only to passes done.');
-  }
-  if (options.seen.some((entry) => !/^[a-z-]+=[0-9a-f]{7,64}$/u.test(entry))) {
-    fail('CLI_ARGUMENT_INVALID', 'Use --seen <pass>=<commit>, such as --seen review=abc1234.');
-  }
-  const seenPasses = options.seen.map((entry) => entry.split('=')[0]);
-  const seenTwice = seenPasses.find((pass, index) => seenPasses.indexOf(pass) !== index);
-  if (seenTwice) fail('CLI_ARGUMENT_INVALID', `--seen names ${seenTwice} twice; give each pass one seen-through commit.`);
-  if (options.run !== undefined && !(command === 'inspect' && operands[0] === 'run')) {
-    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --run applies only to inspect run.');
-  }
   if (changesInspection && !options.since) fail('CLI_ARGUMENT_INVALID', 'Command inspect changes requires --since <commit>.');
   // parsers and codex install work on no project: a Stack package or root mode could mean nothing there. A host may pass
   // --project-root to every command, so it is taken there and ignored.
@@ -447,8 +398,8 @@ function parseCommand(argv) {
   if (options.connectedRoots.some((entry) => !path.isAbsolute(entry))) {
     fail('CLI_ARGUMENT_INVALID', 'Use --connected-root <absolute path>, the root of a repository the app is built from.');
   }
-  if ((options.at !== undefined || options.commit || options.request !== undefined) && !(command === 'passes' && operands[0] === 'done')) {
-    fail('CLI_OPTION_NOT_APPLICABLE', 'Options --at, --commit and --request apply only to passes done.');
+  if ((options.at !== undefined || options.commit) && !(command === 'passes' && operands[0] === 'done')) {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Options --at and --commit apply only to passes done.');
   }
   if (command === 'parsers') {
     const [action, ...languages] = operands;
@@ -503,11 +454,6 @@ function parseCommand(argv) {
     if (operands.length !== 1 || operands[0] !== 'sync') {
       fail('CLI_SKILLS_ACTION_REQUIRED', 'Command skills requires exactly: sync.');
     }
-  } else if (command === 'break') {
-    const shapes = { apply: (n) => n === 3, revert: (n) => n === 2, status: (n) => n === 1, run: (n) => n >= 4 };
-    if (!Object.hasOwn(shapes, operands[0] ?? '') || !shapes[operands[0]](operands.length)) {
-      fail('CLI_BREAK_ACTION_REQUIRED', 'Command break requires: apply <pass> <JSON {id,file,find,replace}>, revert <id>, status, or run <pass> <JSON> -- <command...>.');
-    }
   } else if (command === 'shots') {
     const passed = options.pass !== undefined;
     const shapes = {
@@ -529,10 +475,8 @@ function parseCommand(argv) {
       fail('CLI_SHOTS_PRUNE_OWNER_REQUIRED', 'Command shots prune requires one of --stale, --pass <id> or --all.');
     }
   } else if (command === 'passes') {
-    // The passes to record are named, or recognised from the request of the run that ran them, never both.
-    const log = operands[0] === 'log' && operands.length === 3;
-    if (!log && (operands[0] !== 'done' || (options.request === undefined ? operands.length < 2 : operands.length !== 1))) {
-      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass...>, done master-pass <pass...>, done --request <run request>, or log <run> <event JSON>.');
+    if (operands[0] !== 'done' || operands.length < 2) {
+      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass...>.');
     }
   } else if (command === 'codex') {
     if (operands.length !== 1 || operands[0] !== 'install') {
@@ -541,12 +485,12 @@ function parseCommand(argv) {
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'inspect') {
-    const ordinaryInspection = operands.length === 1 && ['changes', 'environment', 'passes', 'project', 'run', 'skills', 'subsystems', 'tests'].includes(operands[0]);
+    const ordinaryInspection = operands.length === 1 && ['changes', 'environment', 'passes', 'project', 'skills', 'subsystems', 'tests'].includes(operands[0]);
     const sectionInspection = operands.length >= 2 && operands[0] === 'section';
     if (!ordinaryInspection && !sectionInspection) {
       fail(
         'CLI_INSPECT_TARGET_REQUIRED',
-        'Command inspect requires project, environment, skills, passes, run, subsystems, tests, changes, or section <name>.',
+        'Command inspect requires project, environment, skills, passes, subsystems, tests, changes, or section <name>.',
       );
     }
   } else if (command === 'hook' && (operands.length !== 1 || !['discover', 'session', 'turn'].includes(operands[0]))) {
@@ -574,9 +518,6 @@ function namedItems(label, values) {
   line(process.stdout, `${label}:`);
   for (const value of values) line(process.stdout, `  - ${value}`);
 }
-
-// What `passes done` says the passes it leaves unrecorded keep.
-const keepEntries = (passes) => (passes.length === 1 ? 'it keeps its entry' : 'they keep their entries');
 
 function writeCheck(result) {
   const format = result.projectFormat;
@@ -661,9 +602,8 @@ function writeInspection(result) {
 // A pass run's step and ledger in one line: `deslop: Step 2 of 6: Read every file — 3 of 10 files read, 0 waiting`.
 function passStatusLine({ run, step, ledger, findings = [] }) {
   const at = step ? `Step ${step.n} of ${step.of}: ${step.name}` : 'every step holds';
-  const open = findings.filter(({ state }) => state === 'open').length;
   const counts = ledger
-    ? ` — ${ledger.ticked} of ${ledger.ticked + ledger.unreadCount} files read, ${ledger.waiting.length} waiting${open ? `, ${open} open finding${open === 1 ? '' : 's'}` : ''}`
+    ? ` — ${ledger.ticked} of ${ledger.ticked + ledger.unreadCount} files read, ${ledger.waiting.length} waiting, ${findings.length} finding${findings.length === 1 ? '' : 's'}`
     : '';
   return `${run.pass}: ${at}${counts}`;
 }
@@ -673,7 +613,7 @@ const queueLine = (queue) => (queue?.items?.length
   ? `Queue: ${queue.items.map(({ pass, state }) => `${pass} (${state})`).join(', ')}; verify ${queue.verify}`
   : 'The queue is empty.');
 
-// Where a pass run is after a command: `Step 4 of 6: Review and Deslop`, or every step holding.
+// Where a pass run is after a command: `Step 3 of 5: Review`, or every step holding.
 const stepName = (current) => (current ? `Step ${current.n} of ${current.of}: ${current.name}` : 'every step holds');
 
 const writeText = (text) => process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
@@ -698,14 +638,10 @@ function writePass({ form, reason }, operands, result) {
     const parts = [listed(`Left out (${reason}):`, result.leftOut), listed('waiting for a person to leave out:', result.waiting),
       listed('unchanged:', result.already)];
     say(`${parts.filter(Boolean).join('; ')}${unread()}`);
-  } else if (form === 'fix add') say(`Finding ${result.n}: ${operands[0]}`);
-  else if (form === 'fix check') {
-    const side = (name, { exit, passed, failed }) => (passed === undefined ? `${name} exit ${exit}` : `${name}: ${failed} failed, ${passed} passed`);
-    const { red, green, before, after } = result.proof;
-    if (before) say(`Finding ${result.n}: proven, a harness change (before: ${before.passed} passed in ${before.durationMs ?? '?'} ms; after: ${after.passed} passed in ${after.durationMs ?? '?'} ms)`);
-    else say(`Finding ${result.n}: proven (${side('red', red)}${red.passed === undefined ? ',' : ';'} ${side('green', green)})`);
+  } else if (form === 'finding') {
+    const { n, summary, commit, reason: why } = result.finding;
+    say(`Finding ${n}: ${commit ? `fixed in ${commit.slice(0, 7)}` : `not fixed (${why})`}: ${summary}`);
   }
-  else if (form === 'fix dismiss') say(`Finding ${result.n}: dismissed (${result.reason})`);
   else if (form.startsWith('step ')) say(`Step ${result.step.step} written; now ${stepName(result.current)}`);
   else if (form === 'review') {
     if (result.nothing) say(`Nothing to review: no commit since the run started at ${result.from.slice(0, 7)}.`);
@@ -732,27 +668,14 @@ function writeResult(command, result) {
     return;
   }
   if (command === 'inspect' && result.inspection === 'passes') {
-    if (result.unavailable) line(process.stdout, result.unavailable);
-    for (const warning of result.warnings) line(process.stdout, `${warning.code}: ${warning.message}`);
     for (const pass of result.passes) {
       line(process.stdout, `${pass.id}: ${pass.title} — ${pass.description}`);
       line(process.stdout, `  recommended ${pass.recommend.hint}; Stack guidance: ${pass.stackGuidance ? 'yes' : 'no'}; last run: ${pass.lastRun ?? 'never'}`);
-      if (pass.unavailable && !result.unavailable) line(process.stdout, `  unavailable: ${pass.unavailable}`);
     }
     const { master } = result;
+    const named = master.onlyWhenNamed.length ? `; only when named: ${master.onlyWhenNamed.join(', ')}` : '';
     line(process.stdout, `${master.id}: ${master.title} — ${master.description}`);
-    if (master.unavailable) line(process.stdout, `  unavailable: ${master.unavailable}`);
-    else {
-      const named = master.onlyWhenNamed.length ? `; only when named: ${master.onlyWhenNamed.join(', ')}` : '';
-      line(process.stdout, `  runs, in order: ${master.passes.join(', ')}${named}; last run: ${master.lastRun ?? 'never'}`);
-    }
-    return;
-  }
-  if (command === 'break') {
-    if (result.applied) {
-      if (!result.applied.length) line(process.stdout, 'No break applied.');
-      for (const entry of result.applied) line(process.stdout, `${entry.id}: ${entry.pass}, ${entry.file}, applied ${entry.appliedAt}`);
-    } else if (result.entry) line(process.stdout, `${result.entry.id}: ${result.action} in ${result.entry.file}`);
+    line(process.stdout, `  runs, in order: ${master.passes.join(', ')}${named}; last run: ${master.lastRun ?? 'never'}`);
     return;
   }
   if (command === 'shots') {
@@ -780,31 +703,9 @@ function writeResult(command, result) {
     }
     return;
   }
-  if (command === 'passes' && result.event) {
-    line(process.stdout, `${result.status.run}: ${result.event.kind} logged (${result.status.state})`);
-    return;
-  }
-  if (command === 'inspect' && result.inspection === 'run') {
-    if (result.state === 'none') { line(process.stdout, `${result.run}: no run logged`); return; }
-    line(process.stdout, `${result.run}: ${result.state}${result.step ? `, ${result.step.pass} (${result.step.kind})` : ''}`);
-    for (const pass of result.passes) {
-      const seen = pass.seenThrough ? `, seen through ${pass.seenThrough.short}` : '';
-      const behind = pass.behindBy ? `, behind ${pass.behindBy.commits} commit${pass.behindBy.commits === 1 ? '' : 's'}` : '';
-      line(process.stdout, `  ${pass.id}: ${pass.state}${seen}${behind}`);
-    }
-    return;
-  }
   if (command === 'passes') {
-    if (result.status === 'not-a-pass') {
-      line(process.stdout, 'Not a pass run: nothing recorded.');
-      return;
-    }
-    const at = result.commit ? ` at ${result.commit}` : '';
     const committed = result.committed ? `, committed as ${result.committed}` : '';
-    const counts = result.commit ? '' : '; it counts from the commit that carries it';
-    if (result.recorded.length) line(process.stdout, `${result.recorded.join(', ')}: recorded ${result.lastRun}${at} in ${result.changedFiles.join(', ')}${committed}${counts}`);
-    if (result.notRecorded?.length) line(process.stdout, `${result.notRecorded.join(', ')}: not recorded, with no seen-through commit; ${keepEntries(result.notRecorded)}`);
-    if (result.skipped?.length) line(process.stdout, `${result.skipped.join(', ')}: skipped by the run, not recorded; ${keepEntries(result.skipped)}`);
+    line(process.stdout, `${result.recorded.join(', ')}: recorded ${result.lastRun} at ${result.commit} in ${result.changedFiles.join(', ')}${committed}`);
     return;
   }
   if (command === 'inspect' && result.inspection === 'skills') {
@@ -1148,10 +1049,6 @@ async function runCommandLine(argv, signal, listen) {
     }
     // A pass command that is not refused succeeded: its result has no status of its own.
     if (parsed.command === 'pass') return 0;
-    // 3: `passes done --request` was given a request that is not a pass run, and recorded nothing.
-    if (result?.status === 'not-a-pass') return 3;
-    // `break run` exits with its command's status, after its copy of the tree was deleted.
-    if (Number.isInteger(result?.commandStatus)) return result.commandStatus;
     return ['blocked', 'failed', 'invalid'].includes(result?.status) ? 2 : 0;
   } catch (error) {
     // A refusal changed nothing and says why, with exit 2: `{ ok: false, code, message, ...details }` with --json.

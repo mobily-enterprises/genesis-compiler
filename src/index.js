@@ -12,7 +12,7 @@ import {
 } from './index/collaboration.js';
 import { GENESIS_CONTRACTS } from './index/contracts.js';
 import { contextForProjectPaths } from './index/context.js';
-import { generateProjectPrompt, inspectProjectPasses, inspectProjectPromptTasks, requestedPasses } from './index/prompt.js';
+import { generateProjectPrompt, inspectProjectPasses, inspectProjectPromptTasks } from './index/prompt.js';
 import { recordProjectPassDone } from './index/pass-record.js';
 import {
   inspectProjectEngineering,
@@ -219,19 +219,9 @@ export function inspectPasses(options) {
   return inspectProjectPasses(options);
 }
 
-/**
- * Records that passes were declared finished now, in genesis/passes.json for the passes Genesis 1.10.21 knew and in
- * genesis/passes-added.json for every pass added since: `passes`, or, with `master`, the Master pass that ran them; or
- * the passes a run's `request` ran, recognised as its prompt recognises them, and nothing, with the status
- * `not-a-pass`, for a request that is not a pass run. The person, or the host on their behalf, declares a pass
- * finished, never the pass's own run. A pass counts from the commit `at` names, or else from the commit that carries
- * its entry; `commitRecord` commits the record files alone.
- */
-export async function recordPassDone({ request, ...options } = {}) {
-  if (request === undefined) return recordProjectPassDone(options);
-  if (options.passes?.length || options.master) throw new TypeError('recordPassDone takes passes or a request, not both.');
-  const ran = await requestedPasses({ projectRoot: options.projectRoot, rootMode: options.rootMode, request });
-  return ran ? recordProjectPassDone({ ...options, ...ran }) : { status: 'not-a-pass', recorded: [], commit: null };
+/** Records `passes` finished at `at`, else HEAD, in genesis/passes.json; `commitRecord` commits the record alone. */
+export function recordPassDone(options) {
+  return recordProjectPassDone(options);
 }
 
 export function getContext({ paths, projectRoot = process.cwd(), rootMode = 'repository', stackPackages = [] } = {}) {
@@ -296,16 +286,14 @@ export async function syncSkills(options) {
 export { inspectSubsystems } from './index/subsystems.js';
 export { inspectProjectTests as inspectTests } from './index/test-locations.js';
 export { inspectProjectChanges as inspectChanges } from './index/changes.js';
-export { applyBreak, breakStatus, revertBreak, runWithBreak } from './index/breaks.js';
 export {
   addScreen, changedScreenshots, handoverScreenshots, listScreens, listScreenshots, markViewed, pruneScreenshots,
   screenshotPath, takeScreenshots,
 } from './index/screenshots.js';
-export { inspectProjectPassRun as inspectPassRun, logPassRunEvent, PASS_RUN_SCHEMA } from './index/pass-run-log.js';
 export { startPass } from './index/pass-start.js';
 export { passStatus } from './index/pass-state.js';
 export { setPassFiles, tickPassFiles } from './index/pass-files.js';
-export { addPassFinding, checkPassFinding, dismissPassFinding } from './index/pass-findings.js';
+export { recordPassFinding } from './index/pass-findings.js';
 export { writePassStep } from './index/pass-steps.js';
 export { passReviewPrompt, verifyPass } from './index/pass-verify.js';
 export { abandonPass, finishPass } from './index/pass-finish.js';

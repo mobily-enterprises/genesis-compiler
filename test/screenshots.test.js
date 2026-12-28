@@ -7,7 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import {
-  addScreen, changedScreenshots, handoverScreenshots, listScreens, listScreenshots, logPassRunEvent, markViewed, pruneScreenshots,
+  addScreen, changedScreenshots, handoverScreenshots, listScreens, listScreenshots, markViewed, pruneScreenshots,
   screenshotPath, takeScreenshots,
 } from '../src/index.js';
 import { SHOT_THEMES, SHOT_WIDTHS } from '../src/index/screenshots.js';
@@ -392,7 +392,7 @@ test('shots prune removes stale pictures, one pass\'s, or all, with their index 
 });
 
 // 21 Dec 2026: passes handed over with changed screenshots nobody had opened. Handover names every reason it refuses.
-test('shots handover refuses until the pass\'s pictures of HEAD are taken, the changed ones viewed and the ledger done', async (t) => {
+test('shots handover refuses until the pass\'s pictures of HEAD are taken and the changed ones viewed', async (t) => {
   const root = await testProject(t, { files: { 'content.txt': CONTENT } });
   await addScreen({ projectRoot: root, name: 'home', path: '/home' });
   const handover = () => handoverScreenshots({ projectRoot: root, pass: 'ui-pass' });
@@ -407,48 +407,15 @@ test('shots handover refuses until the pass\'s pictures of HEAD are taken, the c
   const { changed } = await changedScreenshots({ projectRoot: root, pass: 'ui-pass' });
   await markViewed({ projectRoot: root, names: changed.slice(1).map(({ name }) => name) });
   await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: new RegExp(`1 changed.*${changed[0].name}`, 'su') });
-  await markViewed({ projectRoot: root, names: [changed[0].name] });
-  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
-
-  // In a Master pass the ledger's Steps show this pass, with its reading and fixing done.
-  const ledger = path.join(root, '.git/genesis/passes/master-pass.md');
-  const steps = (pass, fixed) => `# Master pass\n\n## Steps\n\nPass: ${pass}\n- [x] Read every part: 4 of 4 parts\n`
-    + `- [~] Fix and prove: ${fixed} of 2 findings\n- [ ] Checkpoint: 0 of 1 run\n\n## Decisions\n\nPass: ui-pass\n`;
-  await writeFile(ledger, steps('ux-pass', 2));
-  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
-  await writeFile(ledger, steps('ui-pass', 1));
-  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /Fix and prove: 1 of 2/u });
   const refused = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--project-root', root]);
   assert.notEqual(refused.code, 0);
-  assert.match(refused.stderr, /SHOTS_HANDOVER_REFUSED.*Fix and prove/su);
-  // 24 Dec 2026: a Master pass has no catch-ups, so the Steps always name the pass that hands over, even in a ledger
-  // an earlier Genesis left with a Catch-ups step under way.
-  const roundOf = (pass, done) => `# Master pass\n\n## Steps\n\nPass: ${pass}\n- [x] Read every part: 4 of 4 parts\n`
-    + `- [x] Fix and prove: 2 of 2 findings\n- [x] Checkpoint: 1 of 1 run\n- [~] Catch-ups: ${done} of 2 catch-ups\n`;
-  await writeFile(ledger, roundOf('ux-pass', 1));
-  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
-  // Steps that name this pass but list no reading and fixing are not done either.
-  await writeFile(ledger, '# Master pass\n\n## Steps\n\nPass: ui-pass\n');
-  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /no reading and fixing steps/u });
-  await writeFile(ledger, steps('ui-pass', 2));
+  assert.match(refused.stderr, new RegExp(`SHOTS_HANDOVER_REFUSED.*1 changed.*${changed[0].name}`, 'su'));
+  await markViewed({ projectRoot: root, names: [changed[0].name] });
+  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
   const handed = await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--json', '--project-root', root]);
   assert.deepEqual(JSON.parse(handed.stdout), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 }, handed.stderr);
   assert.equal((await runCliInProcess(['shots', 'handover', '--pass', 'ui-pass', '--project-root', root])).stdout,
     `Ready to hand over at ${a}: 6 changed, 0 unchanged, 6 viewed\n`);
-
-  // A finished Master pass leaves its ledger behind; a pass run on its own afterwards is not held to it.
-  const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
-  // A stopped one does too.
-  await log({ kind: 'start', request: 'Master pass', startCommit: a, passes: ['ux-pass', 'ui-pass'] });
-  await writeFile(ledger, steps('ux-pass', 2));
-  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
-  await log({ kind: 'end', state: 'stopped' });
-  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
-  await log({ kind: 'start', request: 'Master pass', startCommit: a, passes: ['ux-pass', 'ui-pass'] });
-  await writeFile(ledger, steps('ux-pass', 2));
-  await assert.rejects(handover(), { code: 'SHOTS_HANDOVER_REFUSED', message: /ledger.*ux-pass/su });
-  await log({ kind: 'end', state: 'finished' });
-  assert.deepEqual(await handover(), { ok: true, commit: a, changed: 6, unchanged: 0, viewed: 6 });
 });
 
 // What a call costs in Git: the processes it starts and the bytes they print.
@@ -464,25 +431,6 @@ async function gitWork(work) {
   try { await work(); } finally { ChildProcess.prototype.spawn = spawn; }
   return cost;
 }
-
-// 24 Dec 2026 (review): a hand-over read the Master pass's whole status, with two Git processes for each settled pass,
-// only to see whether the run had ended. It folds the logged events alone: the same processes whatever the passes.
-test('shots handover reads a Master run\'s state with the same Git processes however many passes it settled', async (t) => {
-  const processes = {};
-  const all = ['review', 'test-pass', 'security-pass', 'data-pass', 'speed-pass', 'quality-pass', 'ux-pass', 'ui-pass', 'deslop'];
-  for (const passes of [all.slice(0, 1), all]) {
-    const root = await testProject(t, { files: { 'content.txt': CONTENT } });
-    const head = await commitAll(root);
-    const log = (event) => logPassRunEvent({ projectRoot: root, run: 'master-pass', event });
-    await log({ kind: 'start', request: 'Master pass the whole app.', startCommit: head, passes });
-    for (const pass of passes) await log({ kind: 'settled', pass, seenThrough: head });
-    const cost = await gitWork(() => assert.rejects(handoverScreenshots({ projectRoot: root, pass: 'ux-pass' }), { code: 'SHOTS_HANDOVER_REFUSED' }));
-    processes[passes.length] = cost.processes;
-  }
-  // The counter saw the hand-over's Git processes: equal counts of none would prove nothing.
-  assert.ok(processes[1] > 0, 'the hand-over\'s Git processes are counted');
-  assert.equal(processes[all.length], processes[1]);
-});
 
 // 24 Dec 2026 (review): shots changed listed HEAD's whole history to place the few commits its pictures were taken at,
 // so it cost more the older the repository. It reads history back only as far as the oldest of those commits.

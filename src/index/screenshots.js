@@ -4,8 +4,7 @@ import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
-import { MASTER_PASS, PASSES } from './passes.js';
-import { loggedPassRun } from './pass-run-log.js';
+import { PASSES } from './passes.js';
 import { runGitText, runProcess } from './process.js';
 import { readRegularFile, refuseLinkedFolders, writeFileAtomic } from './utils.js';
 
@@ -360,40 +359,14 @@ export async function markViewed({ projectRoot, rootMode = 'repository', names }
   return { viewed: names, at };
 }
 
-// Why a Master pass's ledger does not let `pass` hand over yet: its Steps section shows another pass, or this pass's
-// reading and fixing, its first two steps, not done. A Master pass that has ended leaves its ledger behind, and holds
-// no pass run on its own after it.
-async function ledgerReasons(root, rootMode, pass) {
-  const state = (await loggedPassRun({ projectRoot: root, rootMode, run: MASTER_PASS.task }))?.state;
-  if (['finished', 'stopped'].includes(state)) return [];
-  const ledger = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/passes/master-pass.md']));
-  let text;
-  try {
-    text = await readRegularFile(ledger);
-  } catch (error) {
-    if (error?.code === 'ENOENT') return [];
-    throw error;
-  }
-  const section = /^## Steps[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/mu.exec(text)?.[1] ?? '';
-  const named = /^Pass:[ \t]*(\S+)/mu.exec(section)?.[1];
-  if (named !== pass) {
-    return [`The Master pass ledger's Steps section shows ${named ? `pass ${named}` : 'no pass'}, not ${pass}: update it (${ledger}).`];
-  }
-  const steps = [...section.matchAll(/^- \[[ x~]\] ([^:\n]+): (\d+) of (\d+)\b.*$/gmu)].slice(0, 2);
-  if (steps.length < 2) return [`The Master pass ledger's Steps section has no reading and fixing steps: update it (${ledger}).`];
-  return steps.filter(([, , done, total]) => Number(done) !== Number(total))
-    .map(([line]) => `The Master pass ledger's step is not done: ${line.replace(/^- \[.\] /u, '')}.`);
-}
-
 /**
  * Whether `pass` may hand over: nothing uncommitted, pictures it took at HEAD, each changed one (or one never
- * compared) viewed, and, when a Master pass ledger exists, its Steps section showing this pass with its first two steps
- * done. It refuses with every reason at once.
+ * compared) viewed. It refuses with every reason at once.
  * @returns {Promise<{ ok: true, commit: string, changed: number, unchanged: number, viewed: number }>}
  */
 export async function handoverScreenshots({ projectRoot, rootMode = 'repository', pass } = {}) {
   passId(pass);
-  const { root, folder, commit, clean } = await screenshotState(projectRoot, rootMode);
+  const { folder, commit, clean } = await screenshotState(projectRoot, rootMode);
   const reasons = [];
   if (!clean) reasons.push('The tree has changes not yet committed: commit, then take the screenshots again.');
   const entries = Object.entries(await readIndex(folder)).filter(([, entry]) => entry.pass === pass && entry.commit === commit);
@@ -402,7 +375,6 @@ export async function handoverScreenshots({ projectRoot, rootMode = 'repository'
   if (unviewed.length) {
     reasons.push(`${unviewed.length} changed screenshots have no recorded view (run shots changed, open each, then shots viewed): ${unviewed.join(', ')}.`);
   }
-  reasons.push(...await ledgerReasons(root, rootMode, pass));
   if (reasons.length) {
     throw new GenesisError('SHOTS_HANDOVER_REFUSED', `${pass} cannot hand over yet:\n${reasons.map((reason) => `- ${reason}`).join('\n')}`, { reasons });
   }

@@ -11,10 +11,7 @@ long and costly, so it runs only when a person asks for it by name.
 
 - Its listing recommends it `on-request`, with the hint "only when a person
   asks for it by name: it is rare, long and costly". A host never suggests or
-  schedules it; it offers it for a person to ask for.
-- It offers no run over a base (`sinceBase` is null), and Genesis refuses its
-  base requests with `PASS_REQUEST_INVALID`, so no host runs it after a plan or
-  because implementation finished.
+  schedules it, or runs it after a plan; it offers it for a person to ask for.
 - A Master pass that names no passes leaves it out, and its `MASTER PASS`
   section says so; the listing gives it as the Master pass's `onlyWhenNamed`.
   A Master pass that names it, for example
@@ -30,12 +27,11 @@ way.
 
 Like every pass it has the whole run, `UI masterclass pass the whole app.`,
 and the run since its last completed one, both recorded in
-`genesis/passes-added.json`. A request can narrow it to a section
+`genesis/passes.json`. A request can narrow it to a section
 (`UI masterclass pass the Orders section`), the agent's own changes or explicit
 commits; a narrowed run is the task, never recorded as the pass. It commits its
 own work as it goes, one screen or small group of screens per step, as every
-pass's run does, and ends with its report: it is recorded once the person, or
-the host on their behalf, declares it finished.
+pass's run does, and is recorded by its last step, `genesis pass finish`.
 
 ```bash
 genesis prompt --task ui-masterclass-pass
