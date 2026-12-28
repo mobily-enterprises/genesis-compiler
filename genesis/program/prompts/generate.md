@@ -157,8 +157,9 @@ changes since commit <commit>, judged against the whole app.`);
 `requestedRun()` recognises a pass run in a request, alone or as its last
 paragraph: the pass request (the whole app), the changes since any commit in
 `HEAD`'s history (`runRequest()`), or the diff since a base commit
-(`baseRequest()`), which `genesis pass review` asks the Review and Deslop of a
-run's own changes for; it refuses a commit that is not one of this repository's,
+(`baseRequest()`), which only the Review and Deslop tasks accept, since
+`genesis pass review` builds its prompts of a run's own changes with it, and
+every other pass refuses; it refuses a commit that is not one of this repository's,
 or, for a run since it, one outside `HEAD`'s history, with
 `PASS_REQUEST_INVALID`. Any other request runs the task, never a pass run. A
 pass run's prompt gets a `PASS RUN` scope section (`passRunScope()`); the whole
@@ -184,10 +185,13 @@ finish` (see `genesis/program/passes/run.md`).
 "Pass finished: <titles> at <commit>", with no repository hook, fsmonitor or
 signing program and no Git location variable of the environment (`GIT_DIR`,
 `GIT_INDEX_FILE`, ...). Listing and recording refuse a malformed entry with
-`PASS_RECORD_INVALID`. Once, in `genesis migrate` and before any record is
-written, `genesis/passes-added.json` is merged into `genesis/passes.json` and
-deleted, and an entry with no commit gets the commit that carries it, or is
-dropped when none does.
+`PASS_RECORD_INVALID`. Every reader refuses an unconverted older record
+(`genesis/passes-added.json` present, or an entry with no commit) with
+`PASS_RECORD_CONVERSION_REQUIRED`, asking to run `genesis migrate` once;
+`genesis migrate`, and any record written, converts it:
+`genesis/passes-added.json` is merged into `genesis/passes.json` and deleted,
+and an entry with no commit gets the commit that carries it, or is dropped when
+none does.
 A pass marked `onlyWhenNamed`, the identity or the UI masterclass pass, runs
 only when a person names it: its `recommend.when` is `on-request`, and a Master
 pass that names no passes leaves it out (`masterSelection()` returns it as

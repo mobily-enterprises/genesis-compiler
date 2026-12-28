@@ -32,7 +32,10 @@ queue that runs passes one after another.
 in `--state-dir`, else `GENESIS_PASS_STATE_DIR`, else `genesis/passes` in Git's
 own directory: `<pass>/run/` (run.json `genesis.pass.v2`, ledger.tsv,
 ticks.tsv, findings.jsonl, steps.jsonl), `<pass>/done/<runId>/` and
-`queue.json` (`genesis.pass-queue.v1`). A refusal changes nothing and exits 2
+`queue.json` (`genesis.pass-queue.v1`). `passStatus` answers `{ run, step,
+steps, ledger, findings, head, tree, queue, command }` (or `{ run: null, queue,
+command }`); the CLI's text ends with `Waiting for you: none` or the waiting
+files. A refusal changes nothing and exits 2
 with `{ ok: false, code, message }`. State files are read and appended only as
 regular files, never through a link or FIFO; a `run.json` whose `pass` is not
 its folder or whose `runId` is not `<pass>-<UTC time>` is refused with
@@ -49,7 +52,8 @@ A finding is a record: `pass finding "<summary>" --commit <sha>` (a commit in
 HEAD's history made since the run started) or `--reason "<why not fixed>"`
 (`recordPassFinding({ ...at, pass, summary, commit, reason })`), exactly one
 of them, stored as `{ n, summary, state: "fixed", commit }` or
-`{ n, summary, state: "not-fixed", reason }`. `pass review` prints the Review
+`{ n, summary, state: "not-fixed", reason }`, numbered by their order in the
+file. `pass review` prints the Review
 and Deslop prompts over the run's whole diff (start commit..HEAD), whose
 `PASS REVIEW` section (`prompts/pass-review.txt`, rendered by
 `src/index/pass-verify.js`) is the honesty check: every changed test read, a weakened
@@ -62,13 +66,20 @@ its recorded commit), at its done commit, HEAD, in a commit of its own
 (`Pass finished: <title> at <short>`), moves the run to `done/` (a run started
 in the same second as one already there gets a numbered folder), marks its
 queue item and starts the next one, answering `doneCommit`, `recordCommit`,
-`recordedAt`, `recorded` and `next`. A `verify: end` queue whose every pass
-finished also records the Master pass. Under `GENESIS_PASS_HOST` the agent runs
+`recordedAt`, `recorded` and `next`. At the end of a `verify: end` queue it
+records only the Master pass entry, at the last pass's done commit, and only
+when every queued pass finished and was recorded, each by its own finish.
+`start` refuses `PASS_RUN_OPEN`, `PASS_UNKNOWN`, `PASS_NO_RECORD`,
+`PASS_COMMIT_INVALID`, `PASS_SCOPE_INVALID` and `PASS_DIRTY`; `queue add`
+takes `[--request "<text>"]`. Under `GENESIS_PASS_HOST` the agent runs
 only `tick`, `add`, `leave-out` and `finding`; prompts and refusals name
 `genesis pass`, or the command a host gives in `GENESIS_PASS_COMMAND`.
 
 A run stored as `genesis.pass.v1` is converted once when first read and
-rewritten as `genesis.pass.v2`. `convertPassRecord()` converts the record once,
-from `genesis migrate` and before any record is written: it merges
+rewritten as `genesis.pass.v2`. Every reader refuses an unconverted older
+record (`genesis/passes-added.json` present, or an entry with no commit) with
+`PASS_RECORD_CONVERSION_REQUIRED`, asking to run `genesis migrate` once.
+`convertPassRecord()` converts it, from `genesis migrate` and whenever a record
+is written: it merges
 `genesis/passes-added.json` into `genesis/passes.json`, deletes it, and gives
 an entry with no commit the commit that carries it, or drops it when none does.
