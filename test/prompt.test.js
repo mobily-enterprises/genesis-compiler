@@ -860,7 +860,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
     'make one part fail by hand, run the whole-run script with each part given one file, see it exit non-zero naming that part, and revert.',
     // The whole-suite rule: the pass's own measurement before and after is the pass, made only outside a Master pass.
     'This measurement before and after is part of the pass; during the work, run only focused checks.',
-    'The whole runs before and after the fixes are this pass\'s own work, made only outside a Master pass.',
+    'The whole runs before and after the fixes are this pass\'s own work, made only outside a Master pass: the one exception to a pass never running the whole suite.',
     'Inside a Master pass, make no whole run:',
     // Guidance and tooling.
     "Genesis's skill copies are ignored and regenerated with `genesis skills sync`",
@@ -996,9 +996,11 @@ const PASS_REPORT = [
   'A pass that runs out of room says what it has not covered yet and carries on in its next turn.',
   'explain every failure, and never call one pre-existing or environmental.',
   'Fix what you find within the scope. Only what lies outside it stays as it is: in a run over changes, what those changes neither touch nor cause; another repository; a setting only the person can change.',
-  'Once the work is complete, run lint and the tests covering what it changed in one run. The whole suite runs once, at the end, as the pass\'s final check, without asking.',
-  'Inside a Master pass only its last pass runs it, the Test pass\'s measurement included.',
-  'The pass is recorded only by `genesis pass finish`.',
+  // 1.12.1 (owner): a pass finishes on its focused tests; the whole suite runs only when the person asks.
+  'After the review, run lint and the tests covering what the pass changed in one run; once they pass, the pass finishes.',
+  'Never run, offer or ask about the whole suite during a pass: it runs only when the person asks for it. The Test pass\'s own before and after whole runs are the one exception, and never inside a Master pass.',
+  'The pass is recorded only by `genesis pass finish`; when the person asks for the whole suite, `genesis pass verify` runs it.',
+  'State whether the whole Verification ran ("verified at <commit>") or the pass ran "focused tests only".',
   // 28 Dec 2026 (review): the report's opening was said twice, differently, in PASS LEDGER and PASS REPORT; it is one list.
   'Take the pass\'s state only from `genesis pass status`, never from the ledger files; its last line says what waits for the person.',
   'Open with the ending reached and the steps `genesis pass status` shows, the files read in full out of the ledger, every finding (fixed with its commit, or not fixed with its reason), the "Decisions taken", the `later.md` items, how the run was split across agents, and last "Outside this scope".',
@@ -1018,8 +1020,9 @@ test('every pass ends finished or with questions, fixes what it finds within its
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS REPORT/u);
 });
 
-// 1.12.0: a pass reads, fixes, is reviewed, runs one final check and is saved; nothing proves, breaks or logs on the side.
-const REMOVED = /fix (?:add|check|dismiss)|--kind|--break|break (?:run|apply|status|revert)|deliberate break|break the product|step fixed|passes log|inspect run|Master ledger|## Steps|passes-added|deeply/iu;
+// 1.12.0: a pass reads, fixes, is reviewed and is saved; nothing proves, breaks or logs on the side. 1.12.1: no
+// checkpoint, no queue verification and no final check: the whole Verification runs only when the person asks.
+const REMOVED = /fix (?:add|check|dismiss)|--kind|--break|break (?:run|apply|status|revert)|deliberate break|break the product|step fixed|passes log|inspect run|Master ledger|## Steps|passes-added|deeply|--checkpoint|--verify|final check/iu;
 
 // Each pass's run over the whole app, with the pass and its installed skill. How a pass's run reads every file is
 // written once, in the shared PASS LEDGER section, so every pass, including any added later, gets the same text.
@@ -1043,7 +1046,7 @@ function wholeRuns() {
   return wholeRunsBuilt;
 }
 
-test('every pass run reads its ledger, fixes with a test that fails first, records each finding, and is reviewed, verified and finished', async () => {
+test('every pass run reads its ledger, fixes with a test that fails first, records each finding, and is reviewed, tested and finished', async () => {
   for (const { pass, whole, prompt } of await wholeRuns()) {
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source in every subsystem, whoever changed it and whenever, read file by file as PASS LEDGER says\\.`, 'u'));
     const ledger = flat(prompt.split('\nPASS LEDGER\n\n')[1].split('\nSCREENSHOTS\n')[0].split('\nPASS REPORT\n')[0]);
@@ -1065,7 +1068,7 @@ test('every pass run reads its ledger, fixes with a test that fails first, recor
       'Record each finding when it is done, with exactly one of: `genesis pass finding "<what and why>" --commit <sha>`, fixed in that commit, or `genesis pass finding "<what>" --reason "<why not fixed>"`.',
       'each ticked only with evidence someone else can check (a test by file and name, a kept measurement, a commit, or a command and what it showed).',
       'Once every ledger file is ticked or left out, run `genesis pass review`. It prints the Review and Deslop prompts over the run\'s whole diff: do both as part of this run, never as runs of their own, commit and record their fixes as findings, then run `genesis pass step reviewed --through <HEAD>`.',
-      '`genesis pass verify` runs the project\'s whole Verification once, at HEAD. In a Master pass, every pass but the last runs `genesis pass step verified --checkpoint` instead.',
+      'Then run lint and the tests covering the pass\'s changes, in one run, and once they pass, `genesis pass finish`. Never run, offer or ask about the whole suite during a pass: the person asks for it, and then it is `genesis pass verify`.',
       '`genesis pass finish` records the pass in a commit of its own and starts the queue\'s next pass.',
       'Report as PASS REPORT says.',
     ]) assert.ok(ledger.includes(sentence), `${pass.id} lacks: ${sentence}`);
@@ -1091,7 +1094,7 @@ test('a pass\'s checklist is its own file, and its working files stay in Git\'s 
 });
 
 // 24 Dec 2026 (review): the Speed pass asked about a whole run of the suite once per wait; each wait runs only the
-// checks the Stack guidance names, and the pass's one whole run is its final check.
+// checks the Stack guidance names; the whole suite runs only when the person asks.
 test('the Speed pass runs no whole run of the suite per wait', async () => {
   const skill = (await readFile(new URL('../skills/genesis-speed-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
   const perWait = skill.slice(skill.indexOf('For each wait:'), skill.indexOf('## Boundaries'));
@@ -1506,7 +1509,7 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.equal(master.id, 'master-pass');
   assert.equal(master.title, 'Master pass');
   // 24 Dec 2026 (review): it said it runs every pass, though without names it leaves out those that run only when named.
-  assert.equal(master.description, 'Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each, with the whole test suite run once at the end.');
+  assert.equal(master.description, 'Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each; each finishes once lint and the tests covering its changes pass.');
   assert.equal(master.request, 'Master pass the whole app.');
   assert.equal(master.skill, 'genesis-master-pass');
   assert.equal(master.lastRun, null);
@@ -1534,12 +1537,12 @@ test('a Master pass queues the selected passes in the Master order, each its own
     const text = flat(prompt);
     assert.match(prompt, /MASTER PASS\n\nThis request is a Master pass over the whole app\. It runs these passes one after another, in this order:\n\n1\. Review \(review\)\n/u);
     assert.deepEqual(masterList(prompt), MASTER_UNNAMED.map((id) => ({ title: byId[id].title, task: id })));
-    assert.ok(prompt.includes(`Queue them and start the first:\n\n\`genesis pass queue add ${MASTER_UNNAMED.join(' ')} --whole --verify end\`\n\`genesis pass queue next\``), String(request));
+    assert.ok(prompt.includes(`Queue them and start the first:\n\n\`genesis pass queue add ${MASTER_UNNAMED.join(' ')} --whole\`\n\`genesis pass queue next\``), String(request));
     for (const sentence of [
       ...PASS_REPORT,
       'No pass stops to ask, as PASS REPORT says.',
       '`genesis pass queue next` and each `genesis pass finish` start the next pass and give the command for its prompt: run it and follow that prompt in full.',
-      'Every pass but the last records its verified step with `genesis pass step verified --checkpoint`; the last runs `genesis pass verify`.',
+      'Each pass finishes once its review is done and lint and the tests covering its changes pass. No pass runs, offers or asks about the whole suite; it runs only when the person asks, through `genesis pass verify`.',
       'The last pass\'s finish records the Master pass.',
       'No pass deletes screenshots of the current commit; the Master pass deletes every screenshot at its end with `shots prune --all`.',
       'End with one combined report, as the skill\'s "Report" section says.',
@@ -1552,7 +1555,7 @@ test('a Master pass queues the selected passes in the Master order, each its own
   // Named passes run in the Master order, whatever order and form they were named in, and a changed order is told.
   const named = await masterPrompt(root, 'Master pass (deslop, Security, data pass and UX) the whole app.');
   assert.deepEqual(masterList(named).map(({ task }) => task), ['security-pass', 'data-pass', 'ux-pass', 'deslop']);
-  assert.ok(named.includes('`genesis pass queue add security-pass data-pass ux-pass deslop --whole --verify end`'));
+  assert.ok(named.includes('`genesis pass queue add security-pass data-pass ux-pass deslop --whole`'));
   assert.ok(flat(named).includes('The request named them in another order (Deslop, Security pass, Data pass, User experience pass); list the order above under "Decisions taken".'));
   assert.doesNotMatch(await masterPrompt(root, 'Master pass (review, security, deslop) the whole app.'), /in another order/u);
   const chosen = listing.master.runs[0].selectedRequest.replace('{passes}', 'Visual identity, ui-pass');
@@ -1610,10 +1613,10 @@ test('a recorded Master pass offers a run since it, which queues each pass since
   // Each pass runs over the changes since its own last completed run, or over the whole app when it has none.
   const prompt = await masterPrompt(root, since.request);
   assert.ok(flat(prompt).includes(`This request is a Master pass over the changes since commit ${commit}, its last completed run, judged against the whole app: each pass runs over the changes since its own last completed run, or over the whole app when it has none.`));
-  assert.ok(prompt.includes(`\`genesis pass queue add ${MASTER_UNNAMED.join(' ')} --since-last --verify end\``));
+  assert.ok(prompt.includes(`\`genesis pass queue add ${MASTER_UNNAMED.join(' ')} --since-last\``));
   const chosen = await masterPrompt(root, since.selectedRequest.replace('{passes}', 'data'));
   assert.deepEqual(masterList(chosen).map(({ task }) => task), ['data-pass']);
-  assert.ok(chosen.includes('`genesis pass queue add data-pass --since-last --verify end`'));
+  assert.ok(chosen.includes('`genesis pass queue add data-pass --since-last`'));
 });
 
 // 24 Dec 2026 (review): the Master skill never said how to run named passes over the changes since the last Master
@@ -1624,15 +1627,15 @@ test('the Master pass skill runs named passes over the changes since the last Ma
 });
 
 // 23 Dec 2026: whole runs of the suite inside a Master pass, the Test pass's measurement among them, took longer than
-// the passes and told nothing new. Only the last pass's final check runs the whole suite.
-test('inside a Master pass no pass starts a whole run of the suite but the last one\'s final check', async (t) => {
+// the passes and told nothing new. 1.12.1 (owner): no pass runs it; it runs only when the person asks.
+test('inside a Master pass no pass starts a whole run of the suite', async (t) => {
   const root = await testProject(t, { stack: [] });
   const read = async (name) => flat(await readFile(path.join(root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8'));
   const master = await read('master-pass');
   for (const sentence of [
-    'Inside a Master pass no pass runs the whole suite on its own, not even the Test pass\'s measurement: each runs lint and the tests covering its changes. The whole Verification runs once, at the end: the host\'s final check, or the Genesis `pass verify` operation.',
+    'After its review, each pass runs lint and the tests covering its changes, then finishes. No pass runs, offers or asks about the whole suite, not even the Test pass\'s measurement: the whole Verification runs only when the person asks, through the Genesis `pass verify` operation.',
   ]) assert.ok(master.includes(sentence), sentence);
-  const rule = 'Inside a Master pass only its last pass runs it, the Test pass\'s measurement included.';
+  const rule = 'The Test pass\'s own before and after whole runs are the one exception, and never inside a Master pass.';
   assert.ok(flat(await masterPrompt(root, (await masterOf(root)).runs[0].request)).includes(rule), 'MASTER PASS');
   assert.ok(flat((await generatePrompt({ projectRoot: root, task: 'test-pass', request: 'Test pass the whole app.' })).prompt).includes(rule), 'PASS REPORT');
   // 28 Dec 2026 (review): the final run is `pass verify`, which refuses on any failure, so no item waits for it.
@@ -1708,10 +1711,11 @@ test('the Master pass commits each pass before the next starts and gives each pa
   const root = await testProject(t, { stack: [] });
   const skill = await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8');
   // 26 Dec 2026: the passes run from Genesis's queue, each starting the next with its own `pass finish`.
-  assert.match(skill, /the Genesis `pass queue add <passes> \(--whole \| --since-last\)\s+--verify end` operation, then start the first with `pass queue next`\./u);
+  assert.match(skill, /the Genesis `pass queue add <passes> \(--whole \| --since-last\)`\s+operation, then start the first with `pass queue next`\./u);
   assert.doesNotMatch(skill, /PASS RECORD|passes done|Master ledger|## Steps|passes log|break/u);
-  // No pass runs the whole suite on its own: the whole Verification runs once, at the end, with the person's OK.
-  assert.match(skill, /each runs lint and the tests covering its changes\. The\s+whole Verification runs once, at the end: the host's final check, or the\s+Genesis `pass verify` operation\./u);
+  // No pass runs the whole suite: the whole Verification runs only when the person asks.
+  assert.match(skill, /each pass runs lint and the tests covering its changes, then\s+finishes\. No pass runs, offers or asks about the whole suite, not even the\s+Test pass's measurement: the whole Verification runs only when the person\s+asks, through the Genesis `pass verify` operation\./u);
+  assert.doesNotMatch(skill, /checkpoint|--verify|final check/u);
   // During a pass the AI never stops to ask: it takes its recommended option and lists it under "Decisions taken".
   assert.match(skill, /Never stop to ask\./u);
   assert.match(skill, /goes in `later\.md` in the pass's folder and holds nothing up/u);
@@ -1994,7 +1998,7 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.doesNotMatch(reviewSkill, /every test file: whether it runs in the whole suite/u);
   assert.match(skill, /fixing each defect after its failing test\. Use when/u);
   assert.doesNotMatch(skill, /edits only tests|writes only tests|writing only tests|left unchanged|or the missing test written or\s+reported/u);
-  assert.match(result.prompt, /Run the focused tests relevant to the change; a failure is a finding\. The\s+whole suite runs once, at the end, as PASS REPORT says\. Report\s+what actually ran and anything not verified/u);
+  assert.match(result.prompt, /Run the focused tests relevant to the change; a failure is a finding\. The\s+whole suite runs only when the person asks, as PASS REPORT says\. Report\s+what actually ran and anything not verified/u);
   assert.match(result.prompt, /Write\s+the missing ones as part of this review/u);
   // 17 Dec 2026: Review judges the code and the changed behavior's tests; the Test pass alone judges the suite, so a
   // project no longer pays for its tests twice. Review keeps one narrow guard, read from the change's own diff, since

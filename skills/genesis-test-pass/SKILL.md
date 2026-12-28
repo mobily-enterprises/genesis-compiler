@@ -70,7 +70,8 @@ one passes at the end.
 ## Measure the run
 
 The whole runs before and after the fixes are this pass's own work, made only
-outside a Master pass. Run each part once, whole, its files in parallel at the machine's real
+outside a Master pass: the one exception to a pass never running the whole
+suite. Run each part once, whole, its files in parallel at the machine's real
 budget, on the host's test machine (and its browser runner for browser tests)
 where it has them, bounded by a time limit, its full output in a file. This is
 the baseline: each part's wall time, each file's time, the slowest files and

@@ -177,10 +177,11 @@ During implementation, select the checks relevant to the change and run focused
 checks as the engineering approach's "Your own test loop" says: make all of a
 step's changes, then run the narrowest test that covers them once, never after
 each small edit. Run the whole test suite, or the Stack's declared final checks
-through Genesis `verify`, once, at the end, as the engineering approach says.
-A pass runs it once, at its end, as its final check (`pass verify`), without
-asking; other work asks the person's explicit OK once it is complete and its
-focused checks pass, saying what will run and roughly how long. Follow the
+through Genesis `verify`, only with the person's explicit OK, asked once the
+work is complete and its focused checks pass, saying what will run and roughly
+how long. A pass never runs, offers or asks about it: after its review it runs
+lint and the tests covering its changes, then finishes; the whole Verification
+(`pass verify`) runs only when the person asks. Follow the
 project's verification policy too, and run them only after the selected
 technology's workspace substrate exists. Finishing an
 item or resuming a session does not itself require a broad verification run.

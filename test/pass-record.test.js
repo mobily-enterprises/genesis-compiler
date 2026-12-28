@@ -56,9 +56,9 @@ test('passes done records each pass at HEAD, or at --at, in genesis/passes.json,
   const several = await done(root, ['review', 'test-pass']);
   assert.equal(several.commit, head);
   assert.deepEqual(await readJson(root, 'genesis/passes.json'), {
-    deslop: { commit: first, lastRun: at.lastRun },
-    review: { commit: head, lastRun: several.lastRun },
-    'test-pass': { commit: head, lastRun: several.lastRun },
+    deslop: { commit: first, lastRun: at.lastRun, verified: null },
+    review: { commit: head, lastRun: several.lastRun, verified: null },
+    'test-pass': { commit: head, lastRun: several.lastRun, verified: null },
   });
   // The entry names its commit, so it counts from it before and after it is committed, whatever commit carries it.
   assert.deepEqual(await since(root, 'review'), { commit: await short(root, head), commitsSince: 0 });
@@ -87,7 +87,7 @@ test('passes done refuses an --at outside HEAD\'s history, a pass named twice or
 
 test('a record of another shape, or of an id that is not a pass, is refused naming the file and the fix', async (t) => {
   const { root, head } = await committedProject(t);
-  for (const record of [{ deslop: { commit: head } }, { work: { commit: head, lastRun: '2026-12-01T08:00:00Z' } },
+  for (const record of [{ deslop: { commit: head } }, { deslop: { commit: head, lastRun: '2026-12-01T08:00:00Z', verified: 'yes' } }, { work: { commit: head, lastRun: '2026-12-01T08:00:00Z' } },
     { 'master-pass': { commit: head, lastRun: '2026-12-01T08:00:00Z' } }, []]) {
     await writeFile(path.join(root, 'genesis/passes.json'), JSON.stringify(record));
     await assert.rejects(inspectPassRecord(root), (error) => error.code === 'PASS_RECORD_INVALID' && error.message.includes('genesis/passes.json'), JSON.stringify(record));
@@ -213,11 +213,11 @@ test('passes done --commit commits only the record, as one commit naming the pas
     status: 'recorded', recorded: ['test-pass'], lastRun: result.lastRun, commit: head, committed: record, changedFiles: ['genesis/passes.json'],
   });
   assert.equal(await git(root, ['rev-parse', 'HEAD^']), head);
-  assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Test pass at ${await short(root, head)}`);
+  assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Test pass at ${await short(root, head)} (focused tests only)`);
   assert.equal(await git(root, ['show', '--name-only', '--format=', 'HEAD']), 'genesis/passes.json');
   assert.equal(await git(root, ['status', '--porcelain']), 'A  staged.js\n?? loose.js');
   await done(root, ['deslop', 'review', '--at', first, '--commit'], OWN_GIT);
-  assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Deslop, Review at ${await short(root, first)}`);
+  assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Deslop, Review at ${await short(root, first)} (focused tests only)`);
 });
 
 test('passes done is refused outside a current Genesis project, writing no record', async (t) => {

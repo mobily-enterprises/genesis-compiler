@@ -44,9 +44,9 @@ const USAGE = `Usage:
   genesis pass add <file...> [--by ...] | leave-out <file...> --reason <why> [--by ...]
   genesis pass finding <what and why> (--commit <sha> | --reason <why not fixed>)
   genesis pass step reviewed --through <sha>
-  genesis pass step verified (--head <sha> --tree <hash> --exit 0 --ref <id> --by host:<name> | --checkpoint)
+  genesis pass step verified --head <sha> --tree <hash> --exit 0 --ref <id> --by host:<name>
   genesis pass review | verify | finish [--no-next] | abandon <pass> --reason <why>
-  genesis pass queue [add <pass...> (--whole | --since-last) [--verify each|end] [--request <text>] | next | clear]
+  genesis pass queue [add <pass...> (--whole | --since-last) [--request <text>] | next | clear]
                              A pass run step by step, its state kept by Genesis;
                              each takes [--state-dir <dir>] [--json], and a
                              refusal exits 2
@@ -199,13 +199,13 @@ const PASS_FORMS = {
   'leave-out': { operands: (n) => n >= 1, options: ['reason', 'by', 'pass'], requires: ['reason'] },
   finding: { operands: (n) => n === 1, options: ['commit', 'reason'] },
   'step reviewed': { operands: (n) => n === 0, options: ['through'], requires: ['through'] },
-  'step verified': { operands: (n) => n === 0, options: ['head', 'tree', 'exit', 'ref', 'by', 'checkpoint'] },
+  'step verified': { operands: (n) => n === 0, options: ['head', 'tree', 'exit', 'ref', 'by'], requires: ['head', 'tree', 'exit', 'ref', 'by'] },
   review: { operands: (n) => n === 0 },
   verify: { operands: (n) => n === 0 },
   finish: { operands: (n) => n === 0, options: ['no-next'] },
   abandon: { operands: (n) => n === 1, options: ['reason'], requires: ['reason'] },
   queue: { operands: (n) => n === 0 },
-  'queue add': { operands: (n) => n >= 1, options: ['whole', 'since-last', 'verify', 'request'] },
+  'queue add': { operands: (n) => n >= 1, options: ['whole', 'since-last', 'request'] },
   'queue next': { operands: (n) => n === 0 },
   'queue clear': { operands: (n) => n === 0 },
 };
@@ -216,13 +216,11 @@ const PASS_OPTIONS = {
   'root-mode': { type: 'string' },
   'stack-package': { type: 'string', multiple: true },
   'state-dir': { type: 'string' },
-  ...Object.fromEntries(['whole', 'since-last', 'checkpoint', 'no-next'].map((name) => [name, { type: 'boolean' }])),
-  ...Object.fromEntries(['since', 'request', 'by', 'pass', 'reason', 'commit', 'through', 'head', 'tree', 'exit', 'ref', 'verify']
+  ...Object.fromEntries(['whole', 'since-last', 'no-next'].map((name) => [name, { type: 'boolean' }])),
+  ...Object.fromEntries(['since', 'request', 'by', 'pass', 'reason', 'commit', 'through', 'head', 'tree', 'exit', 'ref']
     .map((name) => [name, { type: 'string' }])),
 };
 
-// The options of a verification a host ran: all of them or none.
-const HOST_VERIFICATION = ['head', 'tree', 'exit', 'ref', 'by'];
 
 const camelCase = (name) => name.replace(/-([a-z])/gu, (_, letter) => letter.toUpperCase());
 
@@ -262,12 +260,7 @@ function parsePassCommand(rest) {
   if (form === 'finding' && given('commit') === given('reason')) {
     fail('CLI_PASS_OPTION_REQUIRED', 'Command pass finding requires one of --commit <the commit that fixed it> and --reason <why it is not fixed>.');
   }
-  if (form === 'step verified') {
-    if (values.checkpoint && HOST_VERIFICATION.some(given)) {
-      fail('CLI_OPTION_NOT_APPLICABLE', `Options ${HOST_VERIFICATION.map((name) => `--${name}`).join(', ')} are not applicable to pass step verified --checkpoint.`);
-    }
-    if (!values.checkpoint) required(HOST_VERIFICATION);
-  }
+
   for (const name of ['exit'].filter(given)) {
     if (!/^-?[0-9]+$/u.test(values[name])) fail('CLI_ARGUMENT_INVALID', `Option --${name} takes an exit status, not ${JSON.stringify(values[name])}.`);
   }
@@ -610,7 +603,7 @@ function passStatusLine({ run, step, ledger, findings = [] }) {
 
 // What a queue holds: each pass and its state, and when it verifies.
 const queueLine = (queue) => (queue?.items?.length
-  ? `Queue: ${queue.items.map(({ pass, state }) => `${pass} (${state})`).join(', ')}; verify ${queue.verify}`
+  ? `Queue: ${queue.items.map(({ pass, state }) => `${pass} (${state})`).join(', ')}`
   : 'The queue is empty.');
 
 // Where a pass run is after a command: `Step 3 of 5: Review`, or every step holding.

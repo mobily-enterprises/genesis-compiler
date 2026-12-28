@@ -12,7 +12,6 @@ import {
 // item queued or running is open, and a pass added to it joins it; one whose items all ended is replaced.
 
 const SCOPES = ['whole', 'since-last'];
-const VERIFIES = ['each', 'end'];
 
 const isOpen = (queue) => Boolean(queue?.items.some(({ state }) => state === 'queued' || state === 'running'));
 
@@ -29,20 +28,18 @@ async function refuseOpenRun(stateRoot, queue, then) {
 
 /**
  * Adds passes to the queue, in the Master order: to the open queue, each once, its queued passes re-sorted after those
- * already run, or else to a new queue with `scope` ('whole' or 'since-last') and `verify` ('each', the default, or
- * 'end'). An open queue keeps its own scope and verify.
+ * already run, or else to a new queue with `scope` ('whole' or 'since-last'). An open queue keeps its own scope.
  */
-export async function passQueueAdd({ passes, scope, verify = null, request = null, ...options } = {}) {
+export async function passQueueAdd({ passes, scope, request = null, ...options } = {}) {
   const { stateRoot } = await passContext(options);
   if (!Array.isArray(passes) || passes.length === 0) refuse('PASS_QUEUE_INVALID', 'Name at least one pass to queue.');
   passes.forEach(passById);
   if (!SCOPES.includes(scope)) refuse('PASS_SCOPE_INVALID', `A queue's scope is ${SCOPES.join(' or ')}, not ${JSON.stringify(scope)}.`);
-  if (verify !== null && !VERIFIES.includes(verify)) refuse('PASS_QUEUE_INVALID', `A queue verifies ${VERIFIES.join(' or ')}, not ${JSON.stringify(verify)}.`);
   const current = await readQueue(stateRoot);
   let queue;
   if (isOpen(current)) {
-    if (scope !== current.scope || (verify !== null && verify !== current.verify)) {
-      refuse('PASS_QUEUE_INVALID', `The open queue runs ${current.scope} with verify ${current.verify}; add passes with the same, or clear it first with \`${passCommandName()} queue clear\`.`);
+    if (scope !== current.scope) {
+      refuse('PASS_QUEUE_INVALID', `The open queue runs ${current.scope}; add passes with the same, or clear it first with \`${passCommandName()} queue clear\`.`);
     }
     const ran = current.items.filter(({ state }) => state !== 'queued');
     const queued = current.items.filter(({ state }) => state === 'queued').map(({ pass }) => pass);
@@ -50,7 +47,7 @@ export async function passQueueAdd({ passes, scope, verify = null, request = nul
     queue = { ...current, items: [...ran, ...masterOrdered([...queued, ...added]).map((pass) => ({ pass, state: 'queued', runId: null }))] };
   } else {
     const items = masterOrdered([...new Set(passes)]).map((pass) => ({ pass, state: 'queued', runId: null }));
-    queue = { schema: PASS_QUEUE_SCHEMA, id: queueId(), request: request ?? null, scope, verify: verify ?? 'each', items };
+    queue = { schema: PASS_QUEUE_SCHEMA, id: queueId(), request: request ?? null, scope, items };
   }
   await writeQueue(stateRoot, queue);
   return queue;

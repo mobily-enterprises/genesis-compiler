@@ -9,7 +9,7 @@ import { passQueueAdd, passQueueNext } from '../src/index/pass-queue.js';
 import { passStatus } from '../src/index/pass-state.js';
 import { writePassStep } from '../src/index/pass-steps.js';
 import { passReviewPrompt } from '../src/index/pass-verify.js';
-import { git, passProject, refused, save } from './pass-helpers.js';
+import { git, passProject, save } from './pass-helpers.js';
 
 // The procedure end to end, through every piece: a queue whose finishes start the next pass and whose last records the
 // Master pass. Each piece's own refusals are tested in its own file.
@@ -22,13 +22,9 @@ async function readFixReview(at, root) {
   await writePassStep({ ...at, step: 'reviewed', through: await head(root) });
 }
 
-const verifiedByHost = async (at, root) => writePassStep({
-  ...at, step: 'verified', head: await head(root), tree: (await passStatus(at)).tree, exit: 0, ref: 'v', by: 'host:test',
-});
-
 test('the queue runs in the Master order, each finish starting the next; an abandoned pass leaves the Master pass unrecorded', async (t) => {
   const { root, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
-  await passQueueAdd({ ...at, passes: ['deslop', 'review'], scope: 'whole', verify: 'end' });
+  await passQueueAdd({ ...at, passes: ['deslop', 'review'], scope: 'whole' });
   const queue = await passQueueAdd({ ...at, passes: ['review', 'security-pass'], scope: 'whole' });
   assert.deepEqual(queue.items.map(({ pass }) => pass), ['review', 'security-pass', 'deslop']);
   const first = await passQueueNext(at);
@@ -36,8 +32,6 @@ test('the queue runs in the Master order, each finish starting the next; an aban
   assert.equal(first.run.queueId, queue.id);
 
   await readFixReview(at, root);
-  // A Master pass verifies once, at its end: every pass but the last takes a checkpoint.
-  await writePassStep({ ...at, step: 'verified', checkpoint: true });
   const finished = await finishPass(at);
   assert.equal(finished.next.pass, 'security-pass');
   assert.equal((await passStatus(at)).run.pass, 'security-pass');
@@ -46,8 +40,6 @@ test('the queue runs in the Master order, each finish starting the next; an aban
   assert.equal((await passStatus(at)).run, null);
   assert.equal((await passQueueNext(at)).run.pass, 'deslop');
   await readFixReview(at, root);
-  await assert.rejects(writePassStep({ ...at, step: 'verified', checkpoint: true }), refused('PASS_STEP_UNPROVEN'));
-  await verifiedByHost(at, root);
   assert.equal((await finishPass(at)).next, null);
   const record = JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'));
   assert.ok(record.review);
@@ -56,12 +48,11 @@ test('the queue runs in the Master order, each finish starting the next; an aban
   assert.deepEqual(await passQueueNext(at), { next: null });
 });
 
-test('a verify: end queue whose every pass finished records the Master pass with them', async (t) => {
+test('a queue whose every pass finished, with no verification, records the Master pass', async (t) => {
   const { root, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
-  await passQueueAdd({ ...at, passes: ['review'], scope: 'whole', verify: 'end' });
+  await passQueueAdd({ ...at, passes: ['review'], scope: 'whole' });
   await passQueueNext(at);
   await readFixReview(at, root);
-  await verifiedByHost(at, root);
   const done = await git(root, ['rev-parse', 'HEAD']);
   const finished = await finishPass(at);
   const added = JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'));
@@ -79,10 +70,9 @@ test('a verify: end queue whose every pass finished records the Master pass with
 test('a Save that rewrites a finished pass\'s record commit, and the next run\'s start, leaves the queue to record the Master pass at the rewritten commit', async (t) => {
   const { root, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
   const base = await head(root);
-  await passQueueAdd({ ...at, passes: ['deslop', 'review'], scope: 'whole', verify: 'end' });
+  await passQueueAdd({ ...at, passes: ['deslop', 'review'], scope: 'whole' });
   assert.equal((await passQueueNext(at)).run.pass, 'review');
   await readFixReview(at, root);
-  await writePassStep({ ...at, step: 'verified', checkpoint: true });
   const first = await finishPass(at);
   assert.equal(first.next.pass, 'deslop');
   assert.equal((await passStatus(at)).run.startCommit, first.recordCommit);
@@ -92,7 +82,6 @@ test('a Save that rewrites a finished pass\'s record commit, and the next run\'s
   // The open run started at the commit the Save rewrote: it reviews from the commit the Save made of it.
   assert.deepEqual(await passReviewPrompt(at), { from: saved, through: saved, prompts: [], nothing: true });
   await readFixReview(at, root);
-  await verifiedByHost(at, root);
   const last = await finishPass(at);
   assert.equal(last.recorded, true);
   const added = JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'));

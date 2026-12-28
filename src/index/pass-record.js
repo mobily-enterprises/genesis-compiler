@@ -25,17 +25,20 @@ const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u;
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 
 function invalidRecord(problem) {
-  fail('PASS_RECORD_INVALID', `${PASS_RECORD_PATH} ${problem}. It maps pass ids to { "commit": <full commit id>, "lastRun": <UTC time such as 2026-01-31T09:30:00Z> }, and ${MASTER_PASS.task} to the same with "passes": [<pass id>, ...]; fix or remove the entry.`, { path: PASS_RECORD_PATH });
+  fail('PASS_RECORD_INVALID', `${PASS_RECORD_PATH} ${problem}. It maps pass ids to { "commit": <full commit id>, "lastRun": <UTC time such as 2026-01-31T09:30:00Z>, "verified": <the commit the whole Verification passed at, or null> }, and ${MASTER_PASS.task} to the same with "passes": [<pass id>, ...]; fix or remove the entry.`, { path: PASS_RECORD_PATH });
 }
 
 // The passes a Master pass ran: pass ids this Genesis has, each once, at least one.
 const passList = (value) => Array.isArray(value) && value.length > 0 && new Set(value).size === value.length
   && value.every((id) => PASS_IDS.includes(id));
 
+// An entry's keys: a pass's, `verified` being the commit the whole Verification passed at or null (an entry recorded
+// by 1.12.0 has none: it never says); the Master pass's, with the passes it ran.
 function validEntry(id, value) {
-  const keys = id === MASTER_PASS.task ? ['commit', 'lastRun', 'passes'] : ['commit', 'lastRun'];
+  const keys = id === MASTER_PASS.task ? [['commit', 'lastRun', 'passes']] : [['commit', 'lastRun'], ['commit', 'lastRun', 'verified']];
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-    && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
+    && keys.some((set) => Object.keys(value).length === set.length && set.every((key) => Object.hasOwn(value, key)))
+    && (!Object.hasOwn(value, 'verified') || value.verified === null || (typeof value.verified === 'string' && COMMIT_ID.test(value.verified)))
     && typeof value.commit === 'string' && COMMIT_ID.test(value.commit)
     && typeof value.lastRun === 'string' && UTC_TIME.test(value.lastRun) && !Number.isNaN(Date.parse(value.lastRun))
     && (id !== MASTER_PASS.task || passList(value.passes));
@@ -116,7 +119,7 @@ export async function convertPassRecord(root) {
  * @returns the passes recorded, their time, `commit`, `committed` (the commit Genesis made, or null) and the files
  * changed
  */
-export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, commitRecord = false, now = new Date(), rootMode = 'repository' } = {}) {
+export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, verified = null, commitRecord = false, now = new Date(), rootMode = 'repository' } = {}) {
   if (!passList(passes)) {
     fail('PASS_RECORD_PASSES_INVALID', `Name each pass to record once, one or more of ${PASS_IDS.join(', ')}.`);
   }
@@ -131,19 +134,22 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   const { record } = await inspectPassRecord(root);
   const lastRun = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const ran = master ? MASTER_PASS.order.filter((id) => passes.includes(id)) : passes;
-  const entries = master ? { [MASTER_PASS.task]: { commit, lastRun, passes: ran } } : Object.fromEntries(ran.map((id) => [id, { commit, lastRun }]));
+  const entries = master ? { [MASTER_PASS.task]: { commit, lastRun, passes: ran } } : Object.fromEntries(ran.map((id) => [id, { commit, lastRun, verified }]));
   await writeFileAtomic(path.join(root, PASS_RECORD_PATH), stableJson({ ...record, ...entries }));
   const recorded = Object.keys(entries);
   const changedFiles = [...new Set([PASS_RECORD_PATH, ...converted.changedFiles])];
-  const committed = commitRecord ? await commitPassRecord(root, recorded, commit, changedFiles) : null;
+  const committed = commitRecord ? await commitPassRecord(root, recorded, commit, master ? undefined : verified, changedFiles) : null;
   return { status: 'recorded', recorded, lastRun, commit, committed, changedFiles };
 }
 
 // Commits the record files alone, as the person would commit them, whatever else is staged: "Pass finished: <titles>
 // at <commit>", the commit the passes count from. The new commit's full id.
-async function commitPassRecord(root, recorded, commit, files) {
+async function commitPassRecord(root, recorded, commit, verified, files) {
   const titles = recorded.map((id) => (id === MASTER_PASS.task ? MASTER_PASS : PASSES.find(({ task }) => task === id)).title);
-  const message = `Pass finished: ${titles.join(', ')} at ${await runGitText(root, ['rev-parse', '--short', commit])}`;
+  const short = (id) => runGitText(root, ['rev-parse', '--short', id]);
+  // Whether the whole Verification held on the finished code, said honestly; a Master pass's passes each said it.
+  const check = verified === undefined ? '' : verified ? ` (verified at ${await short(verified)})` : ' (focused tests only)';
+  const message = `Pass finished: ${titles.join(', ')} at ${await short(commit)}${check}`;
   // Genesis's own bookkeeping, which a host makes too: no program the repository's configuration names runs (hooks,
   // fsmonitor, signing), and no Git variable of the caller's environment sends it to another index or repository. The
   // commit is unsigned even where the person signs every commit, as a repository's own configuration could name the

@@ -53,7 +53,7 @@ whole population runs as a job in bounded chunks.
 
 **Check:** judge the structure, not only a change. Run the project's lint and
 focused checks and read what they report; the whole suite and the declared
-final checks run once, at the end, as the baseline says. For each table,
+final checks run only with the person's OK, as the baseline says. For each table,
 name its owner and search for queries that reach the table from anywhere else:
 routes, services, another
 table's owner, raw SQL. Read each request path for work that covers every user,
@@ -295,7 +295,7 @@ old form. A new mechanism replaces the one already doing the job.
 
 **Good:** a failing test is a defect with an owner, in the product or in the
 test. Red CI on the main branch stops the line. A final run is one whole run on
-the tree that is pushed, run once, at the end, as the baseline says, never
+the tree that is pushed, run only with the person's OK, as the baseline says, never
 detached without a way to follow and stop it.
 
 **Check:** name each failure's cause; never rerun until green, skip or loosen
@@ -359,9 +359,9 @@ and the files of every package share one pool.
 **Check:** to fix a slow or failing suite, first run it whole, keeping each
 file's and test's time and the full output, and read that run; fix from its
 evidence, never from guesses or partial runs, and prove each fix against its
-numbers. That whole run happens once, at the end, as the baseline says; a Test
-pass makes its own runs before and after only outside a Master pass, and none
-inside one. Rank the
+numbers. That whole run happens only with the person's OK, as the baseline says; a
+Test pass makes its own runs before and after only outside a Master pass, and
+none inside one. Rank the
 run's time by file and by parametrized test, and say where each top item's time
 goes. Measure each test's time before its first check, the
 time it repeats per variant, and any install, clone or build it runs. Read the
@@ -480,8 +480,9 @@ checks for it once, when the step is done. New tests are seen to fail in one
 batch: several behaviors broken, or the fix reverted once, in one run. One
 started server, prepared database and set of fixtures serve several runs.
 After each pass it runs lint and only the tests covering that pass's changes,
-in one run (after a Data pass, the database tests too), and the whole suite
-once, at the end, as the baseline's "Your own test loop" says.
+in one run (after a Data pass, the database tests too), then finishes; the
+whole suite runs only when the person asks, as the baseline's "Your own test
+loop" says.
 
 **Check:** count your own runs and what each costs. A check rerun after each
 small edit, or one that takes minutes, runs files one at a time, rebuilds its
@@ -498,8 +499,8 @@ or lighten a pass, plan step or requested check to save time.
   remaining passes instead of fixing its loop.
 - A Master pass of eight passes meant to run the whole suite, a 75-minute
   database suite and browser specs, after each one: hours of the same run.
-  Each pass needed lint and its own tests; the whole suite runs once, at the
-  end.
+  Each pass needed lint and its own tests; the whole suite runs only when the
+  person asks.
 - Agents reran checks that had already passed on the same tree, and ran a
   preliminary check that the whole run then repeated.
 

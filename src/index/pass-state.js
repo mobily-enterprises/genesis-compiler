@@ -20,12 +20,14 @@ import { appendRegularFile, readRegularFile, refuseLinkedFolders, writeFileAtomi
 export const PASS_SCHEMA = 'genesis.pass.v2';
 export const PASS_QUEUE_SCHEMA = 'genesis.pass-queue.v1';
 
-/** The steps of a pass, in order, by the marker each writes. */
+/**
+ * The steps of a pass, in order, by the marker each writes. The whole Verification is no step: it runs only when the
+ * person asks for it, and finish records whether it held.
+ */
 export const PASS_STEPS = Object.freeze([
   { step: 'started', name: 'Start' },
   { step: 'read', name: 'Read every file' },
   { step: 'reviewed', name: 'Review' },
-  { step: 'verified', name: 'Verification' },
   { step: 'finished', name: 'Finish' },
 ]);
 
@@ -299,10 +301,9 @@ const latest = (steps, step) => steps.findLast((entry) => entry.step === step) ?
 
 /**
  * Which steps hold now, each checked against the state as it is, never only its marker: read, while every ledger path
- * is ticked or left out and none waits; reviewed, while it reviewed through HEAD;
- * verified, while it passed on HEAD and the code still has the hash it passed with (a checkpoint, while HEAD is where
- * it was taken). Each needs the one before it. `missing` names the markers that do not hold, finish's excepted;
- * `current` is the first step that does not hold.
+ * is ticked or left out and none waits; reviewed, while it reviewed through HEAD. Each needs the one before it.
+ * `missing` names the markers that do not hold, finish's excepted; `current` is the first step that does not hold;
+ * `verified`, whether the whole Verification passed on HEAD and the code still has the hash it passed with.
  */
 export async function passSteps(root, folder, { ledger, ticks, findings, steps, head = null, tree = null } = {}) {
   const [l, t, f, s] = await Promise.all([
@@ -313,16 +314,14 @@ export async function passSteps(root, folder, { ledger, ticks, findings, steps, 
   const reviewed = latest(s, 'reviewed');
   const verified = latest(s, 'verified');
   const verifiedHolds = async () => {
-    if (!verified || verified.evidence.head !== now.head) return false;
-    if (verified.evidence.checkpoint) return true;
+    if (!verified || verified.evidence.head !== now.head || verified.evidence.exit !== 0) return false;
     now.tree ??= await treeHash(root);
-    return verified.evidence.exit === 0 && verified.evidence.tree === now.tree;
+    return verified.evidence.tree === now.tree;
   };
   const checks = {
     started: () => Boolean(latest(s, 'started')),
     read: () => Boolean(latest(s, 'read')) && counts.unread.length === 0 && counts.waiting.length === 0,
     reviewed: () => Boolean(reviewed) && reviewed.evidence.through === now.head,
-    verified: verifiedHolds,
     finished: () => Boolean(latest(s, 'finished')),
   };
   const holds = {};
@@ -334,7 +333,7 @@ export async function passSteps(root, folder, { ledger, ticks, findings, steps, 
   const index = PASS_STEPS.findIndex(({ step }) => !holds[step]);
   const current = index === -1 ? null : { n: index + 1, of: PASS_STEPS.length, name: PASS_STEPS[index].name };
   const missing = PASS_STEPS.slice(0, -1).filter(({ step }) => !holds[step]).map(({ step }) => step);
-  return { holds, current, missing, counts, steps: s, findings: f, head: now.head, tree: now.tree };
+  return { holds, current, missing, counts, verified: await verifiedHolds(), steps: s, findings: f, head: now.head, tree: now.tree };
 }
 
 /** Writes the read marker once every ledger path is ticked or left out and none waits, when it does not hold yet. */
@@ -363,6 +362,7 @@ export async function passStatus({ pass = null, ...options } = {}) {
   return {
     run,
     step: state.current,
+    verified: state.verified,
     steps: state.steps,
     ledger: {
       total: state.counts.total,

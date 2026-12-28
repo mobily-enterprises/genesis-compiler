@@ -219,9 +219,9 @@ The Stack guidance gives the design system's own values for each of these.
 - **Proof per step:** lint on the changed files, the framework's own UI/design
   checks, and the focused unit, component and database tests for what changed;
   every fix proven by a test that fails without it; never weaken or skip a
-  test. Browser end-to-end tests that change are listed for one whole run at
-  the very end. No separate whole-app smoke checks and no whole-suite runs
-  until the end.
+  test. Browser end-to-end tests that change run with the focused tests at
+  the pass's end. No separate whole-app smoke checks and no whole-suite runs:
+  the whole suite runs only when the person asks.
 - **Failing tests:** a failing test found along the way is a defect: explain
   it and fix it (in the product, or in the test when this pass changed the
   behaviour it checked on purpose), even if it predates this work.

@@ -94,7 +94,7 @@ test('a run stored before 1.12.0 converts once: proven findings fixed, the other
   ]);
   assert.equal(status.run.schema, 'genesis.pass.v2');
   assert.deepEqual(status.steps.map(({ step }) => step), ['started', 'read']);
-  assert.deepEqual(status.step, { n: 3, of: 5, name: 'Review' });
+  assert.deepEqual(status.step, { n: 3, of: 4, name: 'Review' });
   // Rewritten in place, once: the files hold the new shape, and a second read changes nothing.
   assert.deepEqual(await lines(folder, 'findings.jsonl'), status.findings);
   assert.equal(JSON.parse(await readFile(path.join(folder, 'run.json'), 'utf8')).schema, 'genesis.pass.v2');

@@ -10,13 +10,15 @@ says.
 [standalone]
 `{passCommand} queue next` and each `{passCommand} finish` start the next pass
 and give the command for its prompt: run it and follow that prompt in full.
-Every pass but the last records its verified step with `{passCommand} step
-verified --checkpoint`; the last runs `{passCommand} verify`.
+Each pass finishes once its review is done and lint and the tests covering
+its changes pass. No pass runs, offers or asks about the whole suite; it runs
+only when the person asks, through `{passCommand} verify`.
 `{passCommand} queue` shows each pass's state. The last pass's finish records
 the Master pass.
 [host]
-{passHost}, the host, queues the passes and runs each one's start, review,
-final check and finish; each pass's prompt says what you do.
+{passHost}, the host, queues the passes and runs each one's start, review
+and finish; each pass's prompt says what you do. No pass runs, offers or asks
+about the whole suite; it runs only when the person asks.
 [end]
 
 No pass deletes screenshots of the current commit; the Master pass deletes

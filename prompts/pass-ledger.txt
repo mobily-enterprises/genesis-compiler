@@ -13,7 +13,7 @@ The run
   start again.
 [host]
 - {passHost}, the host, started this run for the request "{request}"; it runs
-  the review, the final check and the finish. `{passCommand} status` shows the
+  the review and the finish. `{passCommand} status` shows the
   ledger; continue an interrupted run from its first unread file.
 [end]
 - Start writes the ledger: every file of the project's own source in PASS
@@ -79,17 +79,20 @@ Ending
   part of this run, never as runs of their own, commit and record their fixes
   as findings, then run `{passCommand} step reviewed --through <HEAD>`. A
   later commit means reviewing again.
-- `{passCommand} verify` runs the project's whole Verification once, at HEAD.
-  In a Master pass, every pass but the last runs `{passCommand} step verified
-  --checkpoint` instead.
+- Then run lint and the tests covering the pass's changes, in one run, and
+  once they pass, `{passCommand} finish`. Never run, offer or ask about the
+  whole suite during a pass: the person asks for it, and then it is
+  `{passCommand} verify`.
 - `{passCommand} finish` records the pass in a commit of its own and starts
   the queue's next pass. A refusal changes nothing and names what is missing:
   do that, then run it again.
 [host]
 - End your turn when no ledger file is unread and every finding is recorded;
   files waiting for the person are the host's to show. The host then sends
-  the review, whose fixes you commit and record as findings, and runs the final
-  check and the finish. A refusal changes nothing and names what is missing: do
+  the review, whose fixes you commit and record as findings. Then run lint
+  and the tests covering the pass's changes, in one run, and end your turn
+  once they pass; the host runs the finish. Never run, offer or ask about the
+  whole suite during a pass: it runs only when the person asks. A refusal changes nothing and names what is missing: do
   that, then run the command again.
 [end]
 - Report as PASS REPORT says.

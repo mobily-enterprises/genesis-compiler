@@ -99,7 +99,6 @@ async function runPass({ form, ...options }, operands, at, stackPackages) {
     'step reviewed': () => writePassStep({ ...at, step: 'reviewed', through: options.through }),
     'step verified': () => writePassStep({
       ...at, step: 'verified', head: options.head, tree: options.tree, exit: options.exit, ref: options.ref, by,
-      checkpoint: Boolean(options.checkpoint),
     }),
     review: () => passReviewPrompt({ ...at, stackPackages }),
     verify: () => verifyPass({ ...at, stackPackages }),
@@ -108,7 +107,7 @@ async function runPass({ form, ...options }, operands, at, stackPackages) {
     // The queue, or null with none: one JSON object either way, as status gives it.
     queue: async () => ({ queue: await passQueue(at) }),
     'queue add': () => passQueueAdd({
-      ...at, passes: operands, scope: options.whole ? 'whole' : 'since-last', verify: options.verify, request: options.request,
+      ...at, passes: operands, scope: options.whole ? 'whole' : 'since-last', request: options.request,
     }),
     'queue next': () => passQueueNext({ ...at, stackPackages }),
     'queue clear': () => passQueueClear(at),

@@ -41,14 +41,14 @@ test('one pass run through the CLI, start to finish, each answer one JSON object
   const early = await pass(['step', 'reviewed', '--through', await head()], 2);
   assert.equal(early.ok, false);
   assert.equal(early.code, 'PASS_STEP_OUT_OF_ORDER');
-  assert.deepEqual(early.current, { n: 2, of: 5, name: 'Read every file' });
+  assert.deepEqual(early.current, { n: 2, of: 4, name: 'Read every file' });
   const earlyText = await runCliInProcess(['pass', 'step', 'reviewed', '--through', await head(), ...at]);
   assert.equal(earlyText.code, 2);
-  assert.match(earlyText.stderr, /^PASS_STEP_OUT_OF_ORDER: Step 2 of 5, Read every file, does not hold yet/u);
+  assert.match(earlyText.stderr, /^PASS_STEP_OUT_OF_ORDER: Step 2 of 4, Read every file, does not hold yet/u);
   assert.equal((await pass(['finish'], 2)).code, 'PASS_STEPS_MISSING');
 
   const status = await pass(['status']);
-  assert.deepEqual(status.step, { n: 2, of: 5, name: 'Read every file' });
+  assert.deepEqual(status.step, { n: 2, of: 4, name: 'Read every file' });
   const { unread } = status.ledger;
   assert.ok(unread.includes('src/a.js') && unread.includes('src/b.js'), unread.join(', '));
   // 28 Dec 2026 (Mobilynet): a report said 113 files waited for the person when none did, read from the ledger's
@@ -64,7 +64,7 @@ test('one pass run through the CLI, start to finish, each answer one JSON object
   assert.equal(await text(['tick', 'src/a.js']), 'Ticked 0, 1 already ticked; 0 unread\n');
   assert.deepEqual(await pass(['add', 'package-lock.json']), { added: ['package-lock.json'], already: [], unread: 1 });
   assert.deepEqual(await pass(['tick', 'package-lock.json', '--by', 'host:test']), { ticked: ['package-lock.json'], already: [], unread: 0 });
-  assert.match(await text(['status']), /^deslop: Step 3 of 5: Review — \d+ of \d+ files read, 0 waiting, 0 findings\n/u);
+  assert.match(await text(['status']), /^deslop: Step 3 of 4: Review — \d+ of \d+ files read, 0 waiting, 0 findings\n/u);
   assert.deepEqual((await pass(['finding', 'b is unused', '--reason', 'loaded by name'])).finding,
     { n: 1, summary: 'b is unused', state: 'not-fixed', reason: 'loaded by name' });
   assert.equal((await pass(['finding', 'a', '--commit', await head()], 2)).code, 'PASS_FINDING_INVALID');
@@ -83,13 +83,13 @@ test('one pass run through the CLI, start to finish, each answer one JSON object
   for (const { prompt } of review.prompts) assert.ok(reviewText.includes(prompt.trim()), 'each prompt is printed');
   assert.match(reviewText, /^Review: /mu);
   assert.match(reviewText, /^Deslop: /mu);
-  assert.equal(await text(['step', 'reviewed', '--through', await head()]), 'Step reviewed written; now Step 4 of 5: Verification\n');
+  assert.equal(await text(['step', 'reviewed', '--through', await head()]), 'Step reviewed written; now Step 4 of 4: Finish\n');
 
   const verified = await pass(['step', 'verified', '--head', await head(), '--tree', (await pass(['status'])).tree,
     '--exit', '0', '--ref', 'run-1', '--by', 'host:test']);
   assert.equal(verified.step.step, 'verified');
   assert.equal(verified.step.evidence.ref, 'run-1');
-  assert.deepEqual(verified.current, { n: 5, of: 5, name: 'Finish' });
+  assert.deepEqual(verified.current, { n: 4, of: 4, name: 'Finish' });
 
   const finished = await pass(['finish']);
   assert.equal(finished.recorded, true);
@@ -104,11 +104,11 @@ test('a run abandoned and a queue through the CLI', async (t) => {
   const { stateDir, root } = await passProject(t);
   const at = ['--project-root', root, '--state-dir', stateDir];
   const run = async (args) => runCliInProcess(['pass', ...args, ...at]);
-  const queued = await run(['queue', 'add', 'review', 'deslop', '--whole', '--verify', 'end', '--json']);
+  const queued = await run(['queue', 'add', 'review', 'deslop', '--whole', '--json']);
   assert.equal(queued.code, 0, queued.stderr);
   assert.deepEqual(JSON.parse(queued.stdout).items.map(({ pass }) => pass), ['review', 'deslop']);
   assert.deepEqual(JSON.parse((await run(['queue', '--json'])).stdout).queue.items.map(({ state }) => state), ['queued', 'queued']);
-  assert.equal((await run(['queue'])).stdout, 'Queue: review (queued), deslop (queued); verify end\n');
+  assert.equal((await run(['queue'])).stdout, 'Queue: review (queued), deslop (queued)\n');
   const next = await run(['queue', 'next']);
   assert.equal(next.code, 0, next.stderr);
   assert.match(next.stdout, /^review: started review-\d{8}T\d{6}Z\ngenesis prompt --task review /u);
@@ -142,7 +142,8 @@ test('a malformed pass command line is refused by the CLI before any operation r
     [['step', 'reviewed'], 'CLI_PASS_OPTION_REQUIRED'],
     [['step', 'verified'], 'CLI_PASS_OPTION_REQUIRED'],
     [['step', 'verified', '--head', 'abc1234', '--tree', 'h', '--exit', 'zero', '--ref', 'v', '--by', 'host:test'], 'CLI_ARGUMENT_INVALID'],
-    [['step', 'verified', '--checkpoint', '--head', 'abc1234'], 'CLI_OPTION_NOT_APPLICABLE'],
+    [['step', 'verified', '--checkpoint'], 'CLI_ARGUMENT_INVALID'],
+    [['queue', 'add', 'review', '--whole', '--verify', 'end'], 'CLI_ARGUMENT_INVALID'],
     [['step', 'started'], 'CLI_PASS_ACTION_REQUIRED'],
     [['abandon', 'deslop'], 'CLI_PASS_OPTION_REQUIRED'],
     [['queue', 'add', 'review'], 'CLI_PASS_SCOPE_REQUIRED'],
@@ -180,10 +181,10 @@ test('--state-dir and GENESIS_PASS_STATE_DIR reach the pass state, and status re
   assert.equal(JSON.parse(named.stdout).run.runId, 'deslop-20261226T000000Z');
   const environment = await runCliInProcess(['pass', 'status', 'deslop', '--project-root', root, '--json'], { environment: { GENESIS_PASS_STATE_DIR: stateDir } });
   assert.equal(environment.code, 0, environment.stderr);
-  assert.deepEqual(JSON.parse(environment.stdout).step, { n: 2, of: 5, name: 'Read every file' });
+  assert.deepEqual(JSON.parse(environment.stdout).step, { n: 2, of: 4, name: 'Read every file' });
   const text = await runCliInProcess(['pass', 'status', '--project-root', root, '--state-dir', stateDir]);
   assert.equal(text.code, 0, text.stderr);
-  assert.equal(text.stdout, 'deslop: Step 2 of 5: Read every file — 0 of 0 files read, 0 waiting, 0 findings\nWaiting for you: none\n');
+  assert.equal(text.stdout, 'deslop: Step 2 of 4: Read every file — 0 of 0 files read, 0 waiting, 0 findings\nWaiting for you: none\n');
 
   // Neither names it: Git's own directory holds no run.
   const none = await runCliInProcess(['pass', 'status', '--project-root', root], { environment: { GENESIS_PASS_STATE_DIR: undefined } });

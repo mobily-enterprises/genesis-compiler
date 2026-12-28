@@ -13,7 +13,7 @@ Judge the tests of the behavior the work changes, with the project skill's
 "Verify and report" section; the suite itself (its speed, cost, isolation and
 every test file) belongs to the Test pass:
 - Run the focused tests relevant to the change; a failure is a finding. The
-  whole suite runs once, at the end, as PASS REPORT says. Report
+  whole suite runs only when the person asks, as PASS REPORT says. Report
   what actually ran and anything not verified; never report an unrun check as
   passing.
 - Changed behavior has tests, new or updated, that would fail without it. Write

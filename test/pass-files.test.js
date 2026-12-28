@@ -45,7 +45,7 @@ test('ticks: a path off the ledger is refused, the first tick counts, and the la
   assert.equal(status.step.n, 2);
   await setPassFiles({ ...at, action: 'leave-out', files: ['src/b.js'], reason: 'a fixture', by: 'person' });
   status = await passStatus(at);
-  assert.deepEqual(status.step, { n: 3, of: 5, name: 'Review' });
+  assert.deepEqual(status.step, { n: 3, of: 4, name: 'Review' });
   assert.ok(status.steps.some(({ step }) => step === 'read'));
 
   // A file added afterwards is read again before the step holds.

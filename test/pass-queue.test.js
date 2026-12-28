@@ -21,9 +21,9 @@ function fakeStart(stateDir, { noRecord = false } = {}) {
   return { start, calls };
 }
 
-test('a queue keeps the Master order, merges passes once and keeps its verify', async (t) => {
+test('a queue keeps the Master order and merges passes once', async (t) => {
   const { at } = await passProject(t);
-  const first = await passQueueAdd({ ...at, passes: ['deslop', 'review'], scope: 'whole', verify: 'end', request: 'Master pass' });
+  const first = await passQueueAdd({ ...at, passes: ['deslop', 'review'], scope: 'whole', request: 'Master pass' });
   assert.equal(first.schema, PASS_QUEUE_SCHEMA);
   assert.match(first.id, /^queue-\d{8}T\d{6}Z[0-9a-f]{4}$/u);
   assert.equal(first.request, 'Master pass');
@@ -31,15 +31,14 @@ test('a queue keeps the Master order, merges passes once and keeps its verify', 
   const merged = await passQueueAdd({ ...at, passes: ['review', 'security-pass'], scope: 'whole' });
   assert.equal(merged.id, first.id);
   assert.deepEqual(merged.items.map(({ pass }) => pass), ['review', 'security-pass', 'deslop']);
-  assert.equal(merged.verify, 'end');
   assert.deepEqual(await passQueue(at), merged);
 });
 
-test('a new queue verifies each pass by default, and merged queued items follow those already run', async (t) => {
+test('a new queue holds no verify, and merged queued items follow those already run', async (t) => {
   const { at, stateDir } = await passProject(t);
   assert.equal(await passQueue(at), null);
   const queue = await passQueueAdd({ ...at, passes: ['deslop'], scope: 'since-last' });
-  assert.equal(queue.verify, 'each');
+  assert.equal(Object.hasOwn(queue, 'verify'), false);
   assert.equal(queue.request, null);
   await writeQueue(stateDir, { ...queue, items: [{ pass: 'deslop', state: 'finished', runId: 'deslop-x' }, { pass: 'ui-pass', state: 'queued', runId: null }] });
   const merged = await passQueueAdd({ ...at, passes: ['review'], scope: 'since-last' });
@@ -48,24 +47,21 @@ test('a new queue verifies each pass by default, and merged queued items follow 
 
 test('a queue whose every item finished or was abandoned is replaced', async (t) => {
   const { at, stateDir } = await passProject(t);
-  const old = await passQueueAdd({ ...at, passes: ['deslop', 'review'], scope: 'whole', verify: 'end' });
+  const old = await passQueueAdd({ ...at, passes: ['deslop', 'review'], scope: 'whole' });
   await writeQueue(stateDir, { ...old, id: 'queue-old', items: old.items.map((item) => ({ ...item, state: 'abandoned' })) });
   const fresh = await passQueueAdd({ ...at, passes: ['ui-pass'], scope: 'since-last' });
   assert.notEqual(fresh.id, 'queue-old');
-  assert.equal(fresh.verify, 'each');
   assert.deepEqual(fresh.items, [{ pass: 'ui-pass', state: 'queued', runId: null }]);
 });
 
-test('adding refuses an unknown pass, an invalid scope or verify, and a different one for an existing queue', async (t) => {
+test('adding refuses an unknown pass, an invalid scope, and a different one for an existing queue', async (t) => {
   const { at, stateDir } = await passProject(t);
   await assert.rejects(passQueueAdd({ ...at, passes: ['nope'], scope: 'whole' }), refused('PASS_UNKNOWN'));
   await assert.rejects(passQueueAdd({ ...at, passes: ['deslop'], scope: 'since' }), refused('PASS_SCOPE_INVALID'));
-  await assert.rejects(passQueueAdd({ ...at, passes: ['deslop'], scope: 'whole', verify: 'never' }), refused('PASS_QUEUE_INVALID'));
   await assert.rejects(passQueueAdd({ ...at, passes: [], scope: 'whole' }), refused('PASS_QUEUE_INVALID'));
   assert.equal(await readQueue(stateDir), null);
   await passQueueAdd({ ...at, passes: ['deslop'], scope: 'whole' });
   await assert.rejects(passQueueAdd({ ...at, passes: ['review'], scope: 'since-last' }), (error) => refused('PASS_QUEUE_INVALID')(error) && /queue clear/u.test(error.message));
-  await assert.rejects(passQueueAdd({ ...at, passes: ['review'], scope: 'whole', verify: 'end' }), refused('PASS_QUEUE_INVALID'));
 });
 
 test('next starts the first queued pass with the queue id, marks it running, and refuses while its run is open', async (t) => {

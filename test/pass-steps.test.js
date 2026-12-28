@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
-  appendLedger, appendStep, appendTicks, passStatus, readSteps, runFolder, treeHash, writeJson, writeQueue,
+  appendLedger, appendStep, appendTicks, passStatus, readSteps, runFolder, treeHash, writeJson,
 } from '../src/index/pass-state.js';
 import { writePassStep } from '../src/index/pass-steps.js';
 import { commitAll, git, passProject, refused, save } from './pass-helpers.js';
@@ -41,11 +41,11 @@ test('steps keep their order: review needs every file read, and goes through HEA
   await assert.rejects(writePassStep({ ...at, step: 'fixed' }), refused('PASS_STEP_INVALID'));
   const early = await writePassStep({ ...at, step: 'reviewed', through: run.startCommit }).catch((error) => error);
   assert.equal(early.code, 'PASS_STEP_OUT_OF_ORDER');
-  assert.match(early.message, /Step 2 of 5, Read every file/u);
+  assert.match(early.message, /Step 2 of 4, Read every file/u);
   assert.equal((await readSteps(folder)).some(({ step }) => step === 'reviewed'), false, 'a refusal writes nothing');
 
   await readAll(root, folder);
-  assert.deepEqual((await passStatus(at)).step, { n: 3, of: 5, name: 'Review' });
+  assert.deepEqual((await passStatus(at)).step, { n: 3, of: 4, name: 'Review' });
   await writeFile(path.join(root, 'src/a.js'), 'export const a = 2;\n');
   const fix = await commitAll(root, 'Fix a');
   await assert.rejects(writePassStep({ ...at, step: 'verified', head: fix, tree: 'x', exit: 0, ref: 'v', by: 'host:test' }), refused('PASS_STEP_OUT_OF_ORDER'));
@@ -56,7 +56,7 @@ test('steps keep their order: review needs every file read, and goes through HEA
   assert.match(stale.message, new RegExp(`review through HEAD, ${fix.slice(0, 7)}`, 'u'));
   const reviewed = await writePassStep({ ...at, step: 'reviewed', through: fix.slice(0, 10) });
   assert.deepEqual(reviewed.step.evidence, { through: fix, from: run.startCommit });
-  assert.deepEqual(reviewed.current, { n: 4, of: 5, name: 'Verification' });
+  assert.deepEqual(reviewed.current, { n: 4, of: 4, name: 'Finish' });
 
   // A commit after the review, such as a fix it asked for, leaves it stale until it reviews through HEAD again.
   await writeFile(path.join(root, 'src/a.js'), 'export const a = 3;\n');
@@ -89,40 +89,11 @@ test('a host verification must name HEAD, the code as it is, exit 0, a reference
   const verified = await writePassStep(host);
   assert.deepEqual(verified.step.evidence, { head: commit, tree, exit: 0, ref: 'run-1' });
   assert.equal(verified.step.by, 'host:test');
-  assert.deepEqual(verified.current, { n: 5, of: 5, name: 'Finish' });
+  assert.deepEqual(verified.current, { n: 4, of: 4, name: 'Finish' });
+  assert.equal((await passStatus(at)).verified, true);
   // An uncommitted edit after verification leaves it stale.
   await writeFile(path.join(root, 'src/a.js'), 'export const a = 9;\n');
-  assert.equal((await passStatus(at)).step.n, 4);
-});
-
-test('a checkpoint verifies every pass of a verify: end queue but its last', async (t) => {
-  const project = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
-  const { root, stateDir, at } = project;
-  const queue = {
-    schema: 'genesis.pass-queue.v1', id: 'q1', request: 'Run a Master pass.', scope: 'whole', verify: 'end',
-    items: [
-      { pass: 'review', state: 'running', runId: 'review-20261226T000000Z' },
-      { pass: 'deslop', state: 'queued', runId: null },
-    ],
-  };
-  await writeQueue(stateDir, queue);
-  const review = await openTestRun(project, { pass: 'review', queueId: 'q1' });
-  await readAll(root, review.folder);
-  await writePassStep({ ...at, step: 'reviewed', through: await head(root) });
-  const checkpoint = await writePassStep({ ...at, step: 'verified', checkpoint: true });
-  assert.deepEqual(checkpoint.step.evidence, { checkpoint: true, head: await head(root) });
-  assert.equal(checkpoint.current.n, 5);
-
-  // The queue's last pass verifies for real; so does a run of a verify: each queue, or of none.
-  await writeQueue(stateDir, { ...queue, items: [{ ...queue.items[0], state: 'finished' }, { pass: 'deslop', state: 'running', runId: 'deslop-20261226T000000Z' }] });
-  const deslop = await openTestRun(project, { pass: 'deslop', queueId: 'q1' });
-  await readAll(root, deslop.folder);
-  await writePassStep({ ...at, pass: 'deslop', step: 'reviewed', through: await head(root) });
-  const last = await writePassStep({ ...at, pass: 'deslop', step: 'verified', checkpoint: true }).catch((error) => error);
-  assert.equal(last.code, 'PASS_STEP_UNPROVEN');
-  assert.match(last.message, /a checkpoint is for every pass of a verify: end queue but its last/u);
-  await writeQueue(stateDir, { ...queue, verify: 'each' });
-  await assert.rejects(writePassStep({ ...at, pass: 'review', step: 'verified', checkpoint: true }), refused('PASS_STEP_UNPROVEN'));
+  assert.equal((await passStatus(at)).verified, false);
 });
 
 // 26 Dec 2026: a Save mid-run folded the run's start commit and its work into one commit; the review marker names the

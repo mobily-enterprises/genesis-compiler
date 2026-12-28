@@ -4,7 +4,7 @@ import test from 'node:test';
 import { generatePrompt, inspectPasses } from '../src/index.js';
 import { testProject } from './helpers.js';
 
-// Under a host (GENESIS_PASS_HOST), the host runs a pass's start, its review and final check, and finishes it; the
+// Under a host (GENESIS_PASS_HOST), the host runs a pass's start and its review, and finishes it (and the whole Verification when the person asks); the
 // prompt names only what the agent runs, through the host's command. Without one, the agent runs every step.
 
 const HOST_RUNS = ['start', 'step reviewed', 'review', 'verify', 'finish', 'abandon', 'queue'];
@@ -40,7 +40,7 @@ test('standalone, a pass prompt names every step for the agent to run, and no ho
     assert.doesNotMatch(prompt, /\[(?:standalone|host|end)\]|\{pass(?:Command|Host)?\}/u, id);
     assert.doesNotMatch(prompt, /the host, started this run/u, id);
   }
-  for (const operation of ['queue add', 'queue next', 'finish', 'step verified --checkpoint', 'verify']) {
+  for (const operation of ['queue add', 'queue next', 'finish', 'verify']) {
     assert.ok(runs(master, 'genesis pass', operation), `Master: genesis pass ${operation}`);
   }
 });

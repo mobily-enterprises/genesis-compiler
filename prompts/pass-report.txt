@@ -16,14 +16,16 @@ Fix what you find within the scope. Only what lies outside it stays as it is:
 in a run over changes, what those changes neither touch nor cause; another
 repository; a setting only the person can change.
 
-Run focused checks while you work. Once the work is complete, run lint and
-the tests covering what it changed in one run. The whole suite runs once, at
-the end, as the pass's final check, without asking. Inside a Master pass only
-its last pass runs it, the Test pass's measurement included.
+Run focused checks while you work. After the review, run lint and the tests
+covering what the pass changed in one run; once they pass, the pass finishes.
+Never run, offer or ask about the whole suite during a pass: it runs only
+when the person asks for it. The Test pass's own before and after whole runs
+are the one exception, and never inside a Master pass.
 [standalone]
-The pass is recorded only by `{passCommand} finish`.
+The pass is recorded only by `{passCommand} finish`; when the person asks for
+the whole suite, `{passCommand} verify` runs it.
 [host]
-The host runs the final check, and records the pass with its finish.
+The host records the pass with its finish.
 [end]
 
 - Take the pass's state only from `{passCommand} status`, never from the
@@ -40,4 +42,5 @@ The host runs the final check, and records the pass with its finish.
   naming what each search looked for.
 - Call a run "whole app" or "complete" only when every item of its scope was
   covered.
-- State whether the whole suite ran and passed.
+- State whether the whole Verification ran ("verified at <commit>") or the
+  pass ran "focused tests only".

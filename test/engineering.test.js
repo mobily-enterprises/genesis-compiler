@@ -39,6 +39,7 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   // 10,999 with the rule that a fix goes in the layer that implements the behavior (16 Dec 2026), merged into the
   // ownership rule and paid for by tightening the history rules' wording, so the owner's 11,000 holds.
   // 10,997 with the whole suite run once at the end, a pass (or work left running) running it without asking (28 Dec 2026).
+  // 1.12.1 (owner): the whole suite runs only with the person's OK, for passes too; a pass finishes on its focused tests.
   assert.ok(baseline.length <= 11000,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
@@ -95,10 +96,10 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /Before changing code, list what it does/u);
   assert.match(inspection.guidance, /A failing test is a defect to explain/u);
   assert.match(inspection.guidance, /A final run is one run of the whole suite on the tree that is pushed/u);
-  // A failure is never waved through as pre-existing or environmental. 28 Dec 2026: the whole suite runs once, at the
-  // end: a pass (or work the person left running) runs it as its final check without asking, other work on the OK.
+  // A failure is never waved through as pre-existing or environmental. 1.12.1 (owner): the whole suite runs only with
+  // the person's OK; a pass never runs, offers or asks about it.
   assert.match(inspection.guidance, /never noise, "pre-existing" or "environmental": do not rerun it/u);
-  assert.match(inspection.guidance, /Run the whole suite or other broad checks once, at the end, as project policy says: a pass, or work left running, runs it as its final check without asking; other work asks the person's explicit OK once its focused checks pass, saying what will run and how long\./u);
+  assert.match(inspection.guidance, /The whole suite or other broad checks run only with the person's OK, asked once focused checks pass, saying what will run and how long; a pass never runs, offers or asks about them\./u);
   assert.match(inspection.guidance, /never detach it without a way to follow and stop it/u);
   // What a cap once cut: the OK asked for once the work is done, a missing tool as a defect, the detach examples, and
   // failure output expanded only when needed.
@@ -131,11 +132,11 @@ test('engineering selection preserves project requirements and is idempotent', a
   // pass-throughs), each about to copy a lower layer's logic higher up. The rule sits right after ownership boundaries.
   assert.ok(inspection.guidance.includes("- Prefer direct control flow, existing ownership boundaries, and established project or technology seams. Fix behavior where it is implemented, traced by following the call, owned dependencies included; never wrap or copy a lower layer's behavior higher up.\n- Do not overengineer"));
   assert.match(inspection.guidance, /## Universal complexity gate\n\n- Every implementation must be easy to reason about/u);
-  assert.match(inspection.guidance, /stop before writing it\.[^\n]*\n\n### Your own test loop\n\n- Make all of a step's changes, then run once, never after each small edit: even fast tests take ages rerun at every change\. While iterating, run only the narrowest test that covers the change, and its browser or wider checks once, when the step is done\. Run the whole suite or other broad checks once, at the end, as project policy says: a pass, or work left running, runs it as its final check without asking; other work asks the person's explicit OK once its focused checks pass, saying what will run and how long\./u);
+  assert.match(inspection.guidance, /stop before writing it\.[^\n]*\n\n### Your own test loop\n\n- Make all of a step's changes, then run once, never after each small edit: even fast tests take ages rerun at every change\. While iterating, run only the narrowest test that covers the change, and its browser or wider checks once, when the step is done\. The whole suite or other broad checks run only with the person's OK, asked once focused checks pass, saying what will run and how long; a pass never runs, offers or asks about them\./u);
   assert.match(inspection.guidance, /See each new test fail once, all in one run: break several behaviors or revert the fix once\. Reuse one started server, prepared database and fixtures across runs, preserving required coverage and isolation\.\n/u);
   // The one rule for testing during passes: lint and the tests covering a pass's changes in one run after each pass,
-  // the database tests too after a Data pass, and the whole suite once, at the end.
-  assert.match(inspection.guidance, /isolation\.\n- After each pass, run lint and only the tests that cover what it changed, batched into one run; after a Data pass, the database tests too, since it changes queries and migrations\. The whole suite runs once, at the end: after a Master pass's last pass, or at a single pass's end\.\n/u);
+  // the database tests too after a Data pass, then the finish; the whole suite only with the person's OK.
+  assert.match(inspection.guidance, /isolation\.\n- After each pass's review, run lint and only the tests that cover what it changed, batched into one run, then finish; after a Data pass, the database tests too, since it changes queries and migrations\. The whole suite runs only with the person's OK, for passes too\.\n/u);
   assert.match(inspection.guidance, /- A check you rerun that takes minutes, runs files one at a time, rebuilds its database each run or reruns for a flaky helper or the environment is a defect, as in the suite: fix it first, timed before and after, or, outside the task, tell the person at once with its cause and numbers, never paying it silently run after run\. Never skip, shorten or lighten a pass, plan step or requested check to save time\.\n\n### Sanity checks\n\n- A request, job or test costs/u);
   // History an agent can use: an agent spent hours on "Command failed with ENOENT: git … diff --name-only", called it
   // environmental and stopped, though the same class had been fixed the day before under a commit that named neither
@@ -250,13 +251,13 @@ test('the sanity checks guide holds the test time limits section the baseline na
 });
 
 // 24 Dec 2026 (review): the guide is read one section at a time, and two checks started the declared checks or the
-// whole suite mid-work. 28 Dec 2026: they run once, at the end, as the baseline says (a pass without asking).
-test('the sanity checks guide starts the whole suite and declared final checks only once, at the end', async () => {
+// whole suite mid-work. 1.12.1 (owner): they run only with the person's OK, as the baseline says, passes included.
+test('the sanity checks guide starts the whole suite and declared final checks only with the person\'s OK', async () => {
   const guide = await readFile(new URL('../skills/genesis-project/references/sanity-checks.md', import.meta.url), 'utf8');
   const owner = guide.slice(guide.indexOf('## Data: one owner per table'), guide.indexOf('## Data: one source for each fact')).replace(/\s+/gu, ' ');
-  assert.ok(owner.includes('Run the project\'s lint and focused checks and read what they report; the whole suite and the declared final checks run once, at the end, as the baseline says.'));
+  assert.ok(owner.includes('Run the project\'s lint and focused checks and read what they report; the whole suite and the declared final checks run only with the person\'s OK, as the baseline says.'));
   const time = guide.slice(guide.indexOf('## Tests: time'), guide.indexOf('## Tests: time limits')).replace(/\s+/gu, ' ');
-  assert.ok(time.includes('prove each fix against its numbers. That whole run happens once, at the end, as the baseline says; a Test pass makes its own runs before and after only outside a Master pass, and none inside one.'));
+  assert.ok(time.includes('prove each fix against its numbers. That whole run happens only with the person\'s OK, as the baseline says; a Test pass makes its own runs before and after only outside a Master pass, and none inside one.'));
 });
 
 test('the sanity checks guide keeps tests off the machine they run on and their databases off the disk', async () => {

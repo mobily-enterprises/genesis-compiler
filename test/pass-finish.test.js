@@ -26,13 +26,17 @@ async function openRunOf(stateDir, root, { pass = 'deslop', scope = { kind: 'who
   return { run, folder };
 }
 
-// Every step but finish on a run of one file with no findings, the verification by a host on the code as it is.
-async function throughVerified(folder, root) {
+// Every step but finish on a run of one file with no findings: read and reviewed through HEAD.
+async function throughReviewed(folder, root) {
   const head = await git(root, ['rev-parse', 'HEAD']);
   await appendTicks(folder, [{ path: 'src/a.js', at: new Date().toISOString(), by: 'agent', blob: await git(root, ['rev-parse', 'HEAD:src/a.js']) }]);
   await appendStep(folder, 'read', 'agent', { files: 1 });
   await appendStep(folder, 'reviewed', 'agent', { through: head });
-  await appendStep(folder, 'verified', 'host:test', { head, tree: await treeHash(root), exit: 0, ref: 'run-1' });
+}
+
+// The whole Verification, by a host, on the code as it is: only when the person asked for it.
+async function verifiedByHost(folder, root) {
+  await appendStep(folder, 'verified', 'host:test', { head: await git(root, ['rev-parse', 'HEAD']), tree: await treeHash(root), exit: 0, ref: 'run-1' });
 }
 
 const stepsOf = async (folder) => (await readFile(path.join(folder, 'steps.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
@@ -43,35 +47,57 @@ test('finish refuses until every marker holds, at any size, then records the pas
   const missing = await finishPass(at).catch((error) => error);
   assert.equal(missing.code, 'PASS_STEPS_MISSING');
   assert.equal(missing.refused, true);
-  assert.deepEqual(missing.details.missing, ['read', 'reviewed', 'verified']);
+  assert.deepEqual(missing.details.missing, ['read', 'reviewed']);
   // A run of one file with no findings still needs every marker.
   await appendTicks(folder, [{ path: 'src/a.js', at: new Date().toISOString(), by: 'agent', blob: 'x' }]);
   await appendStep(folder, 'read', 'agent', { files: 1 });
-  assert.deepEqual((await finishPass(at).catch((error) => error)).details.missing, ['reviewed', 'verified']);
-  await throughVerified(folder, root);
+  assert.deepEqual((await finishPass(at).catch((error) => error)).details.missing, ['reviewed']);
+  await throughReviewed(folder, root);
 
-  // An uncommitted edit after verification is refused: the tree is not clean and not the one verified.
+  // An uncommitted edit after the review is refused: the tree is not clean.
   await writeFile(path.join(root, 'src/a.js'), 'export const a = 9;\n');
   const dirty = await finishPass(at).catch((error) => error);
   assert.equal(dirty.code, 'PASS_STEPS_MISSING');
-  assert.deepEqual(dirty.details.missing, ['verified', 'clean-tree']);
+  assert.deepEqual(dirty.details.missing, ['clean-tree']);
   await git(root, ['checkout', '--', 'src/a.js']);
 
   const head = await git(root, ['rev-parse', 'HEAD']);
   const finished = await finishPass(at);
   assert.equal(finished.recorded, true);
   assert.equal(finished.next, null);
-  assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Deslop at ${head.slice(0, 7)}`);
+  // 28 Dec 2026 (owner): a pass finishes after its review and focused tests; the whole Verification runs only when the
+  // person asks, and the record says honestly which happened.
+  assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Deslop at ${head.slice(0, 7)} (focused tests only)`);
   assert.equal(finished.recordCommit, await git(root, ['rev-parse', 'HEAD']));
   const record = JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'));
   // 27 Dec 2026: every record names its done commit, the HEAD the pass was verified on, not only the time.
   assert.equal(finished.doneCommit, head);
-  assert.deepEqual(record.deslop, { commit: head, lastRun: finished.recordedAt });
+  assert.deepEqual(record.deslop, { commit: head, lastRun: finished.recordedAt, verified: null });
   assert.deepEqual(await readdir(path.join(stateDir, 'deslop/done')), [run.runId]);
   const last = (await stepsOf(path.join(stateDir, 'deslop/done', run.runId))).at(-1);
   assert.equal(last.step, 'finished');
   assert.deepEqual(last.evidence, { doneCommit: head, recordCommit: finished.recordCommit, at: finished.recordedAt });
   assert.equal((await passStatus(at)).run, null);
+});
+
+test('a pass verified at its done commit is recorded as verified there; a verification of older code is not', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { folder } = await openRunOf(stateDir, root);
+  await throughReviewed(folder, root);
+  await verifiedByHost(folder, root);
+  const head = await git(root, ['rev-parse', 'HEAD']);
+  const finished = await finishPass(at);
+  assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Deslop at ${head.slice(0, 7)} (verified at ${head.slice(0, 7)})`);
+  assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')).deslop, { commit: head, lastRun: finished.recordedAt, verified: head });
+
+  // Verified, then a later commit reviewed again: the verification no longer covers the finished code.
+  const again = await openRunOf(stateDir, root, { pass: 'ui-pass' });
+  await verifiedByHost(again.folder, root);
+  await writeFile(path.join(root, 'src/a.js'), 'export const a = 2;\n');
+  await commitAll(root, 'After the verification');
+  await throughReviewed(again.folder, root);
+  await finishPass({ ...at, pass: 'ui-pass' });
+  assert.equal(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'))['ui-pass'].verified, null);
 });
 
 test('a run since a commit the host chose finishes unrecorded', async (t) => {
@@ -82,7 +108,7 @@ test('a run since a commit the host chose finishes unrecorded', async (t) => {
   const recordBefore = await readFile(path.join(root, 'genesis/passes.json'), 'utf8');
   const head = await git(root, ['rev-parse', 'HEAD']);
   const { run, folder } = await openRunOf(stateDir, root, { scope: { kind: 'since', since: chosen } });
-  await throughVerified(folder, root);
+  await throughReviewed(folder, root);
 
   const finished = await finishPass({ ...at, pass: 'deslop' });
   assert.deepEqual(finished, { doneCommit: null, recordCommit: null, recordedAt: null, recorded: false, next: null });
@@ -97,15 +123,17 @@ test('a run since the pass\'s own record is recorded, and its queue item is mark
   const { commit } = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: ['deslop'], commitRecord: true, now: new Date('2026-01-01T00:00:00Z') });
   await writeFile(path.join(root, 'src/a.js'), 'export const a = 2;\n');
   await commitAll(root, 'Later');
-  const queue = { schema: 'genesis.pass-queue.v1', id: 'q1', request: 'Deslop.', scope: 'since-last', verify: 'each', items: [{ pass: 'deslop', state: 'running', runId: 'deslop-20261226T050000Z' }] };
+  const queue = { schema: 'genesis.pass-queue.v1', id: 'q1', request: 'Deslop.', scope: 'since-last', items: [{ pass: 'deslop', state: 'running', runId: 'deslop-20261226T050000Z' }] };
   await writeQueue(stateDir, queue);
   const { folder } = await openRunOf(stateDir, root, { scope: { kind: 'since', since: commit }, queueId: 'q1' });
-  await throughVerified(folder, root);
+  await throughReviewed(folder, root);
 
   const done = await git(root, ['rev-parse', 'HEAD']);
   const finished = await finishPass({ ...at, noNext: true });
   assert.equal(finished.recorded, true);
-  assert.equal(finished.recordCommit, await git(root, ['rev-parse', 'HEAD']));
+  // The queue's last pass finished, so the Master pass is recorded right after it.
+  assert.equal(finished.recordCommit, await git(root, ['rev-parse', 'HEAD~1']));
+  assert.match(await git(root, ['log', '-1', '--format=%s']), /^Pass finished: Master pass at /u);
   assert.deepEqual((await readQueue(stateDir)).items, [{ pass: 'deslop', state: 'finished', runId: 'deslop-20261226T050000Z', doneCommit: done, recordCommit: finished.recordCommit }]);
 });
 
@@ -121,7 +149,7 @@ test('a run since the pass\'s own record is recorded after a Save folds the comm
   await writeFile(path.join(root, 'src/a.js'), 'export const a = 3;\n');
   await commitAll(root, 'The run\'s work');
   await save(root, base);
-  await throughVerified(folder, root);
+  await throughReviewed(folder, root);
   const finished = await finishPass({ ...at, pass: 'deslop' });
   assert.equal(finished.recorded, true);
   assert.equal(finished.recordCommit, await git(root, ['rev-parse', 'HEAD']));
@@ -130,7 +158,7 @@ test('a run since the pass\'s own record is recorded after a Save folds the comm
 test('abandon needs a pass, a reason and an open run, and moves the run aside without a record', async (t) => {
   const { root, stateDir, at } = await passProject(t);
   await assert.rejects(abandonPass({ ...at, pass: 'deslop', reason: 'none open' }), refused('PASS_NO_RUN'));
-  await writeQueue(stateDir, { schema: 'genesis.pass-queue.v1', id: 'q1', request: 'Deslop.', scope: 'whole', verify: 'each', items: [{ pass: 'deslop', state: 'running', runId: 'deslop-20261226T050000Z' }] });
+  await writeQueue(stateDir, { schema: 'genesis.pass-queue.v1', id: 'q1', request: 'Deslop.', scope: 'whole', items: [{ pass: 'deslop', state: 'running', runId: 'deslop-20261226T050000Z' }] });
   const { run } = await openRunOf(stateDir, root, { queueId: 'q1' });
   await assert.rejects(abandonPass({ ...at, pass: 'deslop' }), refused('PASS_REASON_REQUIRED'));
   await assert.rejects(abandonPass({ ...at, reason: 'wrong scope' }), refused('PASS_REASON_REQUIRED'));
@@ -168,10 +196,10 @@ test('finish and abandon refuse a done folder that is a link, moving nothing whe
   t.after(() => rm(elsewhere, { recursive: true, force: true }));
   await symlink(elsewhere, path.join(stateDir, 'deslop/done'));
   await assert.rejects(abandonPass({ ...at, pass: 'deslop', reason: 'wrong scope' }), refused('PASS_STATE_INVALID'));
-  await throughVerified(folder, root);
+  await throughReviewed(folder, root);
   await assert.rejects(finishPass(at), refused('PASS_STATE_INVALID'));
   assert.deepEqual(await readdir(elsewhere), []);
-  assert.equal((await stepsOf(folder)).at(-1).step, 'verified');
+  assert.equal((await stepsOf(folder)).at(-1).step, 'reviewed');
 });
 
 // 27 Dec 2026: run ids name their start to the second, so a second run of a pass started in the same second as one

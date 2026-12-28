@@ -56,13 +56,13 @@ test('a passing Verification writes the verified marker on HEAD and the tree it 
   const folder = await openRun(root, stateDir);
   const { verification, step } = await verifyPass(at);
   assert.equal(verification.status, 'passed');
-  assert.equal(step.n, 5);
+  assert.equal(step.n, 4);
   const marker = (await readSteps(folder)).findLast(({ step: name }) => name === 'verified');
   assert.equal(marker.by, 'agent');
   assert.deepEqual(marker.evidence, {
     head: await git(root, ['rev-parse', 'HEAD']), tree: verification.evidence.codeHash, exit: 0, ref: 'genesis verify',
   });
-  assert.equal((await passSteps(root, folder)).holds.verified, true);
+  assert.equal((await passSteps(root, folder)).verified, true);
 });
 
 test('the review prompt runs Review and Deslop over the changes since the run started', async (t) => {

@@ -55,30 +55,30 @@ async function markQueueItem(stateRoot, run, mark) {
 
 /**
  * Finishes the open run (the named pass's, or the queue's running item's first): refused PASS_STEPS_MISSING, changing
- * nothing, unless every step through verification holds now and the tracked tree is clean. The
- * pass's own run is recorded and committed as `genesis passes done <pass> --commit` does; then the finished marker, the
- * run moved to `done/`, its queue item marked, the Master pass recorded when a queue verified at its end has finished
- * every pass, and, unless `noNext`, the queue's next pass started.
+ * nothing, unless every step through the review holds now and the tracked tree is clean; the whole Verification is not
+ * needed. The pass's own run is recorded and committed, saying whether the whole Verification held on the finished code;
+ * then the finished marker, the run moved to `done/`, its queue item marked, the Master pass recorded when the queue has
+ * finished and recorded every pass, and, unless `noNext`, the queue's next pass started.
  * @returns {Promise<{ recordCommit: string | null, recordedAt: string | null, recorded: boolean, next: { pass: string, prompt: string } | null }>}
  */
 export async function finishPass({ projectRoot, rootMode, stateDir, pass = null, noNext = false, stackPackages = [], now = new Date() } = {}) {
   const { root, stateRoot } = await passContext({ projectRoot, rootMode, stateDir });
   const { run, folder } = await openRun(stateRoot, pass);
-  const { missing } = await passSteps(root, folder);
+  const { missing, verified } = await passSteps(root, folder);
   if (!await cleanTree(root)) missing.push('clean-tree');
   if (missing.length) {
     refuse('PASS_STEPS_MISSING', `The ${run.pass} pass cannot finish: ${missing.join(', ')} do not hold. `
       + `\`${passCommandName()} status\` shows each step.`, { missing });
   }
 
-  // The commit the pass was verified on, before its record commit: the one the record names and counts from.
+  // The commit the pass was done at, before its record commit: the one the record names and counts from.
   let doneCommit = null;
   let recordCommit = null;
   let recordedAt = null;
   const recorded = await ownRun(root, run);
   if (recorded) {
     doneCommit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
-    const done = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: [run.pass], at: doneCommit, commitRecord: true, now });
+    const done = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: [run.pass], at: doneCommit, verified: verified ? doneCommit : null, commitRecord: true, now });
     recordCommit = done.committed;
     recordedAt = done.lastRun;
   }
@@ -89,9 +89,9 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
   let next = null;
   if (queue) {
     const finished = queue.items.filter(({ state }) => state === 'finished');
-    // A verify: end queue whose every pass finished and was recorded records the Master pass, at the last one's done
-    // commit; each pass recorded itself at its own finish.
-    if (queue.verify === 'end' && finished.length === queue.items.length && finished.every((item) => item.doneCommit)) {
+    // A queue whose every pass finished and was recorded records the Master pass, at the last one's done commit; each
+    // pass recorded itself at its own finish.
+    if (finished.length === queue.items.length && finished.every((item) => item.doneCommit)) {
       await recordProjectPassDone({
         projectRoot: root, rootMode: 'directory', master: true, passes: finished.map((item) => item.pass),
         at: finished.at(-1).doneCommit, commitRecord: true, now,

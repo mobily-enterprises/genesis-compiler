@@ -203,7 +203,7 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   assert.equal(recorded.commit, first);
   assert.equal(recorded.committed, null);
   assert.deepEqual(recorded.changedFiles, ['genesis/passes.json']);
-  assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')), { 'quality-pass': { commit: first, lastRun: recorded.lastRun } });
+  assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')), { 'quality-pass': { commit: first, lastRun: recorded.lastRun, verified: null } });
   const after = JSON.parse((await succeeds(['inspect', 'passes', '--project-root', root, '--json'])).stdout);
   assert.equal(after.passes.find(({ id }) => id === 'quality-pass').lastRun, recorded.lastRun);
   assert.match(

@@ -142,7 +142,7 @@ export const PASSES = Object.freeze([
 export const MASTER_PASS = Object.freeze({
   task: 'master-pass',
   title: 'Master pass',
-  description: 'Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each, with the whole test suite run once at the end.',
+  description: 'Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each; each finishes once lint and the tests covering its changes pass.',
   request: 'Master pass the whole app.',
   order: Object.freeze([
     'review', 'test-pass', 'security-pass', 'data-pass', 'speed-pass', 'quality-pass', 'ux-pass', 'identity-pass',
