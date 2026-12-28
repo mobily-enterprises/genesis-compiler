@@ -280,6 +280,11 @@ test('session guidance refreshes project context without turn coordination', asy
   assert.match(result.output, /authoritative technology documentation when the catalog has no match/u);
   assert.match(result.output, /Do not survey alternatives, clone whole technology repositories/u);
   assert.match(result.output, /State anything not proven/u);
+  // 28 Dec 2026 (Mobilynet): a Test pass stopped on two questions that both had a recommended answer, and its report
+  // said 113 files waited for the person, read from the ledger's history, when none did.
+  assert.match(result.output, /a question that has a recommended answer does not stop the work\. Take the recommendation, list it under "Decisions taken" in the report, and go on/u);
+  assert.match(result.output, /Ask the person only what you can't decide or do yourself \(a secret, a payment, something on their own computer\), and carry on with everything else\./u);
+  assert.match(result.output, /only from the tool that owns it, such as `genesis pass status` or the plan's status, never from your reading of raw files\. Say "Waiting for you: none" when nothing waits\./u);
   assert.match(result.output, /Deslop only when explicitly requested/u);
   assert.match(result.output, /including progress updates and final responses/u);
   assert.match(result.output, /Do not announce that you are following project, UI, Stack, or Agent Skill guidance/u);
