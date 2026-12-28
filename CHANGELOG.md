@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.1
 
 - **Verification is optional.** A pass finishes once its review is done and
   its focused tests (lint and the tests covering its changes) pass. The steps

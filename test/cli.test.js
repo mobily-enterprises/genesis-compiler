@@ -232,7 +232,7 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   await assert.rejects(readFile(path.join(root, 'genesis/passes-added.json')), { code: 'ENOENT' });
   const record = JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'));
   assert.deepEqual(record.review, { commit: first, lastRun: '2026-12-12T02:55:20Z' });
-  assert.deepEqual(record['ux-pass'], { commit: second, lastRun: merged.lastRun });
+  assert.deepEqual(record['ux-pass'], { commit: second, lastRun: merged.lastRun, verified: null });
   assert.doesNotMatch((await succeeds(['inspect', 'passes', '--project-root', root])).stdout, /^PASS_RECORD_|^ {2}unavailable:/mu);
   // The Master pass is recorded by its runs, never by hand, and each pass is named once.
   for (const passes of [['master-pass', 'deslop'], ['deslop', 'deslop']]) {
