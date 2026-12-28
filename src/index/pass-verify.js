@@ -45,7 +45,7 @@ async function honestyCheck(root, folder, run, from, through) {
   const findings = (await readFindings(folder)).map(({ n, summary, state, commit, reason }) => (
     state === 'fixed' ? `${n}. Fixed in ${commit.slice(0, 7)}: ${summary}` : `${n}. Not fixed: ${summary} (${reason})`));
   return (await readInstalledAsset('pass-review')).trim()
-    .replaceAll('{passCommand}', passCommandName()).replace('{pass}', run.pass).replace('{from}', from.slice(0, 7)).replace('{through}', through.slice(0, 7))
+    .replaceAll('{passCommand}', passCommandName()).replaceAll('{pass}', run.pass).replace('{from}', from.slice(0, 7)).replace('{through}', through.slice(0, 7))
     .replace('{changes}', () => changes.join('\n'))
     .replace('{findings}', () => (findings.length ? findings.join('\n') : 'None recorded.'));
 }

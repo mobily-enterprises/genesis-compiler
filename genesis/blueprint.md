@@ -342,7 +342,9 @@ or complete only when it covered every item in its scope. A pass never stops to
 ask: where it has a choice it takes its recommended option, lists it under
 "Decisions taken", and goes on; only what it cannot do itself (a secret, a
 payment, something on the person's own computer) goes to the person, as an
-item in `later.md` in the pass's folder, which holds nothing up. It ends
+item in `later.md` in Git's own directory, one line each, `- <what> — deferred because <why> — <file:line> (<pass> pass, <date>)`, which holds nothing
+up; its report ends with "Decisions taken" and "Later", and `pass finish` answers
+those lines as `later`. It ends
 finished, with everything found in its scope fixed or recorded as not fixed
 with its reason; it carries on in its next turn when it runs out of room, and lists
 only what lies outside its scope, apart from its fixes. Its new tests are each

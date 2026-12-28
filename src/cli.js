@@ -648,6 +648,7 @@ function writePass({ form, reason }, operands, result) {
   } else if (form === 'verify') say(`Verification: ${result.verification.status}; now ${stepName(result.step)}`);
   else if (form === 'finish') {
     say(result.recorded ? `Finished: recorded ${result.recordedAt} as ${result.recordCommit}` : 'Finished: not recorded, as the run did not count from the pass\'s last completed run');
+    say(result.later.length ? `Later:\n${result.later.join('\n')}` : 'Later: none');
     if (result.next) {
       say(`Next: ${result.next.pass}`);
       writeText(result.next.prompt);

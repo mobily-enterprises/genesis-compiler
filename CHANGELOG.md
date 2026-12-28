@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.12.2
+
+- "Later" is defined: anything deferred goes to `later.md` in Git's own
+  directory (`git rev-parse --git-path genesis/later.md`), one line each,
+  `- <what> — deferred because <why> — <file:line> (<pass> pass, <date>)`.
+  Every session's guidance says so and to tell the person every line added at
+  the end of the work, never deferring silently; the pass report ends with
+  "Decisions taken" and "Later"; the review refuses work left undone with no
+  finding or deferred with no such line; and `pass finish` answers this run's
+  lines as `later` (its text output prints them), so a host can offer to make
+  a plan for them.
+
 ## 1.12.1
 
 - **Verification is optional.** A pass finishes once its review is done and

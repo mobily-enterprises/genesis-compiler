@@ -3,9 +3,12 @@ than the run covered.
 
 A pass never stops to ask. When it has a choice, it takes its recommended
 option, lists it under "Decisions taken" in the report, and carries on; the
-person can overrule it afterwards. Only what you cannot do yourself (a secret,
-a payment, an action on the person's own computer) goes to the person, as an
-item in `later.md` in the pass's folder; it holds nothing up. A pass ends
+person can overrule it afterwards. Anything deferred, and only what you cannot
+do yourself (a secret, a payment, an action on the person's own computer), goes
+in `later.md` in Git's own directory (`git rev-parse --git-path
+genesis/later.md`), one line each, exactly: `- <what> — deferred because <why>
+— <file:line> (<pass> pass, <date>)`, the date as YYYY-MM-DD. It holds nothing
+up. Never defer silently. A pass ends
 finished, with everything found within the scope fixed, or recorded as not
 fixed with its reason. A pass that runs out of room says what it has not
 covered yet and carries on in its next turn. A check that cannot run is made
@@ -32,9 +35,8 @@ The host records the pass with its finish.
   ledger files; its last line says what waits for the person.
 - Open with the ending reached and the steps `{passCommand} status` shows,
   the files read in full out of the ledger, every finding (fixed with its
-  commit, or not fixed with its reason), the "Decisions taken", the
-  `later.md` items, how the run was split across agents, and last "Outside
-  this scope".
+  commit, or not fixed with its reason), how the run was split across
+  agents, and "Outside this scope".
 - A pass that keeps behaviour, such as Deslop, says how that was proven; any
   other says what now behaves differently.
 - State the method in numbers: how many items of the scope (files, screens,
@@ -44,3 +46,5 @@ The host records the pass with its finish.
   covered.
 - State whether the whole Verification ran ("verified at <commit>") or the
   pass ran "focused tests only".
+- End with two short lists: "Decisions taken", and "Later", the lines this
+  pass added to `later.md`, word for word (or "Later: none").

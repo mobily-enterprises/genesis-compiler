@@ -838,11 +838,13 @@ for when a pass reads the whole app and when only what changed.
 A pass never stops to ask: where it has a choice it takes its recommended
 option, lists it under "Decisions taken", and goes on; only what it cannot do
 itself (a secret, a payment, something on the person's own computer) goes to
-the person, as an item in `later.md` in the pass's folder, which holds nothing
+the person. Anything deferred goes in `later.md` in Git's own directory, one
+line each, `- <what> — deferred because <why> — <file:line> (<pass> pass, <date>)`, which holds nothing
 up. It ends finished, with everything found in its scope fixed or recorded as
 not fixed with its reason. Its report gives, in order, the ending, the steps
 `pass status` shows, the files read in full out of the ledger, every finding,
-"Decisions taken", the `later.md` items, how the work was split across agents,
+how the work was split across agents, then the lists "Decisions taken" and
+"Later" (this pass's `later.md` lines, which `pass finish` answers as `later`),
 and last one short "Outside this scope" list; it states whether the whole suite
 ran (only when the person asked) or focused tests only.
 

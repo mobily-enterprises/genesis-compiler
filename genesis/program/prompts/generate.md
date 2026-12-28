@@ -174,8 +174,9 @@ asks; under a host
 runs the rest). A base run has no ledger: it starts from `git diff <base>`.
 Every pass task's prompt carries `prompts/pass-report.txt` as `PASS REPORT`: a
 pass never stops to ask; it takes its recommended option and lists it under
-"Decisions taken", puts only what it cannot do itself in `later.md` in its
-folder, fixes what it finds within its scope, lists what lies outside it, and
+"Decisions taken", puts what it defers in `later.md` in Git's own directory,
+one line each, `- <what> — deferred because <why> — <file:line> (<pass> pass,
+<date>)`, ends its report with "Decisions taken" and "Later", fixes what it finds within its scope, lists what lies outside it, and
 reports its method and coverage in numbers. It runs lint and the tests
 covering its changes; the whole suite runs only when the person asks, and a
 pass never runs, offers or asks about it on its own. A pass records itself only through `genesis pass

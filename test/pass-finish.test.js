@@ -80,6 +80,32 @@ test('finish refuses until every marker holds, at any size, then records the pas
   assert.equal((await passStatus(at)).run, null);
 });
 
+// 28 Dec 2026 (owner): "The user must be told as soon as the pass is over and be given the chance to make a plan for
+// it." Finish answers the lines this run added to later.md, so the host shows them with the finish.
+test('finish answers the later.md lines this pass added during its run, and no other', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { folder } = await openRunOf(stateDir, root);
+  await throughReviewed(folder, root);
+  const later = path.resolve(root, await git(root, ['rev-parse', '--git-path', 'genesis/later.md']));
+  await mkdir(path.dirname(later), { recursive: true });
+  const ours = '- Rotate the mail key — deferred because only the person holds it — src/a.js:1 (deslop pass, 2026-12-26)';
+  await writeFile(later, [
+    '- An old item — deferred because it is old — src/a.js:1 (deslop pass, 2026-12-25)',
+    ours,
+    '- Another pass\'s item — deferred because it is not ours — src/a.js:1 (review pass, 2026-12-26)',
+    'Notes the person wrote',
+    '',
+  ].join('\n'));
+  assert.deepEqual((await finishPass(at)).later, [ours]);
+});
+
+test('finish answers no later lines when later.md is missing', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { folder } = await openRunOf(stateDir, root);
+  await throughReviewed(folder, root);
+  assert.deepEqual((await finishPass(at)).later, []);
+});
+
 test('a pass verified at its done commit is recorded as verified there; a verification of older code is not', async (t) => {
   const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
   const { folder } = await openRunOf(stateDir, root);
@@ -111,7 +137,7 @@ test('a run since a commit the host chose finishes unrecorded', async (t) => {
   await throughReviewed(folder, root);
 
   const finished = await finishPass({ ...at, pass: 'deslop' });
-  assert.deepEqual(finished, { doneCommit: null, recordCommit: null, recordedAt: null, recorded: false, next: null });
+  assert.deepEqual(finished, { doneCommit: null, recordCommit: null, recordedAt: null, recorded: false, later: [], next: null });
   assert.equal(await git(root, ['rev-parse', 'HEAD']), head);
   assert.equal(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'), recordBefore);
   assert.deepEqual(await readdir(path.join(stateDir, 'deslop/done')), [run.runId]);

@@ -58,7 +58,8 @@ asks, through the Genesis `pass verify` operation.
 - Never stop to ask. At each choice, take the recommended option, list it
   under "Decisions taken", and go on; the person can overrule it afterwards.
   What only the person can do (a secret, a payment, an action on their own
-  computer) goes in `later.md` in the pass's folder and holds nothing up.
+  computer) goes in `later.md`, in the one line form `PASS REPORT` gives, and holds
+  nothing up.
 - When a pass would undo, in the same lines, what an earlier pass of this run
   changed, keep the earlier pass's change and list it under "Decisions taken".
 - Leave out a pass that does not apply, such as the UI pass for software with
@@ -75,4 +76,5 @@ findings fixed and not fixed, and its decisions taken. A pass that changes
 behaviour on purpose says plainly what now behaves differently; one that keeps
 behaviour, such as Deslop, says so. Say for each pass whether the whole Verification ran ("verified at <commit>")
 or "focused tests only". Close with everything
-in `later.md`, and one "Outside this scope" list.
+in `later.md`, and one "Outside this scope" list; it ends with "Decisions taken" and
+"Later", each pass's `later.md` lines.

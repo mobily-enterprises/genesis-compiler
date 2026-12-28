@@ -285,6 +285,8 @@ test('session guidance refreshes project context without turn coordination', asy
   assert.match(result.output, /a question that has a recommended answer does not stop the work\. Take the recommendation, list it under "Decisions taken" in the report, and go on/u);
   assert.match(result.output, /Ask the person only what you can't decide or do yourself \(a secret, a payment, something on their own computer\), and carry on with everything else\./u);
   assert.match(result.output, /only from the tool that owns it, such as `genesis pass status` or the plan's status, never from your reading of raw files\. Say "Waiting for you: none" when nothing waits\./u);
+  // 28 Dec 2026 (owner): "Define 'later'."
+  assert.match(result.output, /Anything you defer goes to `later\.md` in Git's own directory \(`git rev-parse --git-path genesis\/later\.md`\), one line each: `- <what> — deferred because <why> — <file:line> \(<work>, <date>\)`; tell the person every line you added at the end of the work\. Never defer silently\./u);
   assert.match(result.output, /Deslop only when explicitly requested/u);
   assert.match(result.output, /including progress updates and final responses/u);
   assert.match(result.output, /Do not announce that you are following project, UI, Stack, or Agent Skill guidance/u);

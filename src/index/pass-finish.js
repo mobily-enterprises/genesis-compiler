@@ -6,7 +6,8 @@ import { inspectPassRecord, passRecordStart, recordProjectPassDone } from './pas
 import {
   appendStep, cleanTree, doneFolder, openRun, passCommandName, passContext, passSteps, readQueue, refuse, writeQueue,
 } from './pass-state.js';
-import { gitOrEmpty } from './process.js';
+import { gitOrEmpty, runGitText } from './process.js';
+import { readRegularFile } from './utils.js';
 
 // The last step of a pass's run: finish, once every step before it holds on the code as it is, records the pass when
 // the run is its own, and moves the run to `done/`; abandon moves it there with a reason and records nothing. Either
@@ -42,6 +43,19 @@ async function moveDone(stateRoot, folder, run) {
   }
 }
 
+// The lines of `later.md` in Git's own directory this run added, as the pass report lists them: this pass's, in the
+// one form a line takes, dated the day the run started or after. A host shows them with the finish.
+async function laterLines(root, run) {
+  const file = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis/later.md']));
+  const text = await readRegularFile(file).catch((error) => {
+    if (error?.code === 'ENOENT') return '';
+    throw error;
+  });
+  const since = run.startedAt.slice(0, 10);
+  const form = new RegExp(`^- .+ — deferred because .+ — .+ \\(${run.pass} pass, (\\d{4}-\\d{2}-\\d{2})\\)$`, 'u');
+  return text.split('\n').filter((line) => (form.exec(line)?.[1] ?? '') >= since);
+}
+
 // Marks the run's item in the queue it belongs to; the queue, or null when the run is not that queue's.
 async function markQueueItem(stateRoot, run, mark) {
   const queue = await readQueue(stateRoot);
@@ -59,7 +73,7 @@ async function markQueueItem(stateRoot, run, mark) {
  * needed. The pass's own run is recorded and committed, saying whether the whole Verification held on the finished code;
  * then the finished marker, the run moved to `done/`, its queue item marked, the Master pass recorded when the queue has
  * finished and recorded every pass, and, unless `noNext`, the queue's next pass started.
- * @returns {Promise<{ recordCommit: string | null, recordedAt: string | null, recorded: boolean, next: { pass: string, prompt: string } | null }>}
+ * @returns {Promise<{ recordCommit: string | null, recordedAt: string | null, recorded: boolean, later: string[], next: { pass: string, prompt: string } | null }>}
  */
 export async function finishPass({ projectRoot, rootMode, stateDir, pass = null, noNext = false, stackPackages = [], now = new Date() } = {}) {
   const { root, stateRoot } = await passContext({ projectRoot, rootMode, stateDir });
@@ -82,6 +96,7 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
     recordCommit = done.committed;
     recordedAt = done.lastRun;
   }
+  const later = await laterLines(root, run);
   await appendStep(folder, 'finished', 'agent', { doneCommit, recordCommit, at: recordedAt }, now);
   await moveDone(stateRoot, folder, run);
 
@@ -102,7 +117,7 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
       next = started.run ? { pass: started.run.pass, prompt: started.prompt } : null;
     }
   }
-  return { doneCommit, recordCommit, recordedAt, recorded, next };
+  return { doneCommit, recordCommit, recordedAt, recorded, later, next };
 }
 
 /**

@@ -87,8 +87,8 @@ adds only its lens, under its own `## Checklist items`.
   its lens's items (every way in, every query, every screen, every main
   task...) and its cross-subsystem item, never the files. It lives at
   `.git/genesis/passes/<pass>.md`; working files stay in
-  `.git/genesis/passes/<pass>/`, never `/tmp`. What only the person can do
-  goes in `later.md` there.
+  `.git/genesis/passes/<pass>/`, never `/tmp`. What is deferred goes in
+  `later.md` (see [Reports](#reports)).
   Each item is ticked only with evidence a reader can check: a named test, a
   kept measurement, a commit, or a command and the refusal it saw.
 - **Several agents.** Where the host can run several, the ledger's files are
@@ -217,15 +217,19 @@ Every pass prompt carries a `PASS REPORT` section (`prompts/pass-report.txt`).
 A pass never stops to ask: where it has a choice it takes its recommended
 option, lists it under "Decisions taken", and goes on; only what it cannot do
 itself (a secret, a payment, something on the person's own computer) goes to
-the person, as an item in `later.md` in the pass's folder, which holds nothing
-up. It ends **finished**, with everything found in its scope fixed or recorded
+the person. Anything deferred goes in `later.md` in Git's own directory
+(`git rev-parse --git-path genesis/later.md`), one line each, exactly
+`- <what> — deferred because <why> — <file:line> (<pass> pass, <date>)`, the date as YYYY-MM-DD, and holds nothing up; nothing is
+deferred silently. It ends **finished**, with everything found in its scope fixed or recorded
 as not fixed with its reason. A new test is seen to fail once before it proves
 anything; a test of a protection that already held is seen failing by breaking
 the code by hand and reverting it. The report gives, in order, the ending, the
 steps `pass status` shows, the files read in full ("196 of 196 files read in
-full"), every finding with its commit or reason, "Decisions taken", the
-`later.md` items, how the work was split across agents, and last "Outside this
-scope"; it states whether the whole suite ran (only when the person asked) or
+full"), every finding with its commit or reason, how the work was split
+across agents and "Outside this scope", and ends with two short lists:
+"Decisions taken" and "Later", the lines this pass added to `later.md`. `pass
+finish` answers those lines as `later`, so a host shows them with the finish
+and can offer to make a plan for them. The report states whether the whole suite ran (only when the person asked) or
 focused tests only, and calls a run complete only when every item in its scope
 was covered. The agent runs only lint and the tests covering its changes; the
 whole Verification runs only when the person asks, in a Master pass as in any

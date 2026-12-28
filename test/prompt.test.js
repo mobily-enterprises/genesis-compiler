@@ -736,7 +736,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
     assert.match(skill, /what lies\s+outside\s+this\s+scope/u, task);
     assert.doesNotMatch(composed.prompt, /left for\s+follow-up|left unfixed|findings left unchanged|hand those paths/u, task);
     // 28 Dec 2026 (review): the prompt's own Report paragraph repeated the skill's; PASS REPORT says what closes it.
-    assert.match(composed.prompt, /and last "Outside\s+this\s+scope"/u, task);
+    assert.match(composed.prompt, /End with two short lists: "Decisions taken", and "Later"/u, task);
     if (task !== 'security-pass') assert.match(skill, /\*\*Fix at the owner\.\*\*[^*]*?under\s+"Outside\s+this\s+scope"/u, task);
     const metadata = await readFile(path.join(bare, `.agents/skills/genesis-${task}/agents/openai.yaml`), 'utf8');
     assert.match(metadata, new RegExp(`default_prompt: "Use \\$genesis-${task} to `, 'u'));
@@ -991,7 +991,9 @@ const PASS_REPORT = [
   'PASS REPORT A pass report tells the person what was checked, so it never claims more than the run covered.',
   // 28 Dec 2026: a Test pass stalled on its questions. The owner: "go with the recommended answer, always."
   'A pass never stops to ask. When it has a choice, it takes its recommended option, lists it under "Decisions taken" in the report, and carries on; the person can overrule it afterwards.',
-  'Only what you cannot do yourself (a secret, a payment, an action on the person\'s own computer) goes to the person, as an item in `later.md` in the pass\'s folder; it holds nothing up.',
+  // 28 Dec 2026 (owner): "Define 'later'. The user must be told as soon as the pass is over and be given the chance to
+  // make a plan for it."
+  'Anything deferred, and only what you cannot do yourself (a secret, a payment, an action on the person\'s own computer), goes in `later.md` in Git\'s own directory (`git rev-parse --git-path genesis/later.md`), one line each, exactly: `- <what> — deferred because <why> — <file:line> (<pass> pass, <date>)`, the date as YYYY-MM-DD. It holds nothing up. Never defer silently.',
   'A pass ends finished, with everything found within the scope fixed, or recorded as not fixed with its reason.',
   'A pass that runs out of room says what it has not covered yet and carries on in its next turn.',
   'explain every failure, and never call one pre-existing or environmental.',
@@ -1003,7 +1005,8 @@ const PASS_REPORT = [
   'State whether the whole Verification ran ("verified at <commit>") or the pass ran "focused tests only".',
   // 28 Dec 2026 (review): the report's opening was said twice, differently, in PASS LEDGER and PASS REPORT; it is one list.
   'Take the pass\'s state only from `genesis pass status`, never from the ledger files; its last line says what waits for the person.',
-  'Open with the ending reached and the steps `genesis pass status` shows, the files read in full out of the ledger, every finding (fixed with its commit, or not fixed with its reason), the "Decisions taken", the `later.md` items, how the run was split across agents, and last "Outside this scope".',
+  'Open with the ending reached and the steps `genesis pass status` shows, the files read in full out of the ledger, every finding (fixed with its commit, or not fixed with its reason), how the run was split across agents, and "Outside this scope".',
+  'End with two short lists: "Decisions taken", and "Later", the lines this pass added to `later.md`, word for word (or "Later: none").',
   'Call a run "whole app" or "complete" only when every item of its scope was covered.',
 ];
 
@@ -1718,14 +1721,14 @@ test('the Master pass commits each pass before the next starts and gives each pa
   assert.doesNotMatch(skill, /checkpoint|--verify|final check/u);
   // During a pass the AI never stops to ask: it takes its recommended option and lists it under "Decisions taken".
   assert.match(skill, /Never stop to ask\./u);
-  assert.match(skill, /goes in `later\.md` in the pass's folder and holds nothing up/u);
+  assert.match(skill, /goes in `later\.md`, in the one line form `PASS REPORT` gives, and holds\s+nothing up/u);
   assert.doesNotMatch(skill, /person's OK|stop and ask|questions for the person/u);
   assert.match(skill, /The passes run one at a time, each from\s+the tree the last one committed\./u);
   assert.match(skill, /Never leave out\s+or shorten a pass because it is long or slow\./u);
   // One combined report.
   assert.match(skill, /One\s+combined\s+report:\s+the\s+passes\s+run\s+and\s+left\s+out,\s+and\s+how\s+the\s+work\s+was\s+split\s+across\s+agents\./u);
   assert.match(skill, /A\s+pass\s+that\s+changes\s+behaviour\s+on\s+purpose\s+says\s+plainly\s+what\s+now\s+behaves\s+differently;\s+one\s+that\s+keeps\s+behaviour,\s+such\s+as\s+Deslop,\s+says\s+so\./u);
-  assert.match(skill, /one "Outside this scope"\s+list\./u);
+  assert.match(skill, /one "Outside this scope" list; it ends with "Decisions taken" and\s+"Later", each pass's `later\.md` lines\./u);
   assert.doesNotMatch(skill, /findings left unchanged|A pass that cannot finish/u);
 });
 
