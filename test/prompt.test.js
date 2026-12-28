@@ -1553,7 +1553,7 @@ test('a Master pass queues the selected passes in the Master order, each its own
   const named = await masterPrompt(root, 'Master pass (deslop, Security, data pass and UX) the whole app.');
   assert.deepEqual(masterList(named).map(({ task }) => task), ['security-pass', 'data-pass', 'ux-pass', 'deslop']);
   assert.ok(named.includes('`genesis pass queue add security-pass data-pass ux-pass deslop --whole --verify end`'));
-  assert.ok(flat(named).includes('The request named them in another order (Deslop, Security pass, Data pass, User experience pass); tell the person they run in the order above before the first starts.'));
+  assert.ok(flat(named).includes('The request named them in another order (Deslop, Security pass, Data pass, User experience pass); list the order above under "Decisions taken".'));
   assert.doesNotMatch(await masterPrompt(root, 'Master pass (review, security, deslop) the whole app.'), /in another order/u);
   const chosen = listing.master.runs[0].selectedRequest.replace('{passes}', 'Visual identity, ui-pass');
   assert.deepEqual(masterList(await masterPrompt(root, chosen)).map(({ task }) => task), ['identity-pass', 'ui-pass']);

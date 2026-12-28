@@ -62,8 +62,8 @@ export function masterPassSection({ run, passes, left = [], named = [], connecte
     ...passes.map((pass, index) => `${index + 1}. ${pass.title} (${pass.task})`),
     '',
     ...(reordered ? [
-      `The request named them in another order (${named.map(({ title }) => title).join(', ')}); tell the person they run`,
-      'in the order above before the first starts.',
+      `The request named them in another order (${named.map(({ title }) => title).join(', ')}); list the order above`,
+      'under "Decisions taken".',
       '',
     ] : []),
     ...(left.length ? [

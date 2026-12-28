@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.0
 
 - **The pass procedure is simplified to read, fix, review, one final test run,
   save.** Fix proofs are gone: `pass fix add|check|dismiss`, red and green
