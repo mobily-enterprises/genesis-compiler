@@ -25,4 +25,4 @@
 
 ## Test files
 
-- Files of `tests`: `node` `--test`
+- Files of `tests` matching `test/*.test.js` `packages/genesis-stack/test/*.test.js`: `node` `--test`
