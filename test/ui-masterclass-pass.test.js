@@ -94,6 +94,9 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
 
   const metadata = await readFile(path.join(root, '.agents/skills/genesis-ui-masterclass-pass/agents/openai.yaml'), 'utf8');
   assert.match(metadata, /default_prompt: "Use \$genesis-ui-masterclass-pass to UI masterclass pass the whole app\."/u);
+  // A pass is recorded at a commit.
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+  await commitAll(root, 'A project');
   await recordPassDone({ projectRoot: root, passes: [ID], now: new Date('2026-03-01T10:00:00Z') });
   assert.equal((await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === ID).lastRun, '2026-03-01T10:00:00Z');
 });
