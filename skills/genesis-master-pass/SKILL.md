@@ -1,6 +1,6 @@
 ---
 name: genesis-master-pass
-description: Run the project's passes one after another, through an explicitly requested Master pass over the whole app or the changes since its last completed run, every pass or the ones named, each as that pass's own run, committed with lint and the tests covering its changes passing before the next starts and one whole Verification at the end, and one combined report. Use when asked for a Master pass, to run every pass, or to run several passes in turn.
+description: Run the project's passes one after another, through an explicitly requested Master pass over the whole app or the changes since its last completed run, every pass or the ones named, each as that pass's own run, each finished after its review once lint and the tests covering its changes pass, and one combined report. Use when asked for a Master pass, to run every pass, or to run several passes in turn.
 ---
 
 # Genesis Master pass
@@ -37,8 +37,8 @@ The `MASTER PASS` section lists the passes in the order they run. When the
 request named them in another order, run them in this one and list the order
 used under "Decisions taken".
 
-Queue them with the Genesis `pass queue add <passes> (--whole | --since-last)
---verify end` operation, then start the first with `pass queue next`. Each
+Queue them with the Genesis `pass queue add <passes> (--whole | --since-last)`
+operation, then start the first with `pass queue next`. Each
 pass's `pass finish` starts the next. `pass queue` shows each pass's state;
 `pass status` shows the running pass's step and ends with what waits for the
 person; report the state only from these. Under a host, the host
@@ -48,10 +48,10 @@ Each pass follows its own prompt and skill in full, and reads every file of
 its ledger again under its own lens. The passes run one at a time, each from
 the tree the last one committed.
 
-Inside a Master pass no pass runs the whole suite on its own, not even the Test
-pass's measurement: each runs lint and the tests covering its changes. The
-whole Verification runs once, at the end: the host's final check, or the
-Genesis `pass verify` operation.
+After its review, each pass runs lint and the tests covering its changes, then
+finishes. No pass runs, offers or asks about the whole suite, not even the
+Test pass's measurement: the whole Verification runs only when the person
+asks, through the Genesis `pass verify` operation.
 
 ## Decisions and skips
 
@@ -73,5 +73,6 @@ One combined report: the passes run and left out, and how the work was split
 across agents. Then, for each pass in order: what changed, its commits, its
 findings fixed and not fixed, and its decisions taken. A pass that changes
 behaviour on purpose says plainly what now behaves differently; one that keeps
-behaviour, such as Deslop, says so. Close with the final whole run, everything
+behaviour, such as Deslop, says so. Say for each pass whether the whole Verification ran ("verified at <commit>")
+or "focused tests only". Close with everything
 in `later.md`, and one "Outside this scope" list.

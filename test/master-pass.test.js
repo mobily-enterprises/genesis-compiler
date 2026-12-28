@@ -46,10 +46,10 @@ test('the section lists the passes in order and queues them over the whole app o
   const passes = [pass('review'), pass('security-pass'), pass('deslop')];
   const whole = masterPassSection({ run, passes });
   assert.deepEqual(whole.split('\n').filter((line) => /^\d+\. /u.test(line)), ['1. Review (review)', '2. Security pass (security-pass)', '3. Deslop (deslop)']);
-  assert.ok(whole.includes('`genesis pass queue add review security-pass deslop --whole --verify end`\n`genesis pass queue next`'), whole);
+  assert.ok(whole.includes('`genesis pass queue add review security-pass deslop --whole`\n`genesis pass queue next`'), whole);
   const since = masterPassSection({ run: { ...run, commit: 'abc1234' }, passes });
   assert.ok(since.startsWith('This request is a Master pass over the changes since commit abc1234, its last completed run, judged against the whole app: each pass runs over the changes since its own last completed run, or over the whole app when it has none.'), since);
-  assert.ok(since.includes('`genesis pass queue add review security-pass deslop --since-last --verify end`'), since);
+  assert.ok(since.includes('`genesis pass queue add review security-pass deslop --since-last`'), since);
   for (const text of [whole, since]) assert.doesNotMatch(text, /ledger|passes log|## Steps/iu);
 });
 

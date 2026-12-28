@@ -73,7 +73,7 @@ export function masterPassSection({ run, passes, left = [], named = [], connecte
     ...(host ? [`${host}, the host, runs the queue.`] : [
       'Queue them and start the first:',
       '',
-      `\`${command} queue add ${passes.map(({ task }) => task).join(' ')} ${run.commit ? '--since-last' : '--whole'} --verify end\``,
+      `\`${command} queue add ${passes.map(({ task }) => task).join(' ')} ${run.commit ? '--since-last' : '--whole'}\``,
       `\`${command} queue next\``,
     ]),
     ...(connected ? ['', `Add \`${connected.trim()}\` to each pass's prompt command.`] : []),
