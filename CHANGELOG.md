@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.12.3
+
+- Claude hooks an older Genesis wrote with more session parts than this one
+  emits (`genesis hook session --claude-part 5` to `12`) no longer linger:
+  every session part is Genesis's own, so `genesis init` rewrites
+  `.claude/settings.json` with exactly the parts the CLI emits. Until then the
+  session guidance names the stale parts and the fix in one line
+  (`CLAUDE_HOOKS_STALE`), and the CLI's refusal of such a part names
+  `genesis init`.
+
 ## 1.12.2
 
 - "Later" is defined: anything deferred goes to `later.md` in Git's own

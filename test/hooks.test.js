@@ -470,6 +470,33 @@ test('hook CLI exposes only discovery, session, and turn context', async (t) => 
   }
 });
 
+// 28 Dec 2026 (vibe64-control): settings an older Genesis wrote ran session parts 1 to 12; this Genesis emits fewer, so
+// every session start failed loudly on the rest, and rewriting the hooks kept them, as only the current parts were
+// known as Genesis's own. Every session part is Genesis's own: a rewrite writes exactly the parts the CLI emits, and
+// the session guidance and the refusal name the stale parts and the command that rewrites them.
+test('Claude session hook parts this Genesis does not emit are named with their fix, and a rewrite drops them', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await installClaudeHooks({ projectRoot: root });
+  const file = path.join(root, '.claude/settings.json');
+  const current = JSON.parse(await readFile(file, 'utf8'));
+  const stale = structuredClone(current);
+  stale.hooks.SessionStart[0].hooks = Array.from({ length: CLAUDE_SESSION_PARTS + 8 }, (_, index) => ({
+    type: 'command', command: genesisHookCommand('session', { claudePart: index + 1 }), timeout: 30,
+  }));
+  await writeFile(file, JSON.stringify(stale));
+  const range = `${CLAUDE_SESSION_PARTS + 1}-${CLAUDE_SESSION_PARTS + 8}`;
+  const line = `.claude/settings.json runs Genesis session hook parts ${range}, which this Genesis does not emit; run \`genesis init\` to rewrite the hooks.`;
+  const inspected = await inspectClaudeHooks({ projectRoot: root });
+  assert.equal(inspected.status, 'outdated');
+  assert.deepEqual(inspected.warnings, [{ code: 'CLAUDE_HOOKS_STALE', message: line }]);
+  assert.ok((await projectSessionContext({ projectRoot: root })).output.includes(line));
+  const refused = await runCliInProcess(['hook', 'session', '--claude-part', String(CLAUDE_SESSION_PARTS + 1), '--project-root', root]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /run `genesis init` to rewrite the Claude hooks/u);
+  await installClaudeHooks({ projectRoot: root });
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), current);
+});
+
 test('Claude hook parts preserve all guidance, and --claude-part is refused outside its parts', async (t) => {
   const root = await testProject(t, { stack: [] });
   const resolver = await writeHostContextResolver(root);

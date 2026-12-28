@@ -347,7 +347,7 @@ function parseCommand(argv) {
   if (parsed.values['state-dir'] !== undefined) fail('CLI_OPTION_NOT_APPLICABLE', 'Option --state-dir applies only to pass.');
   if (options.claudePart !== undefined && (command !== 'hook' || operands[0] !== 'session' || options.json
       || !/^[1-9][0-9]*$/u.test(options.claudePart) || Number(options.claudePart) > CLAUDE_SESSION_PARTS)) {
-    fail('CLI_OPTION_NOT_APPLICABLE', `Option --claude-part requires hook session, a part from 1 to ${CLAUDE_SESSION_PARTS}, and no --json.`);
+    fail('CLI_OPTION_NOT_APPLICABLE', `Option --claude-part requires hook session, a part from 1 to ${CLAUDE_SESSION_PARTS}, and no --json; a project whose hooks run other parts: run \`genesis init\` to rewrite the Claude hooks.`);
   }
   const changesInspection = command === 'inspect' && operands[0] === 'changes';
   const shotsAction = command === 'shots' ? operands[0] : undefined;

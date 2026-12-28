@@ -91,8 +91,12 @@ export async function projectSessionContext({
           diagnostics: [asDiagnostic(error)],
         }))
       : { diagnostics: [] },
-    // Only an integration file Genesis cannot read is reported; a missing or outdated one is synchronization work.
-    current ? inspectAgentIntegrations({ projectRoot: root, rootMode: 'directory' }).then(() => [], (error) => [asDiagnostic(error)]) : [],
+    // An integration file Genesis cannot read is reported, and Claude hooks that run parts this Genesis refuses; any
+    // other missing or outdated one is synchronization work.
+    current ? inspectAgentIntegrations({ projectRoot: root, rootMode: 'directory' }).then(
+      ({ integrations: { claude } }) => (claude.warnings || []).filter(({ code }) => code === 'CLAUDE_HOOKS_STALE'),
+      (error) => [asDiagnostic(error)],
+    ) : [],
   ]);
   const selected = stack?.components.map(({ id }) => id) || [];
   const stackStatus = stack
