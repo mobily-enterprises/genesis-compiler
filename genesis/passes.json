@@ -1,5 +1,14 @@
 {
+  "review": {
+    "commit": "eccad464d1cac89382762125bdacacda039fc019",
+    "lastRun": "2026-12-24T18:47:39Z"
+  },
   "security-pass": {
+    "commit": "134287604f7cd63a9a195b93b4833441e2ed560d",
     "lastRun": "2026-12-26T20:28:43Z"
+  },
+  "test-pass": {
+    "commit": "bdaabf68e3417b979a8c2ce814e8000d9bb37a5b",
+    "lastRun": "2026-12-27T03:28:10Z"
   }
 }
