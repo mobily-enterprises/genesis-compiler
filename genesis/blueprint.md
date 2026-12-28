@@ -323,30 +323,24 @@ workflow skill and Stack field. A pass covers the whole app and checks every
 file of its scope: it runs over the project's own source, never generated,
 vendored or dependency files, or over the changes since its last completed run
 judged against the whole app, each with a request Genesis writes; its own runs
-are never lighter, and only a host's run over a base it chooses, never
-recorded, is. As prompt tasks, a bare Deslop or UI pass keeps
+are never lighter. As prompt tasks, a bare Deslop or UI pass keeps
 to the agent's own changes, a bare review keeps to the relationship between
 Blueprint, code, Program and tests, the identity, quality, data, security, user
 experience, speed, test and UI masterclass tasks default to their pass, and any of them can be
 narrowed to a section or explicit commits; only a pass's own runs are the pass.
-The review was a task before it was a pass and still runs as one where the
-Genesis that serves the project predates its pass. A host may also run any pass over the
-changes since a base it chooses, such as where a piece of work started; Genesis
-writes that request too, and such a run is never recorded, so it never moves the
-pass's last completed run. A run over changes carries in full only the
+A run over changes carries in full only the
 subsystems and Program explanations those changes touch and names every other
 one by its place, so its prompt stays the size of the change and loses nothing.
 Every pass report, whatever its scope, says what it read in full and what it
 only searched or sampled, gives its coverage in numbers, and calls a run whole
 or complete only when it covered every item in its scope. A pass ends finished,
-with everything found within its scope fixed and proven, or with numbered
+with everything found within its scope fixed, or with numbered
 questions for the person, each with a recommended answer, which it picks
 itself when the person said to; it never ends partial or leaves what it found
 for later, carries on in its next turn when it runs out of room, and lists
 only what lies outside its scope, apart from its fixes. Its new tests are each
-seen to fail once; one locking in a protection that already held fails because
-the product was broken on purpose, and every such break is reverted, with the
-test seen passing again, before the pass ends. Every run of a pass
+seen to fail once; one locking in a protection that already held is seen
+failing by breaking the code by hand and reverting it. Every run of a pass
 reads every file of its scope and keeps a ledger of what it read,
 which the pass's own procedure keeps from the run's start, with its request,
 ticking each file once read.
@@ -364,15 +358,15 @@ the ones a person names, one after another in a fixed order
 its changes passing in one run before the next starts and a pass's questions stopping it until they are
 answered; the whole test suite runs once, at its end, only with the person's
 OK, and no pass inside it, the Test pass's measurement included, starts a whole
-run of its own, since the person decides when one happens; it keeps a Master ledger so an interrupted Master pass
+run of its own, since the person decides when one happens; it is Genesis's queue of passes, so an interrupted Master pass
 continues, gives one combined report, has each pass record itself at its own
-last step and is recorded itself once it is declared finished,
+last step and is recorded itself when its last pass finishes,
 and, once one has completed, also runs over the changes since it, each pass
 checking the changed code, the code around it and the whole app for what
 those changes duplicate or leave dead. A run since a commit reads the changed
 ranges Genesis lists, each with its context, rather than every file the
 changes touched, and covers the whole app instead once those changes reach half
-the project's source. Once a pass is done in the Master ledger, the Master pass
+the project's source. Once a pass finishes, the Master pass
 goes straight to the next one: earlier passes do not catch up on later passes'
 changes within it. They see newer code when the person runs the Master pass
 again later, each pass then reading only its changes since its own recorded
@@ -380,25 +374,14 @@ commit, a pass with none running over the whole app, and whether to do so is
 the person's call. A run works its changed ranges out again right before
 reading a file's ranges, never trusting the line numbers its ledger was written
 with. Each pass is recorded at the
-commit it saw through, a pass that never settled keeps its old record, and
-every step is logged as events from which Genesis keeps a status a host can
-show live. Without any host, and whatever coding tool runs it, the Master
-ledger is the person's overview, kept current at every step, the run tells the
+commit it was done at. The queue shows each pass's state and the running pass's
+step, the run tells the
 person when it runs the passes in another order than they named, and every
 pass keeps everything it and its helper agents write and read again in its own
-folder in Git's own directory, never in a shared temporary folder. A pass
-breaks the product on purpose only through Genesis's break operation, which
-swaps one exact text in a temporary copy of the working tree of its own, never in
-the tree other agents read and test in, runs the command there and deletes the
-copy even when the command fails or is stopped; a resumed Master pass first
-reverts leftover breaks and accounts for
-uncommitted work. The run status shows each running pass's done and total items,
-one plain line on where the run stands, and
-"behind" measured against the code now; every helper writes its report to a file
+folder in Git's own directory, never in a shared temporary folder; every helper writes its report to a file
 in the pass folder. A pass's run over the changes since any commit in the history reads
 every changed range, but only a run
-since the pass's own recorded commit records it; requests name the run plainly, without "deeply", and
-those written before still work. The Master ledger shows the running pass's steps in one shape a host can show.
+since the pass's own recorded commit records it.
 Passes that prove their work with screenshots (quality, user experience and UI, and the identity and
 UI masterclass passes when named) run back to back in a Master pass, after the speed pass,
 all shooting one width and theme set; they keep their screenshots in
@@ -412,7 +395,7 @@ sign-in) under a chosen style option. It decides the look once, since a look
 that keeps shifting is worse than one that is merely good, so it runs only when
 a person names it: once a first working version exists, and again only for a
 rebrand or a big new area, named as its scope. Like the UI masterclass pass it
-is never recommended on a schedule, offers no run over a base a host chooses,
+is never recommended on a schedule or run after a plan,
 and a Master pass that names no passes leaves it out. The quality pass makes every state, edge
 case, refusal and accessibility basic hold up and proves it by using the
 software. The data pass makes queries, constraints, migrations and indexes hold
@@ -446,8 +429,8 @@ both find nothing, judging visual quality as well as compliance (a screen that
 keeps every rule but is flat or text-only is a finding), with the work
 committed screen by screen and every choice
 kept in a decision ledger. It is rare, long and costly, so it runs only when a
-person names it: it is never recommended on a schedule, offers no run over a
-base a host chooses, and a Master pass that names no passes leaves it out. Its
+person names it: it is never recommended on a schedule or run after a plan,
+and a Master pass that names no passes leaves it out. Its
 skill holds the method for any design system; the selected Stack supplies the
 design system's official values, Material 3's for JSKIT.
 Their contracts fit any software and point at the
