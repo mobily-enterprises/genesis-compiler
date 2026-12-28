@@ -1618,7 +1618,7 @@ test('inside a Master pass no pass starts a whole run of the suite but the last 
   const read = async (name) => flat(await readFile(path.join(root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8'));
   const master = await read('master-pass');
   for (const sentence of [
-    'follow that prompt in full as this pass\'s instructions, except where it would run the whole suite: inside a Master pass no pass starts a whole run of the suite, or of one of its parts, of its own accord, not even the Test pass\'s measurement before and after its work or its run with outbound network refused.',
+    'Inside a Master pass no pass runs the whole suite on its own, not even the Test pass\'s measurement: each runs lint and the tests covering its changes. The whole Verification runs once, at the end: the host\'s final check, or the Genesis `pass verify` operation.',
   ]) assert.ok(master.includes(sentence), sentence);
   const rule = 'Inside a Master pass only its last pass runs it, the Test pass\'s measurement included.';
   assert.ok(flat(await masterPrompt(root, (await masterOf(root)).runs[0].request)).includes(rule), 'MASTER PASS');
