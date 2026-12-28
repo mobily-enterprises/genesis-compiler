@@ -735,7 +735,8 @@ test('identity, quality, data, security, user experience, speed and test passes 
     assert.doesNotMatch(skill, /follow-up finding|findings left unchanged|left unfixed|finding with a recommendation/u, task);
     assert.match(skill, /what lies\s+outside\s+this\s+scope/u, task);
     assert.doesNotMatch(composed.prompt, /left for\s+follow-up|left unfixed|findings left unchanged|hand those paths/u, task);
-    assert.match(composed.prompt, /what lies\s+outside\s+this\s+scope/u, task);
+    // 28 Dec 2026 (review): the prompt's own Report paragraph repeated the skill's; PASS REPORT says what closes it.
+    assert.match(composed.prompt, /and last "Outside\s+this\s+scope"/u, task);
     if (task !== 'security-pass') assert.match(skill, /\*\*Fix at the owner\.\*\*[^*]*?under\s+"Outside\s+this\s+scope"/u, task);
     const metadata = await readFile(path.join(bare, `.agents/skills/genesis-${task}/agents/openai.yaml`), 'utf8');
     assert.match(metadata, new RegExp(`default_prompt: "Use \\$genesis-${task} to `, 'u'));
@@ -940,7 +941,7 @@ test('passes list each pass with its metadata and whether the selected Stack gui
   for (const [task, request] of [['deslop', 'Deslop your own changes for the current task.'], ['ui-pass', 'UI pass your own changes for the current task.']]) {
     const bare = await generatePrompt({ projectRoot: root, task });
     assert.equal(requestOf(bare.prompt), request);
-    assert.doesNotMatch(bare.prompt, /PASS RUN|PASS RECORD|passes done/u, task);
+    assert.doesNotMatch(bare.prompt, /\nPASS RUN\n|PASS RECORD|passes done/u, task);
   }
   const byId = Object.fromEntries(listed.passes.map((pass) => [pass.id, pass]));
   // The review fixes what it finds, each defect after its failing test, rather than changing only tests.
@@ -1629,7 +1630,8 @@ test('inside a Master pass no pass starts a whole run of the suite but the last 
   const rule = 'Inside a Master pass only its last pass runs it, the Test pass\'s measurement included.';
   assert.ok(flat(await masterPrompt(root, (await masterOf(root)).runs[0].request)).includes(rule), 'MASTER PASS');
   assert.ok(flat((await generatePrompt({ projectRoot: root, task: 'test-pass', request: 'Test pass the whole app.' })).prompt).includes(rule), 'PASS REPORT');
-  assert.ok((await read('test-pass')).includes('Inside a Master pass, make no whole run: work from the suite\'s last whole run where one is kept, run focused checks, and leave each item that needs a whole run to the final run at the end.'), 'test pass');
+  // 28 Dec 2026 (review): the final run is `pass verify`, which refuses on any failure, so no item waits for it.
+  assert.ok((await read('test-pass')).includes('Inside a Master pass, make no whole run: work from the suite\'s last whole run where one is kept, and measure each change with focused runs of the files it touches, before and after.'), 'test pass');
 });
 
 // 24 Dec 2026: with no catch-ups every pass starts from the commit the one before it handed over at, so the current
@@ -1983,7 +1985,7 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.doesNotMatch(skill, /genesis pass finding/u);
   const reviewSkill = flat(skill);
   assert.ok(reviewSkill.includes('Judge the work against what the software should do, and the tests of the behavior it changes against the work; the Test pass judges the suite itself.'));
-  assert.ok(reviewSkill.includes('The ledger leaves out the project\'s test files, as the project declares them: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names. A test file is opened only to write or check a finding\'s or a changed behavior\'s test. When the project declares no test locations, the ledger keeps them and the report says so.'));
+  assert.ok(reviewSkill.includes('The ledger leaves out the project\'s test files, as the project declares them: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names. A test file is opened only to write or check a finding\'s or a changed behavior\'s test, or a test the diff changes. When the project declares no test locations, the ledger keeps them and the report says so.'));
   assert.doesNotMatch(reviewSkill, /every test file: whether it runs in the whole suite/u);
   assert.match(skill, /fixing each defect after its failing test\. Use when/u);
   assert.doesNotMatch(skill, /edits only tests|writes only tests|writing only tests|left unchanged|or the missing test written or\s+reported/u);
@@ -2013,18 +2015,18 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.match(result.prompt, /"status": "unconfigured"/u);
   assert.match(result.prompt, /People can list notes\./u);
   assert.match(result.prompt, /warm query cache/u);
-  assert.match(result.prompt, /an access check whose cost grows with stored\s+history/u);
-  assert.match(result.prompt, /query count grows with its rows/u);
+  assert.match(prompt, /an access check whose cost grows with stored\s+history/u);
+  assert.match(prompt, /query count grows with its rows/u);
   assert.match(prompt, /Search for reads whose rows are then filtered, found, sliced or tested in code, pickers and lookups included, and for capped reads/u);
-  assert.match(result.prompt, /a capped one also loses every match past the cap/u);
+  assert.match(prompt, /a capped one also loses every match past the cap/u);
   assert.match(prompt, /Report behavior a refactor dropped/u);
-  assert.match(result.prompt, /declared constraints and protections that nothing enforces/u);
-  assert.match(result.prompt, /Judge the structure, not only the change/u);
+  assert.match(prompt, /declared constraints and protections that nothing enforces/u);
+  assert.match(prompt, /Judge the structure, not only the change/u);
   // 24 Dec 2026 (review): read alone, this sentence started the whole suite mid-review. 28 Dec 2026: the focused tests
   // bullet above says once when the whole suite runs, so this one names only lint and focused checks.
   assert.ok(prompt.includes('run the project\'s lint and focused checks and read what they report; ask whether'));
   assert.match(prompt, /every table has one owner, whether every query of a table goes through that owner/u);
-  assert.match(result.prompt, /work over a whole population/u);
+  assert.match(prompt, /work over a whole population/u);
   assert.match(result.prompt, /matching section and outer limit of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
 });

@@ -95,8 +95,8 @@ scope or loosens the behavior-preserving rule.
   retained migrations or external resources, and do not start a second
   architecture or unrelated rewrites.
 - With a `PASS RUN` section, commit as you go and record each fix as a
-  finding; without one, leave the changes uncommitted for review. Never amend
-  or rewrite the selected commits.
+  finding; without one, leave the changes uncommitted for review.
+- Never amend or rewrite the selected commits.
 
 ## Report
 

@@ -87,8 +87,9 @@ Ending
   do that, then run it again.
 [host]
 - End your turn when no ledger file is unread and every finding is recorded;
-  files waiting for the person are the host's to show. The host then sends the review, whose fixes you commit and record
-  as findings, and runs the final check and the finish. A refusal changes
-  nothing and names what is missing: do that, then run the command again.
+  files waiting for the person are the host's to show. The host then sends
+  the review, whose fixes you commit and record as findings, and runs the final
+  check and the finish. A refusal changes nothing and names what is missing: do
+  that, then run the command again.
 [end]
 - Report as PASS REPORT says.

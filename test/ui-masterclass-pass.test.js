@@ -71,9 +71,9 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
   const { prompt } = await generatePrompt({ projectRoot: root, task: ID });
   assert.equal(requestOf(prompt), RUN);
   assert.match(prompt, /Read and follow\s+`\.agents\/skills\/genesis-ui-masterclass-pass\/SKILL\.md`\s+completely/u);
-  assert.match(prompt, /With no stated scope it\s+covers\s+the\s+whole\s+app\./u);
+  assert.match(prompt, /With\s+no\s+stated\s+scope\s+it\s+covers\s+the\s+whole\s+app\./u);
   assert.match(prompt, /PASS RUN\n\nThis request is a UI masterclass pass run over the whole app: the project's own source/u);
-  assert.match(prompt, /what lies\s+outside\s+this\s+scope/u);
+  assert.match(prompt, /and last "Outside\s+this\s+scope"/u);
   assert.equal(prompt.split(`\n${HEADING}\n`).length, 2, 'one Stack section of its own');
   assert.doesNotMatch(prompt, /SELECTED STACK UI PASS GUIDANCE/u);
   // Material 3's values come from the selected Stack's guidance, the way the UI pass takes its rules from it.

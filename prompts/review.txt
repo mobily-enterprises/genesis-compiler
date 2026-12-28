@@ -58,5 +58,5 @@ by impact with exact file references, the evidence inspected, the tests run and
 written, and the fix for each finding.
 
 Review `genesis/subsystems.md` responsibilities, Program membership, and data
-ownership/use against source and schema. Fix missing, stale, or conflicting
-associations.
+ownership/use against source and schema.
+Fix missing, stale, or conflicting associations.
