@@ -1,6 +1,5 @@
 import process from 'node:process';
 
-import { GenesisError } from './index/errors.js';
 import {
   addStack,
   adoptProject,
@@ -18,10 +17,6 @@ import {
   inspectPasses,
   inspectTests,
   inspectChanges,
-  applyBreak,
-  revertBreak,
-  breakStatus,
-  runWithBreak,
   screenshotPath,
   listScreenshots,
   pruneScreenshots,
@@ -31,15 +26,11 @@ import {
   changedScreenshots,
   markViewed,
   handoverScreenshots,
-  inspectPassRun,
-  logPassRunEvent,
   startPass,
   passStatus,
   tickPassFiles,
   setPassFiles,
-  addPassFinding,
-  checkPassFinding,
-  dismissPassFinding,
+  recordPassFinding,
   writePassStep,
   verifyPass,
   passReviewPrompt,
@@ -104,16 +95,7 @@ async function runPass({ form, ...options }, operands, at, stackPackages) {
     tick: () => tickPassFiles({ ...at, pass, files: operands, by }),
     add: () => setPassFiles({ ...at, pass, action: 'add', files: operands, by }),
     'leave-out': () => setPassFiles({ ...at, pass, action: 'leave-out', files: operands, reason, by }),
-    'fix add': () => addPassFinding({
-      ...at, stackPackages, summary: operands[0], tests: options.test, files: options.file ?? [], kind: options.kind, breakPatch: options.break,
-    }),
-    'fix check': () => checkPassFinding({
-      ...at, stackPackages, n: Number(operands[0]), commit: options.commit, command: options.command,
-      redExit: options.redExit, redRef: options.redRef, greenExit: options.greenExit, greenRef: options.greenRef,
-      results: options.results, by,
-    }),
-    'fix dismiss': () => dismissPassFinding({ ...at, n: Number(operands[0]), reason }),
-    'step fixed': () => writePassStep({ ...at, step: 'fixed' }),
+    finding: () => recordPassFinding({ ...at, pass, summary: operands[0], commit: options.commit ?? null, reason: reason ?? null }),
     'step reviewed': () => writePassStep({ ...at, step: 'reviewed', through: options.through }),
     'step verified': () => writePassStep({
       ...at, step: 'verified', head: options.head, tree: options.tree, exit: options.exit, ref: options.ref, by,
@@ -154,29 +136,6 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   }
   if (command === 'migrate') return migrate({ environment: process.env, projectRoot, rootMode, stackPackages });
   if (command === 'skills') return syncSkills({ projectRoot, rootMode, stackPackages });
-  if (command === 'break') {
-    const shape = 'The break is one JSON object, {"id":"…","file":"…","find":"…","replace":"…"}, or for break run an array of them.';
-    // A break's JSON gives the swap alone: any other key, such as projectRoot or pass, is refused, never taken.
-    const swap = (value) => {
-      const extra = value && typeof value === 'object' && !Array.isArray(value)
-        ? Object.keys(value).filter((key) => !['id', 'file', 'find', 'replace'].includes(key)) : null;
-      if (!extra) throw new GenesisError('BREAK_INVALID', shape);
-      if (extra.length) throw new GenesisError('BREAK_INVALID', `A break has only id, file, find and replace, not ${extra.join(', ')}. ${shape}`);
-      return { id: value.id, file: value.file, find: value.find, replace: value.replace };
-    };
-    const parsedBreak = (text) => {
-      try { return JSON.parse(text); } catch {
-        throw new GenesisError('BREAK_INVALID', shape);
-      }
-    };
-    if (operands[0] === 'status') return breakStatus({ projectRoot, rootMode });
-    if (operands[0] === 'revert') return { action: 'reverted', entry: await revertBreak({ projectRoot, rootMode, id: operands[1] }) };
-    if (operands[0] === 'apply') return { action: 'applied', entry: await applyBreak({ ...swap(parsedBreak(operands[2])), projectRoot, rootMode, pass: operands[1] }) };
-    const breaks = [parsedBreak(operands[2])].flat().map(swap);
-    // With --json, standard output carries the one result, so the command's own output goes to standard error.
-    const stdout = options.json ? { stdout: process.stderr } : {};
-    return { commandStatus: await runWithBreak({ projectRoot, rootMode, pass: operands[1], breaks, command: operands.slice(3), ...stdout }) };
-  }
   if (command === 'shots') {
     if (operands[0] === 'path') {
       const { screen, state, width, theme, role } = options;
@@ -195,24 +154,8 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     if (operands[0] === 'handover') return handoverScreenshots({ projectRoot, rootMode, pass });
     return pruneScreenshots({ projectRoot, rootMode, stale: options.stale, pass, all: options.all });
   }
-  if (command === 'passes' && operands[0] === 'log') {
-    let event;
-    try { event = JSON.parse(operands[2]); } catch {
-      throw new GenesisError('PASS_RUN_EVENT_INVALID', 'The event is one JSON object, such as \'{"kind":"settled","pass":"review","seenThrough":"abc1234"}\'.');
-    }
-    return logPassRunEvent({ projectRoot, rootMode, run: operands[1], event });
-  }
   if (command === 'passes') {
-    // `done master-pass <pass...>` records a Master pass that ran those passes; `done <pass...>`, each pass.
-    const master = operands[1] === 'master-pass';
-    return recordPassDone({
-      projectRoot,
-      rootMode,
-      ...(options.request === undefined ? { master, passes: operands.slice(master ? 2 : 1) } : { request: options.request }),
-      at: options.at ?? null,
-      seen: options.seen?.length ? Object.fromEntries(options.seen.map((entry) => entry.split('='))) : null,
-      commitRecord: options.commit,
-    });
+    return recordPassDone({ projectRoot, rootMode, passes: operands.slice(1), at: options.at ?? null, commitRecord: options.commit });
   }
   // adopt, prompt, check, migrate and inspect environment check resource inputs against the CLI's own environment: it
   // runs in the shell whose commands they are about, so that is the Env those commands receive.
@@ -306,7 +249,6 @@ async function execute({ command, operands, options }, { signal, hostContext = n
       skills: inspectSkills,
       passes: inspectPasses,
       tests: inspectTests,
-      run: (inspection) => inspectPassRun({ ...inspection, run: options.run }),
       changes: (inspection) => inspectChanges({ ...inspection, since: options.since, pass: options.pass ?? null }),
     };
     return {

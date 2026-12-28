@@ -1,0 +1,18 @@
+PASS REVIEW
+
+This review is the {pass} pass's honesty check. Read its whole diff, `git diff {from}..{through}`, every file below
+in full where it changed, each changed or deleted test included:
+
+{changes}
+
+Refuse, and fix or send back, each of these:
+- an assertion weakened, loosened or removed, or a check, test or test file deleted or skipped, unless the behaviour
+  it checked is gone on purpose and the diff shows why;
+- a behaviour fix with no test that fails without it;
+- a finding recorded as fixed whose commit does not fix it.
+
+The run's findings:
+
+{findings}
+
+Commit each fix of your own and record it as a finding like any other.

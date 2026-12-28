@@ -11,6 +11,7 @@ import {
   projectFormatDiagnostic,
   writeProjectFormatVersion,
 } from './project-format.js';
+import { convertPassRecord } from './pass-record.js';
 import { PROJECT_VERSION_PATH } from './paths.js';
 import {
   materializeProjectStackContracts,
@@ -78,6 +79,9 @@ export async function migrateProject({ projectRoot, stackPackages = [], rootMode
     await writeProjectFormatVersion(root, version);
     migratedFiles.push(PROJECT_VERSION_PATH);
   }
+
+  // The pass record as Genesis before 1.12.0 wrote it, converted once.
+  migratedFiles.push(...(await convertPassRecord(root)).changedFiles);
 
   // Like selection, migration completes and reports competing Stack sections
   // as project decisions; ordinary reads report them as pending until authored.

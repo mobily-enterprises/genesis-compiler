@@ -23,7 +23,7 @@ test('pass start lists the own source, leaves out by rule, and refuses a second 
 
   const now = new Date('2026-12-26T05:50:45.123Z');
   const started = await startPass({ ...at, pass: 'deslop', scope: 'whole', now });
-  assert.equal(started.run.schema, 'genesis.pass.v1');
+  assert.equal(started.run.schema, 'genesis.pass.v2');
   assert.equal(started.run.runId, 'deslop-20261226T055045Z');
   assert.equal(started.run.title, 'Deslop');
   assert.equal(started.run.request, 'Deslop the whole app.');
@@ -141,7 +141,7 @@ test('a run whose ledger has nothing to read is read at once, so it can reach it
   const steps = (await readFile(path.join(stateDir, 'deslop/run/steps.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(steps.map(({ step }) => step), ['started', 'read']);
   assert.deepEqual(steps[1].evidence, { files: 0 });
-  assert.equal((await passStatus(at)).step.name, 'Fix each finding');
+  assert.equal((await passStatus(at)).step.name, 'Review');
   // A run with a file to read is not.
   await rm(path.join(stateDir, 'deslop'), { recursive: true });
   await startPass({ ...at, pass: 'deslop', scope: 'whole' });

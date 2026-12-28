@@ -2,9 +2,9 @@ import {
   appendStep, checkedBy, historyCommit, openRun, passContext, passSteps, PASS_STEPS, readQueue, refuse, runStartCommit, treeHash,
 } from './pass-state.js';
 
-// The markers of steps 3 to 5, each written once its proof holds. Read is written by the ticks that settle the ledger,
+// The markers of steps 3 and 4, each written once it holds. Read is written by the ticks that settle the ledger,
 // started by start and finished by finish.
-const WRITTEN = ['fixed', 'reviewed', 'verified'];
+const WRITTEN = ['reviewed', 'verified'];
 
 const short = (commit) => commit.slice(0, 7);
 
@@ -51,8 +51,7 @@ async function checkpointAllowed(stateRoot, run) {
 }
 
 /**
- * Writes the marker of step 3, 4 or 5 of a pass's open run once its proof holds: fixed, while no finding is open;
- * reviewed, through HEAD; verified, by a host's verification of HEAD and the code as it is, or as a checkpoint. Each
+ * Writes the marker of step 3 or 4 of a pass's open run once it holds: reviewed, through HEAD; verified, by a host's verification of HEAD and the code as it is, or as a checkpoint. Each
  * needs the step before it; anything else is refused, writing nothing.
  * @returns {Promise<{ step: object, current: { n: number, of: number, name: string } | null }>}
  */
@@ -69,12 +68,6 @@ export async function writePassStep({
   }
   checkedBy(by);
   const state = await stepBefore(root, folder, step);
-  if (step === 'fixed') {
-    const open = state.findings.filter(({ state: finding }) => finding === 'open').map(({ n }) => n);
-    if (open.length > 0) refuse('PASS_STEP_UNPROVEN', `Finding${open.length === 1 ? '' : 's'} ${open.join(', ')} ${open.length === 1 ? 'is' : 'are'} open; prove or dismiss each first.`, { open });
-    const count = (wanted) => state.findings.filter(({ state: finding }) => finding === wanted).length;
-    return writeMarker(root, folder, step, by, { findings: state.findings.length, proven: count('proven'), dismissed: count('dismissed') });
-  }
   if (step === 'reviewed') {
     if (through === undefined || through === null) refuse('PASS_STEP_UNPROVEN', `Name the commit the review went through: review through HEAD, ${short(state.head)}.`);
     const commit = await historyCommit(root, through, '--through');
