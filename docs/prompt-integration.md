@@ -356,8 +356,8 @@ Genesis recognises its own run requests and adds the run's `PASS RUN` scope and
 its `PASS LEDGER` section. Every pass prompt, whatever its
 request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
-run whole only when it covered all of its scope. It also runs the whole test
-suite once, at the end, only with the person's OK. A pass's own run is its own
+run whole only when it covered all of its scope. It never stops to ask, and
+runs the whole test suite once, at the end, as its final check. A pass's own run is its own
 procedure, `genesis pass` (see [The pass procedure](passes.md#the-pass-procedure)):
 its last step, `genesis pass finish`, records the pass once every step's
 marker is present, and commits the record alone. A host that sets
@@ -369,13 +369,13 @@ passes, as the Master pass does, runs the whole Verification once, after the
 last one. The listing's `master` entry is
 the Master pass: a host sends its run's `request` for every pass, or its
 `selectedRequest` with the chosen pass titles in place of `{passes}`, and the
-`master-pass` prompt lists each pass's own run request in its `MASTER PASS`
-section; see [Passes](passes.md).
+`master-pass` prompt lists the passes and the queue commands that run them in
+its `MASTER PASS` section; see [Passes](passes.md).
 
 The visual identity pass (`identity-pass`) and the UI masterclass pass
 (`ui-masterclass-pass`) run only when a person asks for them by name: their
 `recommend.when` is `on-request`, which a host never suggests or schedules,
-so a host never runs them after a plan, and the Master pass's `passes` leave them out, listing
+and the Master pass's `passes` leave them out, listing
 them under `master.onlyWhenNamed`, so a host's "every pass" never includes
 them. A host offers them only for a person to ask for; see
 [Passes](passes.md) and [UI masterclass pass](ui-masterclass-pass.md).

@@ -51,8 +51,13 @@ test('one pass run through the CLI, start to finish, each answer one JSON object
   assert.deepEqual(status.step, { n: 2, of: 5, name: 'Read every file' });
   const { unread } = status.ledger;
   assert.ok(unread.includes('src/a.js') && unread.includes('src/b.js'), unread.join(', '));
-  assert.deepEqual(await pass(['leave-out', 'src/b.js', '--reason', 'a fixture', '--by', 'person']),
-    { leftOut: ['src/b.js'], waiting: [], already: [], unread: unread.length - 1 });
+  // 28 Dec 2026 (Mobilynet): a report said 113 files waited for the person when none did, read from the ledger's
+  // history. Status ends with one plain line that says what waits for the person, from the state as it is.
+  assert.match(await text(['status']), /\nWaiting for you: none\n$/u);
+  await pass(['leave-out', 'src/b.js', '--reason', 'a fixture']);
+  assert.match(await text(['status']), /\nWaiting for you: src\/b\.js \(a fixture\)\n$/u);
+  assert.deepEqual((await pass(['leave-out', 'src/b.js', '--reason', 'a fixture', '--by', 'person'])).leftOut, ['src/b.js']);
+  assert.match(await text(['status']), /\nWaiting for you: none\n$/u);
   const toRead = unread.filter((file) => file !== 'src/b.js');
   assert.deepEqual(await pass(['tick', ...toRead]), { ticked: toRead, already: [], unread: 0 });
   assert.equal(await text(['tick', 'src/a.js']), 'Ticked 0, 1 already ticked; 0 unread\n');
@@ -177,12 +182,12 @@ test('--state-dir and GENESIS_PASS_STATE_DIR reach the pass state, and status re
   assert.deepEqual(JSON.parse(environment.stdout).step, { n: 2, of: 5, name: 'Read every file' });
   const text = await runCliInProcess(['pass', 'status', '--project-root', root, '--state-dir', stateDir]);
   assert.equal(text.code, 0, text.stderr);
-  assert.equal(text.stdout, 'deslop: Step 2 of 6: Read every file — 0 of 0 files read, 0 waiting\n');
+  assert.equal(text.stdout, 'deslop: Step 2 of 5: Read every file — 0 of 0 files read, 0 waiting, 0 findings\nWaiting for you: none\n');
 
   // Neither names it: Git's own directory holds no run.
   const none = await runCliInProcess(['pass', 'status', '--project-root', root], { environment: { GENESIS_PASS_STATE_DIR: undefined } });
   assert.equal(none.code, 0, none.stderr);
-  assert.match(none.stdout, /^No pass run is open; start one with `genesis pass start <pass> --whole`\.\n$/u);
+  assert.equal(none.stdout, 'No pass run is open; start one with `genesis pass start <pass> --whole`.\nWaiting for you: none\n');
 });
 
 test('--state-dir applies only to pass', async (t) => {

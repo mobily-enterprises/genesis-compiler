@@ -68,10 +68,6 @@
   "scripts": {
     "test": "node test/run.js"
   },
-  "genesisContracts": {
-    "passRuns": "genesis.pass-runs.v1",
-    "deepRuns": "genesis.deep-runs.v2"
-  },
   "jskitRelease": {
     "versionFiles": [
       "plugins/genesis/.codex-plugin/plugin.json"

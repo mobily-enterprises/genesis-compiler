@@ -1,88 +1,36 @@
-A pass report is how the person learns what was checked, so it never claims
-more coverage than the run had.
+A pass report tells the person what was checked, so it never claims more
+than the run covered.
 
-A pass ends in one of two ways:
+A pass never stops to ask. When it has a choice, it takes its recommended
+option, lists it under "Decisions taken" in the report, and carries on; the
+person can overrule it afterwards. Only what you cannot do yourself (a secret,
+a payment, an action on the person's own computer) goes to the person, as an
+item in `later.md` in the pass's folder; it holds nothing up. A pass ends
+finished, with everything found within the scope fixed, or recorded as not
+fixed with its reason. A pass that runs out of room says what it has not
+covered yet and carries on in its next turn. A check that cannot run is made
+to run; explain every failure, and never call one pre-existing or
+environmental.
 
-- **Finished:** everything found within the scope is fixed and proven, each
-  fix by a test seen to fail first (a change that keeps behaviour, such as a
-  cleanup, by the behaviours checked before and after).
-- **Questions for the person:** numbered, each with a recommended answer; the
-  pass finishes once they are answered.
+Fix what you find within the scope. Only what lies outside it stays as it is:
+in a run over changes, what those changes neither touch nor cause; another
+repository; a setting only the person can change.
 
-The whole test suite runs once, at the end, and only with the person's OK.
-Run focused checks during the pass. Once the work is complete, run lint and the
-tests covering what it changed in one run, as the engineering approach's "Your
-own test loop" says after each pass. Once they pass, ask the person whether to
-run the whole suite, saying what will run and roughly how long; run it only on
-their explicit OK, never detached without a way to follow and stop
-it. That question is the person's alone: picking the
-recommendation never answers it. Inside a Master pass no pass starts a whole
-run of its own, the Test pass's measurement included: the person decides when
-one happens, and the Master pass asks once, at its end.
-Outside a Master pass, the Test pass's own measurement before and after its
-work is part of the pass the person asked for.
-Explain every failure; never call one
-pre-existing or environmental: a missing tool or an environment's refusal is
-a defect to fix, reported with what is missing. The report states whether that
-run passed or the person explicitly accepted ending without it, which leaves a
-pass's own run open at its verified step. The report records nothing: a pass's
+Run focused checks while you work. Once the work is complete, run lint and
+the tests covering what it changed in one run. The whole suite runs once, at
+the end, as the pass's final check, without asking. Inside a Master pass only
+its last pass runs it, the Test pass's measurement included.
 [standalone]
-own run is recorded only by its last step, `{passCommand} finish`, once every
-step of that run holds, and no other run is recorded.
+The pass is recorded only by `{passCommand} finish`.
 [host]
-own run is recorded only by its last step, which the host runs once every
-step of that run holds, and no other run is recorded.
+The host runs the final check, and records the pass with its finish.
 [end]
 
-A new test is seen to fail once before it proves anything. A test that locks
-in a protection which already held, the usual result of a security or data
-pass, is no exception: the expected method is to break the product on purpose
-(switch off a resource's ownership check, remove the guard, drop the unique
-key), run the test and see it fail, then revert the break and see the test pass
-again. Revert every such break, with its test seen passing, before the pass
-ends; a break is never committed or left in the tree. See such tests fail in
-one run where they can: several breaks at once, or one revert of a fix for all
-its new tests, as the engineering approach's "Your own test loop" says.
-
-Make every deliberate break with the Genesis `break run` operation: one command
-that copies the working tree as it is, uncommitted and untracked work
-included, to a temporary copy of its own, applies the break there, runs the
-test there and deletes the copy whatever happens, so the working tree other
-agents read and test in never holds a break. Give the test command paths
-relative to the project, since it runs in the copy, and several breaks at once
-as one JSON array. Never break the working tree itself: `break apply` changes
-it, so never use it while other agents read or test in it. A break swaps exact
-text that occurs once; never restore a whole file, since other work may have
-changed it. Before any commit, at the start of a run and when resuming, run
-`break status` and revert with `break revert` every break still applied in the
-working tree.
-
-Nothing else is an ending: not "partial", "for later", "not run here", "worth
-knowing" or a follow-up left unchanged. A pass that runs out of room says what
-it has not covered yet and carries on in its next turn, from its checklist when
-it has one. A check that cannot run is made to run, or becomes a question; a
-broken setup is a question that blocks the pass. When the person said to pick
-the recommendation, pick it, record the choice in the report and finish
-without asking.
-
-The pass decides what it looks for, not what it may fix: fix what you find
-within the scope. In a run over the whole app, almost everything is in scope.
-Only what lies outside it is left unchanged: in a run over
-changes, what those changes neither touch nor cause; another repository; a
-setting only the person can change.
-
-- Open with the ending reached, then list the fixes, the choices made for the
-  person, the questions, and last one short "Outside this scope" list, never
-  mixed in with the fixes.
-- State the method: which parts of the scope you read in full, line by line,
-  and which you only searched or sampled, naming what each search looked for.
-  A search finds only what it was told to look for; code harder to follow than
-  it needs to be, parts grown too big, and logic that does one job in
-  different words show only when the code is read.
-- State the coverage in numbers of the items the pass works through (files,
-  screens, tasks, ways in, waits), for example "41 of 107 files read in full;
-  the rest searched for repeated helpers, unused exports and direct storage
-  calls".
-- Call the run "whole app", "complete" or "full" only when every item in its
-  scope was covered. Until then it is not finished: name what is still to
-  cover and carry on there.
+- Open with the ending reached, then the fixes, the "Decisions taken", the
+  `later.md` items, and last a short "Outside this scope" list.
+- State the method in numbers: how many items of the scope (files, screens,
+  tasks, ways in, waits) were read in full, and which were only searched,
+  naming what each search looked for.
+- Call a run "whole app" or "complete" only when every item of its scope was
+  covered.
+- State whether the whole suite ran and passed.

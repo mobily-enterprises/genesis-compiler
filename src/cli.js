@@ -630,6 +630,9 @@ function writePass({ form, reason }, operands, result) {
   else if (form === 'status') {
     say(result.run ? passStatusLine(result) : `No pass run is open; start one with \`${result.command} start <pass> --whole\`.`);
     if (result.queue) say(queueLine(result.queue));
+    // The one line that says what waits for the person, from the state as it is.
+    const waiting = result.ledger?.waiting ?? [];
+    say(`Waiting for you: ${waiting.length ? waiting.map(({ path: file, reason: why }) => `${file} (${why})`).join(', ') : 'none'}`);
   } else if (form === 'queue' || form === 'queue add') say(queueLine(form === 'queue' ? result.queue : result));
   else if (form === 'queue clear') say('The queue is cleared.');
   else if (form === 'tick') say(`Ticked ${result.ticked.length}${result.already.length ? `, ${result.already.length} already ticked` : ''}${unread()}`);

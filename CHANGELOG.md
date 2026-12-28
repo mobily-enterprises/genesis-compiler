@@ -19,6 +19,12 @@
   `genesis/passes-added.json` and entries without a commit once.
 - An open run stored before this release is converted once when read: a
   proven finding becomes fixed, any other not fixed with its reason.
+- Every session's guidance says: in work the person left running, a question
+  with a recommended answer never stops the work (take it, list it under
+  "Decisions taken", go on); ask only what the agent can't decide or do
+  itself, and carry on; report state only from the tool that owns it, such
+  as `pass status`, never from raw files. `pass status` ends with
+  `Waiting for you: none`, or the files that wait for the person.
 - The pass listing drops `sinceBase`, `warnings` and `unavailable`, and the
   requests written before 1.10.63 ("deeply") are no longer recognised.
 
