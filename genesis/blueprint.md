@@ -363,9 +363,8 @@ pass adds only its lens. The Master pass runs every pass the project offers, or
 the ones a person names, one after another in a fixed order
 (the review first, then the tests, then security, Deslop last), each committed with lint and the tests covering
 its changes passing in one run before the next starts; the whole Verification
-runs once, at the end, as the pass's final check (`pass verify`), without
-asking; inside a Master pass only its last pass runs it, and no pass inside it,
-the Test pass's measurement included, starts a whole run of its own; it is Genesis's queue of passes, so an interrupted Master pass
+runs only when the person asks, and no pass, the Test pass's measurement
+included, runs, offers or asks about a whole run on its own; it is Genesis's queue of passes, so an interrupted Master pass
 continues, gives one combined report, has each pass record itself at its own
 last step and is recorded itself when its last pass finishes,
 and, once one has completed, also runs over the changes since it, each pass
@@ -447,10 +446,11 @@ recommendation hint each, from Genesis instead of naming them, and decides
 itself when to offer one; it offers the runs Genesis lists, sending each run's
 request as written. A pass runs as its own procedure, with Genesis alone: it
 keeps one state of its own (its files and which are read, its findings and the
-steps done), takes its steps in a fixed order (started, read, reviewed, verified,
-finished), and cannot finish until every step is done, whatever its size. Its
-last step records it, in the project's committed pass record, in a commit of
-its own; a queue runs passes one after another in the Master order, and a host
+steps done), takes its steps in a fixed order (started, read, reviewed, finished), and
+cannot finish until every step is done, whatever its size; finishing needs no
+verification. Its last step records it, in the project's committed pass
+record, saying whether the whole Verification held on the finished code or
+focused tests only, in a commit of its own; a queue runs passes one after another in the Master order, and a host
 only hosts the procedure, never standing in for it with a plan of its own. The
 same record can still be written by hand, with one command that can also commit
 the record alone; the listing reports that time, so a host can show

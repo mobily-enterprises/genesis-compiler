@@ -356,17 +356,19 @@ Genesis recognises its own run requests and adds the run's `PASS RUN` scope and
 its `PASS LEDGER` section. Every pass prompt, whatever its
 request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
-run whole only when it covered all of its scope. It never stops to ask, and
-runs the whole Verification once, at the end, as its final check. A pass's own run is its own
+run whole only when it covered all of its scope. It never stops to ask, runs
+lint and the tests covering its changes, and runs the whole Verification only
+when the person asks. A pass's own run is its own
 procedure, `genesis pass` (see [The pass procedure](passes.md#the-pass-procedure)):
 its last step, `genesis pass finish`, records the pass once every step holds on
-the code as it is, and commits the record alone. A host that sets
+the code as it is, with `verified` set or `null` (focused tests only), and
+commits the record alone. A host that sets
 `GENESIS_PASS_COMMAND` has the prompts name its own command instead.
 `genesis passes done <pass...> --commit` records by hand. The pass's next run
 since it starts at the commit it was done at, so the host keeps the record's
 commit apart from later work, as Vibe64's Save does. A host that chains
-passes, as the Master pass does, runs the whole Verification once, after the
-last one. The listing's `master` entry is
+passes, as the Master pass does, runs the whole Verification only when the
+person asks. The listing's `master` entry is
 the Master pass: a host sends its run's `request` for every pass, or its
 `selectedRequest` with the chosen pass titles in place of `{passes}`, and the
 `master-pass` prompt lists the passes and the queue commands that run them in
