@@ -23,11 +23,17 @@ own changes. Follow the printed prompt in this same turn.
 The scope is the one `PASS RUN` states. Without that section: the whole app by
 default (every screen, command and flow a person uses), a named section (every
 screen and flow in it), or your own changes or named commits (the screens and
-flows they create or change). Ask when it is unclear. Keep unrelated
-uncommitted work and the index as they are.
+flows they create or change). When it is unclear, take the likeliest reading.
+Keep unrelated uncommitted work and the index as they are.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
 Without that section, leave the changes uncommitted for review.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 ## List the states first
 
@@ -93,8 +99,8 @@ sanity checks guide's "Tests: time" says.
 
 - Change behaviour only to handle a state or an edge case and to explain a
   refusal. No new feature, no change to a permission, product rule or stored
-  data: a fix that needs one is a question for the person. A larger
-  gap within the scope is fixed like any other.
+  data: a fix that needs one goes under "Outside this scope" with the
+  recommended answer. A larger gap within the scope is fixed like any other.
 - The Stack's quality pass guidance names where states, errors and refusals
   live; follow it.
 - **Fix at the owner.** When the framework blocks a result, report the change

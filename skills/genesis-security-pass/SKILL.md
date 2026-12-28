@@ -23,11 +23,17 @@ their own changes. Follow the printed prompt in this same turn.
 The scope is the one `PASS RUN` states. Without that section: the whole app by
 default (every way in, and every outbound call), a named section (every way
 into it), or your own changes or named commits (the ways in they create or
-change, and the checks those depend on). Ask when it is unclear. Keep
-unrelated uncommitted work and the index as they are.
+change, and the checks those depend on). When it is unclear, take the likeliest
+reading. Keep unrelated uncommitted work and the index as they are.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
 Without that section, leave the changes uncommitted for review.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 ## Map the ways in first
 
@@ -143,17 +149,18 @@ declared but not enforced is a finding.
 ## Boundaries
 
 - **Never weaken a protection to make something pass.** When a protection
-  blocks something the person needs, explain the conflict and let them decide.
+  blocks something the person needs, keep the protection and explain the
+  conflict under "Decisions taken".
 - Change how the software checks, refuses, escapes, keeps secrets and runs in
-  production; add no feature. When who may do what is unclear, ask, and keep
-  the stricter behavior meanwhile.
+  production; add no feature. When who may do what is unclear, keep the
+  stricter behavior and list it under "Decisions taken".
 - Attack only copies the run controls. Never probe a production deployment, a
   real account or another party's service, and never send real email,
   messages or payments.
-- **Report what it can't fix.** A product decision is a question for the
-  person, with a recommended answer. A secret to replace at its issuer, a
-  hosting setting and a vulnerable dependency with no fix go under "Outside
-  this scope", each with what it needs and who must act.
+- **Report what it can't fix.** A product decision, a secret to replace at its
+  issuer, a hosting setting and a vulnerable dependency with no fix go under
+  "Outside this scope", each with the recommended answer, what it needs and
+  who must act.
 - **Fix at the owner.** When the framework blocks a fix, report the change it
   needs under "Outside this scope" instead of working around it.
 - The Stack's security pass guidance names where its technology decides

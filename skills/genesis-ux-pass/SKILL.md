@@ -22,13 +22,20 @@ request for a section, commits or their own changes. Follow the printed prompt
 in this same turn.
 
 The scope is the one `PASS RUN` states. Without that section: the whole app by
-default (every main task, from where its people start to done), a named
-section (every task that runs through it), or your own changes or named
-commits (the tasks they create or change, each walked from its start). Ask
-when it is unclear. Keep unrelated uncommitted work and the index as they are.
+default (every main task, from where its people start to done), a named section
+(every task that runs through it), or your own changes or named commits (the
+tasks they create or change, each walked from its start). When it is unclear,
+take the likeliest reading. Keep unrelated uncommitted work and the index as
+they are.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
 Without that section, leave the changes uncommitted for review.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 ## Know the people and their tasks
 
@@ -132,9 +139,8 @@ or recording you take.
 
 - **The path changes, the product doesn't.** Change steps, words, defaults,
   order and placement; no new feature and no change to a permission, product
-  rule, price, limit or stored data. A missing feature, a rule that makes a
-  task long, or a choice only the person can make
-  is a question for the person, with a recommended answer.
+  rule, price, limit or stored data. A missing feature or a rule that makes a
+  task long goes under "Outside this scope" with the recommended answer.
 - **Never trade safety for a step.** Never remove a permission check, a
   validation, the confirmation of an irreversible action or a second factor.
 - How screens look belongs to the UI and identity passes; states, edge cases

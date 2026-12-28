@@ -33,11 +33,18 @@ The scope is the one `PASS RUN` states. Without that section:
   commits.
 
 A narrower scope in an app with no identity yet still needs the foundation
-(steps 1 and 2 below): build it, and list the rest of the app, which does not
-have the identity yet, under "Outside this scope".
+(steps 1 and 2 below): build it, and
+list the rest of the app, which does not have the identity yet, under "Outside
+this scope".
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
 Without that section, leave the changes uncommitted for review.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 ## Study the software first
 
@@ -175,8 +182,8 @@ given. Keep it small: one art component, one colour module, motifs as data.
 ## Report
 
 The scope, the look spec (style option, seed, content kinds and motifs), what
-changed, the contrast figures, the screenshots taken, the checks run, and what
-lies outside this scope.
+changed, the contrast figures, the screenshots taken, the checks run, and
+what lies outside this scope.
 
 ## Checklist items
 

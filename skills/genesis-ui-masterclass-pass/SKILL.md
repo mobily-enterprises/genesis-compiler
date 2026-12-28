@@ -9,8 +9,7 @@ Make the app an absolute masterclass of its design system and immaculate UX.
 Treat the current UI as a disaster zone. Fix absolutely everything, every
 screen, including every screen that is generated or assembled from shared
 parts, whatever content it is showing. Do it as one run of its own, carried
-through its every step to completion, with no questions unless absolutely
-necessary.
+through its every step to completion, with no questions.
 
 This is the UI pass's deep, expensive big brother: a whole-app rebuild of the
 UI and UX to the design system's own standard. It is rare, long and costly, so
@@ -44,8 +43,14 @@ The scope is the one `PASS RUN` states. Without that section:
 - **The changes.** Your own changes or named commits: every screen they create
   or touch, and the shared parts they use.
 
-Ask when it is unclear. Work through the scope as `PASS LEDGER` says; it holds
-the whole procedure.
+When it is unclear, take the likeliest reading. Work through the scope as `PASS
+LEDGER` says; it holds the whole procedure.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 ## The standard
 
@@ -57,8 +62,8 @@ every document it names completely before writing the rubric.
 Without Stack UI masterclass pass guidance, take the design system the project
 already uses, its official guidelines and its UI framework's documentation, as
 the UI pass does; do not invent a design system or values. Cite each value from
-its source. With no design system at all, ask the person which to adopt,
-recommending the one the project's UI framework is built for, before starting.
+its source. With no design system at all, adopt the one the project's UI
+framework is built for, and list it under "Decisions taken".
 
 ### The order of authority
 
@@ -125,7 +130,7 @@ customer/user configuration. Put this rule in the rubric and both briefs.
   every finding between rounds, then run a brand-new pair. Repeat until zero.
 
 Where the host cannot start fresh agents, the pass cannot give its tick: say so
-before the run starts, as a question for the person.
+in the report, and put it in `later.md`.
 
 ## The checklist (one run)
 
@@ -228,11 +233,11 @@ The Stack guidance gives the design system's own values for each of these.
 - **Helpers:** Use the strongest model for every helper, the experts included;
   don't limit quota.
 - **Questions:** asking for this pass is the person saying to pick the
-  recommendation, so ask no questions unless absolutely necessary: take the
-  recommended option, record every choice with its time and reason in a
-  decision ledger kept with the checklist, and present the ledger at the end.
+  recommendation, so ask no questions: take the recommended option, record
+  every choice with its time and reason in a decision ledger kept with the
+  checklist, and present the ledger at the end, under "Decisions taken".
   Flag anything that changes behaviour (for example a new notification)
-  clearly in the ledger. The whole-suite question stays the person's.
+  clearly in the ledger.
 - **Progress:** keep the checklist's progress notes current (done, running, each
   commit, each decision), so the work can continue after any interruption.
 - **These rules last:** put these working rules in long-term memory, where the
@@ -245,7 +250,7 @@ The Stack guidance gives the design system's own values for each of these.
 
 - **The look and the path change, the product doesn't.** Keep behaviour,
   permissions, data and customer/user configuration; a missing feature or a
-  product rule that makes a job long is a question for the person, with a
+  product rule that makes a job long goes under "Outside this scope" with the
   recommended answer, recorded in the ledger. Never remove a permission check,
   a validation or the confirmation of an irreversible action to save a step.
 - **Fix at the owner.** When the framework or the design system's own

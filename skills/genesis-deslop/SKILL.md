@@ -17,9 +17,9 @@ Follow the configured Collaboration approach for user-facing updates.
 If the task already holds `GENESIS CONTEXT` whose task is `deslop`, follow
 it. Otherwise run the Genesis `prompt --task deslop` operation once: with no
 request for a bare `Deslop`, `Deslop the whole app.` for the whole app, or,
-when the user names a count, commit or range, pass that exact request as one
-safely quoted argument. Follow the printed prompt in this same turn; do not
-generate it again.
+when the user names a count, commit or range,
+pass that exact request as one safely quoted argument. Follow the printed
+prompt in this same turn; do not generate it again.
 
 The scope is the one `PASS RUN` states; a prompt printed by a pass's review
 step covers that run's whole diff. Otherwise:
@@ -29,10 +29,10 @@ step covers that run's whole diff. Otherwise:
   new untracked files, and already-committed task changes. Tell them apart by
   task and edit history, confirmed against the diffs; neither the dirty diff,
   the latest commit nor a Git author proves ownership. Preserve changes by the
-  user or other agents, including edits in the
-  same files. If ownership cannot be established, ask. With no changes of your
-  own, report that there is nothing to
-  deslop.
+  user or other agents, including edits in the same files. If ownership cannot
+  be established, clean only what is clearly yours and list the rest under
+  "Decisions taken". With no changes of your own, report that there is
+  nothing to deslop.
 - An explicit commit, count or range takes precedence over that default,
   regardless of who authored it. "The last commit" is `HEAD` against its first
   parent; "the last N commits" is the net surviving change from the first
@@ -44,9 +44,16 @@ step covers that run's whole diff. Otherwise:
   changed. Work through it as `PASS LEDGER` says, its files shared along the
   Program's subsystem map.
 
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
+
 A dirty worktree is allowed. Preserve the
 existing index and unrelated work; never stage, stash or discard to clean up.
-Ask about overlapping edits you cannot separate safely.
+Leave overlapping edits you cannot separate safely, and list them under
+"Decisions taken".
 
 ## What to clean
 

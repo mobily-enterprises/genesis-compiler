@@ -27,11 +27,17 @@ The scope is the one `PASS RUN` states; a prompt printed by a pass's review
 step covers that run's whole diff, and its `PASS REVIEW` section says what to
 check. Otherwise: the work as it stands (Blueprint, code and Program, and the
 tests of what changed) by default, or a named section, commits or the current
-changes with their tests. Ask when it is unclear. Keep unrelated uncommitted
-work and the index as they are.
+changes with their tests. When it is unclear, take the likeliest reading. Keep
+unrelated uncommitted work and the index as they are.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
 Without that section, leave the changes uncommitted for review.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 ## Fixing
 

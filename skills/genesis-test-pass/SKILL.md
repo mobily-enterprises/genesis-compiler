@@ -26,21 +26,30 @@ The scope is the one `PASS RUN` states. Without that section: the whole app by
 default (every part of the suite, every test file and helper, fixtures, the
 scripts, configuration and continuous integration that run them, and all
 guidance on tests), a named section (its tests, the behavior they prove and the
-harness they use), or your own changes or named commits. Ask when it is
-unclear. Keep unrelated uncommitted work and the index as they are.
+harness they use), or your own changes or named commits. When it is unclear,
+take the likeliest reading. Keep unrelated uncommitted work and the index as
+they are.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
 Without that section, leave the changes uncommitted for review.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 The review judges the work against what the software should do; this pass
 judges the suite.
 
 ## Read first
 
-The engineering approach's "Your own test loop" and its rules on tests, and the
-"Tests: …", "Failing tests are bugs", "Refactors keep behavior" and "Data:
-loading a dataset" sections of
-`.agents/skills/genesis-project/references/sanity-checks.md`.
+The engineering approach's "Your own test loop" and its rules on tests, and
+these sections of `.agents/skills/genesis-project/references/sanity-checks.md`:
+"Refactors keep behavior", "Failing tests are bugs", "Tests: time", "Tests:
+time limits", "Tests: your own loop", "Tests: scripts leave where the tests are
+to the runner", "Tests: each owns what it uses", "Tests: nothing hangs or
+lingers", "Tests that prove behavior" and "Data: loading a dataset".
 
 The Stack's test pass guidance names its runner and test budget, test
 databases and snapshot, browser harness, migration history check and
@@ -219,8 +228,8 @@ Never raise a limit, add retries, or shrink data or coverage to get faster.
 ## Boundaries
 
 - **Never weaken anything to pass or to get faster.** When a better suite needs
-  a trade (less coverage, a slow check moved out of the main run), explain it
-  and let the person decide.
+  a trade (less coverage, a slow check moved out of the main run), make no
+  trade: list it under "Outside this scope" with the recommended answer.
 - Change the tests, harness, scripts, configuration and guidance, never what
   the software does. A product defect a test exposes is a fix of its own, with
   its own test.

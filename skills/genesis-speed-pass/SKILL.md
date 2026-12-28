@@ -24,8 +24,8 @@ The scope is the one `PASS RUN` states. Without that section: the whole app by
 default (every screen and command people open, their main actions, and every
 route, job and process), a named section (its screens and server paths), or
 your own changes or named commits (what they create or change, and what they
-made slower). Ask when it is unclear. Keep unrelated uncommitted work and the
-index as they are.
+made slower). When it is unclear, take the likeliest reading. Keep unrelated
+uncommitted work and the index as they are.
 
 The test suite's time is not this pass's: the Test pass owns it
 (`.agents/skills/genesis-test-pass/SKILL.md`), starting from one whole run of
@@ -34,6 +34,12 @@ scope", naming the Test pass.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
 Without that section, leave the changes uncommitted for review.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 ## Measure first
 
@@ -120,7 +126,8 @@ For each wait:
 
 - **Never weaken anything to get faster.** No skipped test, dropped assertion,
   loosened check, stale data where fresh is needed, or dropped work. When the
-  wanted speed needs a trade, explain it and let the person decide.
+  wanted speed needs a trade, keep the work and list the trade under
+  "Outside this scope" with the recommended answer.
 - Change how the software spends time, never what it does.
 - Measure only on copies the run controls, never a development or production
   database, a production deployment or another party's service. Stay within
@@ -128,9 +135,9 @@ For each wait:
 - **Fix at the owner.** When the framework or a library causes the slowness,
   report the change it needs under "Outside this scope" instead of working
   around it.
-- **Report what it can't fix.** A product decision is a question for the
-  person, with a recommended answer; a slow outside service or a hosting limit
-  goes under "Outside this scope" with its numbers and who must act.
+- **Report what it can't fix.** A product decision, a slow outside service or
+  a hosting limit goes under "Outside this scope" with the recommended answer,
+  its numbers and who must act.
 - The Stack's speed pass guidance names how its build splits code, its request
   patterns and how to time its server; follow it.
 - Do not edit `.genesis/`, Git metadata, dependency folders, generated output,

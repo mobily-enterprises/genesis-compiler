@@ -32,11 +32,17 @@ The scope is the one `PASS RUN` states. Without that section:
 - **The whole app.** Every screen of the project's own source, shell and
   navigation included; never generated output, vendored UI or dependencies.
 
-Ask when it is unclear. Keep unrelated uncommitted work and the index as they
-are.
+When it is unclear, take the likeliest reading. Keep unrelated uncommitted work
+and the index as they are.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
 Without that section, leave the changes uncommitted for review.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 ## The design authority
 
@@ -64,17 +70,16 @@ documentation; do not invent one.
   one control and an ad-hoc spinner on another.
 - **Quote the rule.** Before saying a choice was kept or made because the
   project's rules require it, quote the rule and where it lives. When two rules
-  seem to conflict, quote both and
-  ask the person which holds, recommending one, instead of quietly choosing
-  one.
+  seem to conflict, quote both, follow the one you recommend, and list the
+  choice under "Decisions taken".
 
 ## Check it
 
 Run the conformance checks the Stack guidance names until they pass. Take
-screenshots of every affected screen at the shared screenshot widths and
-themes the SCREENSHOTS section names, each in the app's screen list, and open
-every one `shots changed` lists: after the pass for your changes, before and
-after for a section or the whole app.
+screenshots of every affected screen
+at the shared screenshot widths and themes the SCREENSHOTS section names, each
+in the app's screen list, and open every one `shots changed` lists: after the
+pass for your changes, before and after for a section or the whole app.
 
 ## Boundaries
 

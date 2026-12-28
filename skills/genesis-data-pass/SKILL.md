@@ -23,17 +23,25 @@ the printed prompt in this same turn.
 The scope is the one `PASS RUN` states. Without that section: the whole app by
 default (every store and every path that reads or writes it), a named section
 (its stores and every path through them), or your own changes or named commits.
-Ask when it is unclear. Keep unrelated uncommitted work and the index as they
-are.
+When it is unclear, take the likeliest reading. Keep unrelated uncommitted work
+and the index as they are.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
 Without that section, leave the changes uncommitted for review.
 
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
+
 ## Map the data first
 
 Read the engineering approach's rules on query counts and realistic tests, and
-the "Data: …" and "Inputs and access" sections of
-`.agents/skills/genesis-project/references/sanity-checks.md`.
+these sections of `.agents/skills/genesis-project/references/sanity-checks.md`:
+"Data: one owner per table", "Data: one source for each fact", "Data: loading a
+dataset", "Data: each read asks for the rows it uses", "Data: batches and
+background work", "Data: two changes at once" and "Inputs and access".
 
 Then list each table, collection or store with its one owner
 (`genesis/subsystems.md`), who reads and writes it, its constraints and its
@@ -54,21 +62,23 @@ captured statements. These counts are the report's before and after.
 2. **The query narrows.** Filters, sorts, limits, existence checks and counts
    run in the query, not in code over returned rows. A list that can grow is
    paged; a capped read is never used as if complete.
-3. **Every constraint enforced and tried.** Each rule the data keeps (required,
+3. **Every constraint enforced, and each one tried.** Each rule the data keeps (required,
    unique, unique within an owner, a reference, an allowed range or set) is
    enforced by the store where it can be, by the owner otherwise, and a test
    sends a value that breaks it and sees it refused with a message the person
    can act on. Before adding a constraint, count the rows that break it; never
-   rewrite them to fit: ask the person.
+   rewrite them to fit: list them under "Outside this scope" with what the data
+   should say.
 4. **Safe migrations.** Each change is a new migration; one that has run
    anywhere is never edited. Prefer add, backfill in bounded chunks, then
    constrain or switch, and remove the old shape later. Know each step's locks
    at the real size and use online forms for large tables. A step that cannot
-   be undone or may lose data needs the person's agreement. Run it on a copy at
+   be undone or may lose data is not run: list it under "Outside this scope".
+   Run each migration on a copy at
    realistic size, and keep replaying the full history from empty.
 5. **Indexes for the filters the app runs.** Each captured filter, sort and
    join gets an index with its columns in the query's order, seen used in the
-   query plan. No speculative index; remove one only when nothing uses it.
+   query plan. Add no speculative index; remove one only when nothing uses it.
 6. **Tests at realistic sizes.** Each list, batch and write path keeps a test
    comparing its count at a few rows and at a realistic number, never a tuned
    ceiling; each constraint keeps the test that trips it; each owner keeps a
@@ -78,7 +88,8 @@ captured statements. These counts are the report's before and after.
 
 - Change how data is read, written, constrained and indexed, never what it
   means: no product rule change, no dropped column or row, no data rewritten
-  without the person's agreement.
+  in the pass. A fix that needs a missing feature goes under "Outside this
+  scope".
 - The Stack's data pass guidance names the owner layer, query counter,
   migration mechanics and database differences; follow it.
 - **Fix at the owner.** When the framework or a library blocks a correct query,
