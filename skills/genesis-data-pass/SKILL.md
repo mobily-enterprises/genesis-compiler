@@ -6,171 +6,110 @@ description: Make a project's data hold up at real sizes through an explicitly r
 # Genesis data pass
 
 Make the software's data access correct and affordable at the sizes it will
-really hold, and prove it with counts. A data pass is explicit: never run it
-merely because implementation finished.
+really hold, and show it with counts. Run it only when asked.
 
 Run Genesis operations as the "Run Genesis commands" section of
-`.agents/skills/genesis-project/SKILL.md` says, resolving the invocation once,
-before the first one.
+`.agents/skills/genesis-project/SKILL.md` says.
+Follow the configured Collaboration approach for user-facing updates.
 
-Follow the configured Collaboration approach for user-facing updates, including
-its technical depth and response length. Report concrete progress,
-findings, or blockers; do not announce that you are following guidance.
+## Start
 
-## Load the effective project instructions once
+If the task already holds `GENESIS CONTEXT` whose task is `data-pass`, follow
+it. Otherwise run the Genesis `prompt --task data-pass` operation once: with no
+request for a bare `Data pass`, `Data pass the whole app.` for the whole app,
+or the user's exact request for a section, commits or their own changes. Follow
+the printed prompt in this same turn.
 
-A data pass request may arrive as a complete Genesis-generated prompt or as a
-direct request such as `Data pass` or `Data pass the Orders section`.
+The scope is the one `PASS RUN` states. Without that section: the whole app by
+default (every store and every path that reads or writes it), a named section
+(its stores and every path through them), or your own changes or named commits.
+When it is unclear, take the likeliest reading. Keep unrelated uncommitted work
+and the index as they are.
 
-If the current task already contains `GENESIS CONTEXT` whose task is
-`data-pass`, continue with it directly. Do not generate another prompt.
+Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
+Without that section, leave the changes uncommitted for review.
 
-Otherwise, before resolving scope, run the Genesis `prompt --task data-pass`
-operation once using the invocation rule above. For a bare `Data pass` request,
-pass no request argument. When the user names a section, commits or your own
-changes, pass that exact request as one safely quoted argument. Treat the
-printed prompt as the instructions for this same turn; do not dispatch it to
-another agent and do not generate it again. This step composes the selected
-Stack's data pass guidance and any project customization with the portable
-contract below.
-
-When the user asks for this pass or for the whole app, pass the pass's
-request, `Data pass the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `PASS LEDGER` sections.
-
-## Resolve the scope
-
-Inspect `git status --short` and the staged and unstaged diffs before editing.
-A dirty worktree is allowed. Preserve the existing index and unrelated work; do
-not stage, stash, commit, or discard changes as a prerequisite.
-
-When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since a commit, judged against the whole
-app: since its last completed run, since the last completed Master pass, or
-since a commit the request names) or a run over the changes since a base commit
-the request names, and its scope is the one that section states, whatever the
-defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
-section; follow it with "Pass ledger" below.
-
-- **The whole app (default).** Every table, collection or store, and every
-  path that reads or writes them.
-- **A section.** A named area (a module, a subsystem, a set of tables): its
-  stores and every path through them, touched or not.
-- **The changes.** Your own changes for the current task, or explicit commits,
-  established and resolved as for Deslop: the stores and paths they create or
-  change.
-
-If the scope is ambiguous, ask which section or changes.
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
 ## Map the data first
 
 Read the engineering approach's rules on query counts and realistic tests, and
-these sections of the sanity checks guide
-(`.agents/skills/genesis-project/references/sanity-checks.md`): "Never do
-these", "Data: one owner per table", "Data: one source for each fact", "Data:
-loading a dataset", "Data: each read asks for the rows it uses", "Data: batches
-and background work", "Data: two changes at once" and "Inputs and access". They
-describe what good looks like; this pass applies them across the whole scope
-and fixes what they find.
+these sections of `.agents/skills/genesis-project/references/sanity-checks.md`:
+"Data: one owner per table", "Data: one source for each fact", "Data: loading a
+dataset", "Data: each read asks for the rows it uses", "Data: batches and
+background work", "Data: two changes at once" and "Inputs and access".
 
-Then list, for the scope: each table, collection or store with its one owner
-(`genesis/subsystems.md` records data ownership), who reads and writes it, its
-constraints and its indexes; and each list, batch, write and background path
-with the filters, sorts and joins it runs. A query, a constraint or an index
-can only be judged against the data it serves.
+Then list each table, collection or store with its one owner
+(`genesis/subsystems.md`), who reads and writes it, its constraints and its
+indexes; and each list, batch, write and background path with the filters,
+sorts and joins it runs.
 
 ## Measure before changing
 
-Seed realistic sizes in a test database: hundreds of rows in each list, long
-histories per person, and more rows than any cap. Never use a development or
-production database. Count each path's queries or storage calls at a few rows
-and at the realistic size, and keep the statements captured. A handful of rows
-hides per-row work, and these counts are the figures the report compares.
+In a test database, never a development or production one, seed realistic
+sizes: hundreds of rows per list, long histories, more rows than any cap. Count
+each path's queries at a few rows and at the realistic size, and keep the
+captured statements. These counts are the report's before and after.
 
-## Apply the data contract
+## What to fix
 
-1. **Counts follow the rows read.** Fix each path whose count grows with the
-   rows or with a person's history, as "Data: loading a dataset" describes:
-   related rows in one batch per related table, and no lookup, single-record
-   read or access check inside a loop.
-2. **The query narrows.** Move each filter, sort, limit, existence check and
-   count that code applies to returned rows into the query, as "Data: each read
-   asks for the rows it uses" describes; a list that can grow is paged, and a
-   capped read is never used as if complete.
-3. **Every constraint enforced, and each one tried.** Every rule the data must
-   keep (required, unique, unique within an owner, a reference to another row,
-   an allowed range or set) is enforced by the store where it can express it,
-   and by the data's owner otherwise. A test sends one value that breaks each
-   and sees it refused, with a message the person can act on. Before adding a
-   constraint, count the existing rows that break it; never delete or rewrite
-   them to make it fit: ask the person what the data should say.
+1. **Counts follow the rows read.** No lookup, single-record read or access
+   check inside a loop: related rows load in one batch per table.
+2. **The query narrows.** Filters, sorts, limits, existence checks and counts
+   run in the query, not in code over returned rows. A list that can grow is
+   paged; a capped read is never used as if complete.
+3. **Every constraint enforced, and each one tried.** Each rule the data keeps (required,
+   unique, unique within an owner, a reference, an allowed range or set) is
+   enforced by the store where it can be, by the owner otherwise, and a test
+   sends a value that breaks it and sees it refused with a message the person
+   can act on. Before adding a constraint, count the rows that break it; never
+   rewrite them to fit: list them under "Outside this scope" with what the data
+   should say.
 4. **Safe migrations.** Each change is a new migration; one that has run
-   anywhere is never edited. Prefer additive steps: add, backfill in bounded
-   chunks, then constrain or switch over, and remove the old shape in a later
-   change. Know how long each step holds its locks at the real size, and use
-   the database's online forms for large tables. A step that cannot be undone,
-   or that may lose data, needs the person's agreement first. Run the migration
-   on a copy at realistic size, and keep replaying the full history from empty
-   as its own check.
-5. **Indexes for the filters the app really runs.** From the captured
-   statements, list each filter, sort and join, and give each one an index that
-   serves it, its columns in the order the query uses them; index the columns
-   that reference other rows when the app filters or joins by them. Read the
-   query plan to see each index used. Add no speculative index: each one slows
-   every write and takes space. Remove an index only when you can show nothing
-   uses it.
+   anywhere is never edited. Prefer add, backfill in bounded chunks, then
+   constrain or switch, and remove the old shape later. Know each step's locks
+   at the real size and use online forms for large tables. A step that cannot
+   be undone or may lose data is not run: list it under "Outside this scope".
+   Run each migration on a copy at
+   realistic size, and keep replaying the full history from empty.
+5. **Indexes for the filters the app runs.** Each captured filter, sort and
+   join gets an index with its columns in the query's order, seen used in the
+   query plan. Add no speculative index; remove one only when nothing uses it.
 6. **Tests at realistic sizes.** Each list, batch and write path keeps a test
-   comparing its count at a few rows and at a realistic number, never a fixed
-   ceiling tuned until it passes; each constraint keeps the test that trips it;
-   each owner keeps a test that another owner's rows stay unseen and unchanged.
+   comparing its count at a few rows and at a realistic number, never a tuned
+   ceiling; each constraint keeps the test that trips it; each owner keeps a
+   test that other owners' rows stay unseen and unchanged.
 
 ## Boundaries
 
-- The pass changes how data is read, written, constrained and indexed, never
-  what it means: no product rule change, no dropped column or row, and no data
-  rewritten without the person's agreement. A fix that needs a missing feature
-  is a question for the person.
-- Tests and measurements use test databases the run creates and drops; never a
-  development or production database or its configuration.
-- The selected Stack's data pass guidance names its owner layer, its query
-  counter, its migration mechanics and what differs between databases; follow
-  it.
-- **Fix at the owner.** When the framework or a library blocks a correct
-  query, report the exact change it needs under "Outside this scope" instead of
-  working around it in the app.
-- Do not edit `.genesis/`, Git metadata, dependency directories, generated
-  build output, retained migration history (add new migrations instead), or
-  external resources.
+- Change how data is read, written, constrained and indexed, never what it
+  means: no product rule change, no dropped column or row, no data rewritten
+  in the pass. A fix that needs a missing feature goes under "Outside this
+  scope".
+- The Stack's data pass guidance names the owner layer, query counter,
+  migration mechanics and database differences; follow it.
+- **Fix at the owner.** When the framework or a library blocks a correct query,
+  report the change it needs under "Outside this scope" instead of working
+  around it.
+- Do not edit `.genesis/`, Git metadata, dependency folders, generated output,
+  retained migrations or external resources.
 
-Leave the pass as ordinary uncommitted work for review and a later normal
-commit. Never amend or rewrite selected commits. Summarize the resolved scope,
-the data map, each path's counts before and after at both sizes, the
-constraints added with the test that trips each, the migrations with their lock
-and time notes, the indexes with the query each serves and the plan that uses
-it, the tests added, files changed, checks actually run, and what lies outside
-this scope. End the report with one line: how many test runs the pass made,
-their total time and its longest single run.
+## Report
 
-The pass records itself only with its own last step: it ends with its report,
-and it is finished once the Genesis `pass finish` operation records it, when
-every step its `PASS LEDGER` names holds; a run without that section is never
-recorded. The whole suite runs once, at the end, only with the person's OK, as
-`PASS REPORT` says; until the end, run focused checks only. Work as the
-engineering approach's "Your own test loop" says: fix in groups, run the narrow
-files that cover each group once, then lint, the tests covering the pass's
-changes and the database tests in one run, and leave the full run to the pass's
-end.
+The scope, the data map, each path's counts before and after at both sizes, the
+constraints with the test that trips each, the migrations with lock and time
+notes, the indexes with the query each serves, the tests added, the checks run,
+and what lies outside this scope.
 
-Break the product on purpose only through the Genesis `break` operation, as
-`PASS REPORT` says.
+## Checklist items
 
-## Pass ledger
+Add to the `PASS LEDGER` checklist:
 
-When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
-reads, what counts as read, the ledger, evidence, commits and report for every
-pass. This pass adds to the checklist these items:
-
-- every store or table, every query path with its counts at a few rows and at
-  a realistic size, and every migration, constraint and index;
+- every store, every query path with its counts at a few rows and at a
+  realistic size, and every migration, constraint and index;
 - the cross-subsystem item: a store read or written by more than one owner,
   and the same query written in several places.

@@ -6,140 +6,97 @@ description: Give software a visual identity of its own (one seed colour, artwor
 # Genesis identity pass
 
 Give the software a look of its own, drawn in code, so it reads as designed
-rather than as a default template. An identity pass is explicit: never run it
-merely because implementation finished. It decides the look once, so it runs
-only when a person asks for it by name: once a first working version exists,
-and again only for a rebrand or a big new area, named as its scope. It is never
-run after a plan, and a Master pass runs it only when its request names it.
+rather than as a default template. It decides the look once, so it runs only
+when a person asks for it by name: after a first working version, then for a
+rebrand or a big new area.
 
 Run Genesis operations as the "Run Genesis commands" section of
-`.agents/skills/genesis-project/SKILL.md` says, resolving the invocation once,
-before the first one.
+`.agents/skills/genesis-project/SKILL.md` says.
+Follow the configured Collaboration approach for user-facing updates.
 
-Follow the configured Collaboration approach for user-facing updates, including
-its technical depth and response length. Report concrete progress,
-findings, or blockers; do not announce that you are following guidance.
+## Start
 
-## Load the effective project instructions once
+If the task already holds `GENESIS CONTEXT` whose task is `identity-pass`,
+follow it. Otherwise run the Genesis `prompt --task identity-pass` operation
+once: with no request for a bare request, `Give the whole app its visual
+identity.` for the whole app, or the user's exact request for a section,
+commits or their own changes. Follow the printed prompt in this same turn.
 
-An identity pass request may arrive as a complete Genesis-generated prompt or
-as a direct request such as `Give the app its visual identity`.
+The scope is the one `PASS RUN` states. Without that section:
 
-If the current task already contains `GENESIS CONTEXT` whose task is
-`identity-pass`, continue with it directly. Do not generate another prompt.
-
-Otherwise, before resolving scope, run the Genesis `prompt --task identity-pass`
-operation once using the invocation rule above. For a bare request, pass no
-request argument. When the user names a section, commits or your own changes,
-pass that exact request as one safely quoted argument. Treat the printed prompt
-as the instructions for this same turn; do not dispatch it to another agent and
-do not generate it again. This step composes the selected Stack's identity pass
-guidance and any project customization with the portable contract below.
-
-When the user asks for this pass or for the whole app, pass the pass's
-request, `Give the whole app its visual identity.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `PASS LEDGER` sections.
-
-## Resolve the scope
-
-Inspect `git status --short` and the staged and unstaged diffs before editing.
-A dirty worktree is allowed. Preserve the existing index and unrelated work; do
-not stage, stash, commit, or discard changes as a prerequisite.
-
-When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since a commit, judged against the whole
-app: since its last completed run, since the last completed Master pass, or
-since a commit the request names), and its scope is the one that section
-states, whatever the defaults below say. Each of the pass's own runs also has a
-`PASS LEDGER` section; follow it with "Pass ledger" below. This pass has no run
-over a base commit a host chooses.
-
-- **The whole app (default).** Every screen or view a person sees, the shell,
-  sign-in, the loading screen, the logo and the icons. An identity is
-  app-wide, so this is the scope when none is stated.
-- **A section.** A named area (a module, a route subtree, a set of screens):
-  it receives the app's existing identity, such as art for a new kind of
-  content and its empty states.
-- **The changes.** Your own changes for the current task, or explicit commits,
-  established and resolved as for Deslop: the screens they add or change
-  receive the existing identity.
+- **The whole app (default).** Every screen, the shell, sign-in, the loading
+  screen, the logo and the icons.
+- **A section.** A named area: it receives the app's existing identity, such
+  as art for a new kind of content and its empty states.
+- **The changes.** Your own changes or named commits: the screens they add or
+  change receive the existing identity. Never amend or rewrite selected
+  commits.
 
 A narrower scope in an app with no identity yet still needs the foundation
-(the seed, the colour module and the logo, steps 1 and 2 below): build it, and
+(steps 1 and 2 below): build it, and
 list the rest of the app, which does not have the identity yet, under "Outside
 this scope".
 
+Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
+Without that section, leave the changes uncommitted for review.
+
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
+
 ## Study the software first
 
-Before drawing anything, run the software and look at its screens, and read the
-Blueprint. Write a short look spec, a few lines kept for the report:
-
-- what the software is for, who uses it, and the tone that suits it;
-- its **content kinds**: the categories people browse, pick or make (recipes
-  by course, workouts by type, books by genre, levels by world). Take them
-  from the data the software already has; do not invent a taxonomy the
-  product lacks. Art that follows the categories helps people recognise an
-  item at a glance;
-- the **style option** below that fits, with the reason, and the seed colour.
+Run the software, look at its screens and read the Blueprint. Write a short
+look spec for the report: what the software is for, who uses it and the tone
+that suits it; its **content kinds**, the categories people browse, pick or
+make, taken from the data it already has (never an invented taxonomy); and the
+style option that fits, with the reason, and the seed colour.
 
 ## Choose a style option
 
-The look is a choice, not a fixed recipe. Pick the option that fits, or the one
-the person or the project already uses:
-
 - **Calm interface, energetic artwork.** The default for content apps, where
   people browse, pick or make items. Interface surfaces stay quiet and the
-  generated artwork carries the colour and the energy, so the content stays at
-  the centre and the interface stays readable in both schemes.
-- **Quiet tool.** For work tools, dashboards, administration and developer
-  tools, and command-line programs. The identity lives in the seed colour, the
-  logo, the type and the empty states, with little or no artwork in lists,
-  where density and quick scanning matter more.
-- **The project's own brand.** When the project already has brand colours, a
-  logo or a style guide, follow them: the brand colour becomes the seed and its
-  other colours become named roles. Never redraw a brand's own logo.
+  artwork carries the colour and energy.
+- **Quiet tool.** For work tools, dashboards, administration, developer tools
+  and command-line programs. The identity lives in the seed colour, the logo,
+  the type and the empty states, with little or no artwork in lists.
+- **The project's own brand.** Existing brand colours, logo or style guide:
+  the brand colour becomes the seed, its other colours named roles. Never
+  redraw a brand's own logo.
 
-Games and other expressive software usually have an art direction already. The
-pass then brings the same discipline to it (one source for its colours, seeded
-variation, contrast, reduced motion) instead of replacing it.
+A game or other expressive software with an art direction keeps it; the pass
+brings one source for its colours, seeded variation, contrast and reduced
+motion.
 
 ## Build the identity
 
-Draw everything in code when possible: no stock photos, no downloaded images,
-and no new dependency for drawing. Drawn art scales, follows the palette, costs
-little, works offline and carries no licence risk. Artwork the person supplies,
-and a brand's own files, are used as given. Keep the code small and direct, as
-the engineering approach asks: one art component, one colour module, motifs as
-data.
+Draw everything in code: no stock photos, downloaded images or new drawing
+dependency. Artwork the person supplies and a brand's own files are used as
+given. Keep it small: one art component, one colour module, motifs as data.
 
-1. **One seed colour.** Generate the interface's colour schemes (light and
-   dark, where the platform has both) from one seed through the technology's
-   own theme mechanism, never by picking each colour by hand: one decision
-   keeps every role consistent, and both schemes follow when it changes. A
-   deep, slightly cool seed usually keeps its character in both schemes.
-   Colour roles the software needs of its own, such as one per content kind,
-   are named theme colours harmonised toward the seed, each with the roles for
-   writing on it and for a container, working in both schemes.
+1. **One seed colour.** Generate the light and dark schemes from one seed
+   through the technology's own theme mechanism, never colour by colour. A
+   deep, slightly cool seed usually holds up in both. Colours the software
+   needs of its own, such as one per content kind, are named theme colours
+   harmonised toward the seed, each with its on-colour and container roles.
 2. **Every non-interface colour in one place.** Artwork gradients, the logo,
    the sign-in panel, share images and avatar colours are named constants in
-   one module, each with a short comment saying where it is used. Interface
-   code uses theme roles only, never a literal colour. A colour scattered
-   through screens cannot follow the brand and drifts; this is "Data: one
-   source for each fact" in
-   `.agents/skills/genesis-project/references/sanity-checks.md`.
+   one module, each commented with where it is used. Interface code uses theme
+   roles only, never a literal colour ("Data: one source for each fact" in
+   `.agents/skills/genesis-project/references/sanity-checks.md`).
 3. **Artwork for each content kind.** One art component (a cover) draws an
    item's art from its kind and a seed, the item's stable id or slug:
-   - per kind, a palette in the colour module: two gradient colours, an accent
-     and a light colour. Each kind has its own distinct gradient, and a brand
-     kind serves items without one;
-   - per kind, a **motif**: a few simple, bold geometric shapes that say what
-     the kind is (a bowl and rising steam for soups, a climbing line for
-     running, stacked spines for books, a leaf for plants). Describe each motif
-     as data (a shape name and its attributes) drawn by one renderer, so a new
-     kind is new data rather than new code;
+   - per kind, a palette in the colour module (two gradient colours, an accent
+     and a light colour), distinct for each kind, with a brand kind for items
+     without one;
+   - per kind, a **motif**: a few bold geometric shapes that say what the kind
+     is (a bowl and steam for soups, stacked spines for books), described as
+     data and drawn by one renderer, so a new kind is new data;
    - a **seeded random generator**, so the same item always draws the same art
-     and each item differs a little while staying recognisably its kind. For
-     example, mulberry32 over an FNV-1a hash of `kind:seed`:
+     and items of one kind differ a little. For example, mulberry32 over an
+     FNV-1a hash of `kind:seed`:
 
      ```js
      function randomFor(kind, seed) {
@@ -155,118 +112,82 @@ data.
      }
      ```
 
-     Each seed moves the motif's centre a little (right of centre leaves room
-     for text), tilts the gradient within about 25 degrees either way, and
-     scatters a few soft dots behind the motif (small, in the light colour, at
-     low opacity). Never seed from the clock or an unseeded random: the art
-     would change on every load;
-   - drawing: thick strokes with round caps, two or three opacity levels, and
-     the accent used once per motif as its focal point. A wide 2:1 drawing
-     cropped to fill its box serves a card, a strip and a thumbnail alike.
-     Gradients and other definitions get ids unique to their kind and seed, so
-     two covers on one page never share one. The art is decorative: hide it
-     from assistive technology and let the item's title carry the meaning.
+     Each seed moves the motif a little (right of centre leaves room for
+     text), tilts the gradient within about 25 degrees, and scatters a few
+     soft, faint dots behind it. Never seed from the clock or an unseeded
+     random;
+   - thick round-capped strokes, two or three opacity levels, the accent once
+     per motif as its focal point; a wide 2:1 drawing cropped to fill its box;
+     definition ids unique to kind and seed. The art is decorative: hidden
+     from assistive technology, the title carries the meaning.
 4. **Where the identity appears**, where the software has these:
-   - **content cards** in lists and libraries: the art across the top, then the
-     title, the byline, a short description, chips (kind, level) and one meta
-     line (date, people). A "Featured" group can come before the rest;
+   - **content cards**: art across the top, then title, byline, short
+     description, chips and one meta line;
    - **a hero card and a profile header**: a strip of art with the avatar
      overlapping its lower edge;
-   - **empty states**: a small cover with the state's icon on a disc in its
-     middle, a one-line title, a short hint and one action that gets the
-     person going. An empty screen is often a new person's first one;
-   - **the logo**: a rounded tile with the brand gradient and one bold symbolic
-     mark in two accent colours with a light core. The same drawing is the
-     favicon and the app icons. Draw it inline where possible rather than as a
-     cached image, so it follows the colour module;
-   - **the opening or loading screen**, shown before the software's code runs:
-     the logo, the name and a one-line tagline, with a way to reload if startup
-     fails. Its motion is gentle and stops when reduced motion is asked for;
-   - **sign-in**: on wide windows, a brand panel (a glow from the brand colour
-     into a dark ink, the logo, the name, the tagline and three short lines on
-     what the software does, with a large faint accent ring and a few soft light
-     bubbles); on phones, the logo and the name over a strip of art;
+   - **empty states**: a small cover with the state's icon on a disc, a
+     one-line title, a short hint and one action that gets the person going;
+   - **the logo**: a rounded tile with the brand gradient and one bold mark in
+     two accent colours with a light core, also the favicon and app icons,
+     drawn inline so it follows the colour module;
+   - **the loading screen**, shown before the code runs: logo, name, a one-line
+     tagline and a way to reload if startup fails; gentle motion that stops
+     under reduced motion;
+   - **sign-in**: on wide windows a brand panel (a glow from the brand colour
+     into dark ink, the logo, name, tagline and three short lines on what the
+     software does, a faint accent ring and a few soft bubbles); on phones the
+     logo and name over a strip of art;
    - a **command-line program** shows its name and tagline in help and version
-     output and maps its colours to the terminal's, with no colour when
-     `NO_COLOR` is set or the output is not a terminal; a **game** carries the
-     identity on its title and loading screens and its icons.
-5. **Polish that keeps the identity calm.** Follow the selected Stack's UI pass
-   rules for layout; in addition:
-   - while loading, show skeletons with the shape of the real content rather
-     than a spinner, so nothing jumps when the data arrives;
-   - numbers that change use tabular figures (`font-variant-numeric:
-     tabular-nums` on the web), so they do not shift as they change;
-   - a new item entering a list may pop in briefly (from about 0.6 scale,
-     fading in over about 600 ms), with no motion when reduced motion is asked
-     for;
-   - phone navigation follows the platform's own pattern for its size, and a
-     navigation drawer with nothing in it is removed.
-6. **Contrast.** Writing on any content or identity colour reaches at least
-   4.5:1 (WCAG AA for body text) in every scheme; aim for about 5.4:1 with white
-   writing on identity colours, since art and gradients vary beneath it.
-   Measure the ratios rather than judging by eye.
+     output, with no colour under `NO_COLOR` or off a terminal; a **game**
+     carries it on its title and loading screens and icons.
+5. **Calm polish.** Follow the Stack's UI pass rules for layout. Loading shows
+   skeletons shaped like the content; changing numbers use tabular figures; a
+   new list item may pop in briefly (from about 0.6 scale over about 600 ms),
+   not under reduced motion; phone navigation follows the platform's pattern,
+   and an empty navigation drawer is removed.
+6. **Contrast.** Writing on any identity colour reaches at least 4.5:1 in every
+   scheme, about 5.4:1 for white on art; measure it.
 
 ## Boundaries
 
-- The pass changes how the software looks and adds only the few words an
-  identity needs (a tagline, the sign-in lines, empty-state hints). It does not
-  change what the software does: no feature, field, action, permission,
-  validation or data change. New words go through the project's translation
-  mechanism where it has one. A defect, missing behavior or test gap you notice
+- Change how the software looks and add only the words an identity needs (a
+  tagline, the sign-in lines, empty-state hints), through the translation
+  mechanism where there is one. No feature, field, action, permission,
+  validation or data change. A defect, missing behavior or test gap you notice
   within the scope is fixed as a separate fix with its own test, reported as a
   fix.
-- The selected Stack's identity pass guidance says where each piece lives;
-  the identity never breaks a design rule the Stack marks as must-fix.
-- **Fix at the owner.** When the framework itself blocks a result, report the
-  exact framework change under "Outside this scope" instead of overriding it in
-  the app's styles.
-- You may add the art components, the colour module, the logo and icon files,
-  the loading screen and their styles, place the art in screens, and update
-  tests whose markup changed; every behavior assertion stays. Do not edit
-  `.genesis/`, Git metadata, dependency directories, generated build output,
-  retained migration history, or external resources.
+- The Stack's identity pass guidance says where each piece lives; never break
+  a design rule it marks as must-fix.
+- **Fix at the owner.** When the framework blocks a result, report the
+  framework change under "Outside this scope" instead of overriding it in the
+  app's styles.
+- Update tests whose markup changed; every behavior assertion stays. Do not
+  edit `.genesis/`, Git metadata, dependency folders, generated output,
+  retained migrations or external resources.
 
-## Prove it
+## Check it
 
-- Take screenshots of the main list, a detail page, an empty state, sign-in
-  (wide and phone) and the profile, at the shared screenshot widths and themes
-  the SCREENSHOTS section names, each in the app's screen list, and open every
-  one `shots changed` lists. Keep them out of the repository's tracked files,
-  delete temporary test files, and close every browser you start.
-- Confirm that every content kind has its own art, that the same item draws the
-  same art on every load (render one seed twice, or reload and compare), and
-  that two items of one kind differ.
-- Measure the contrast of writing on each identity colour in both schemes.
-- Confirm that nothing shifts while loading: compare the skeleton and the
-  loaded frame, or read the platform's layout-shift measure.
-- Run the checks the Stack guidance names and the focused tests of the
-  affected screens.
+- Screenshot the main list, a detail page, an empty state, sign-in and the
+  profile at the shared screenshot widths and themes the SCREENSHOTS section
+  names, each in the app's screen list, and open every one `shots changed`
+  lists. Close every browser you start.
+- Every kind has its own art; one item draws the same art on every load; two
+  items of one kind differ.
+- Measure the contrast in both schemes, and confirm nothing shifts while
+  loading.
 - Update the Blueprint with a short paragraph describing the look in plain
-  words: the style option, the seed's character, and the art for each kind of
-  content. It is product intent, so it names no files.
+  words: the style option, the seed's character and the art for each kind. It
+  names no files.
 
-Leave the pass as ordinary uncommitted work for review and a later normal
-commit. Never amend or rewrite selected commits. Summarize the resolved scope,
-the look spec (style option, seed, content kinds and their motifs), what
-changed, files changed, the checks, contrast figures and screenshots actually
-taken (with their paths), and what lies outside this scope. End the report with
-one line: how many test runs the pass made, their total time and its longest
-single run.
+## Report
 
-The pass records itself only with its own last step: it ends with its report,
-and it is finished once the Genesis `pass finish` operation records it, when
-every step its `PASS LEDGER` names holds; a run without that section is never
-recorded. The whole suite runs once, at the end, only with the person's OK, as
-`PASS REPORT` says; until the end, run focused checks only. Work as the
-engineering approach's "Your own test loop" says: fix in groups, run the narrow
-files that cover each group once, then lint and the tests covering the pass's
-changes in one run, and leave the full run to the pass's end.
+The scope, the look spec (style option, seed, content kinds and motifs), what
+changed, the contrast figures, the screenshots taken, the checks run, and
+what lies outside this scope.
 
-## Pass ledger
+## Checklist items
 
-When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
-reads, what counts as read, the ledger, evidence, commits and report for every
-pass. This pass adds to the checklist these items:
+Add to the `PASS LEDGER` checklist:
 
 - every screen, every kind of content, each empty state, the loading screen,
   sign-in, the logo and the icons;

@@ -5,173 +5,120 @@ description: Make software hold up in real use through an explicitly requested q
 
 # Genesis quality pass
 
-Make the software behave well in the situations people really meet, and prove
-it by using it. A quality pass is explicit: never run it merely because
-implementation finished.
+Make the software behave well in the situations people really meet, and show
+it by using it. Run it only when asked.
 
 Run Genesis operations as the "Run Genesis commands" section of
-`.agents/skills/genesis-project/SKILL.md` says, resolving the invocation once,
-before the first one.
+`.agents/skills/genesis-project/SKILL.md` says.
+Follow the configured Collaboration approach for user-facing updates.
 
-Follow the configured Collaboration approach for user-facing updates, including
-its technical depth and response length. Report concrete progress,
-findings, or blockers; do not announce that you are following guidance.
+## Start
 
-## Load the effective project instructions once
+If the task already holds `GENESIS CONTEXT` whose task is `quality-pass`,
+follow it. Otherwise run the Genesis `prompt --task quality-pass` operation
+once: with no request for a bare `Quality pass`, `Quality pass the whole app.`
+for the whole app, or the user's exact request for a section, commits or their
+own changes. Follow the printed prompt in this same turn.
 
-A quality pass request may arrive as a complete Genesis-generated prompt or as
-a direct request such as `Quality pass` or `Quality pass the Orders section`.
+The scope is the one `PASS RUN` states. Without that section: the whole app by
+default (every screen, command and flow a person uses), a named section (every
+screen and flow in it), or your own changes or named commits (the screens and
+flows they create or change). When it is unclear, take the likeliest reading.
+Keep unrelated uncommitted work and the index as they are.
 
-If the current task already contains `GENESIS CONTEXT` whose task is
-`quality-pass`, continue with it directly. Do not generate another prompt.
+Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
+Without that section, leave the changes uncommitted for review.
 
-Otherwise, before resolving scope, run the Genesis `prompt --task quality-pass`
-operation once using the invocation rule above. For a bare `Quality pass`
-request, pass no request argument. When the user names a section, commits or
-your own changes, pass that exact request as one safely quoted argument. Treat
-the printed prompt as the instructions for this same turn; do not dispatch it
-to another agent and do not generate it again. This step composes the selected
-Stack's quality pass guidance and any project customization with the portable
-contract below.
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
-When the user asks for this pass or for the whole app, pass the pass's
-request, `Quality pass the whole app.`, exactly; Genesis then adds the
-pass's `PASS RUN` and `PASS LEDGER` sections.
+## List the states first
 
-## Resolve the scope
-
-Inspect `git status --short` and the staged and unstaged diffs before editing.
-A dirty worktree is allowed. Preserve the existing index and unrelated work; do
-not stage, stash, commit, or discard changes as a prerequisite.
-
-When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since a commit, judged against the whole
-app: since its last completed run, since the last completed Master pass, or
-since a commit the request names) or a run over the changes since a base commit
-the request names, and its scope is the one that section states, whatever the
-defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
-section; follow it with "Pass ledger" below.
-
-- **The whole app (default).** Every screen, command and flow a person uses.
-- **A section.** A named area (a module, a route subtree, a set of screens or
-  commands): every screen and flow in it, touched or not.
-- **The changes.** Your own changes for the current task, or explicit commits,
-  established and resolved as for Deslop: the screens and flows they create or
-  change.
-
-If the scope is ambiguous, ask which section or changes.
-
-## List the states before changing anything
-
-For each screen, command or flow in scope, write down what it shows or does,
-where its data comes from, and each state it can be in: loading, empty, partial,
-full, failed, refused, slow or offline, and first use. Mark which states exist
-and which are missing or wrong. A missing state stays invisible in a demonstration
-with good data and is often the first thing a real person meets.
-
-## Apply the quality contract
+For each screen, command or flow in scope, note what it shows or does, where
+its data comes from, and each state it can be in: loading, empty, partial,
+full, failed, refused, slow or offline, and first use. Mark which states are
+missing or wrong: a demonstration with good data hides them, and a real person
+often meets them first.
 
 The sanity checks guide
 (`.agents/skills/genesis-project/references/sanity-checks.md`) sections
 "Screens in use", "The wait a person sees", "Inputs and access" and "Tests that
-prove behavior" describe what good looks like. This pass works through the
-whole scope with them and fixes what it finds:
+prove behavior" describe what good looks like.
+
+## What to fix
 
 - **Loading.** A wait shows a stable placeholder in the shape of what arrives,
-  never a blank screen, so nothing jumps when the data does. An action shows
-  that it is working and cannot be sent twice. Long work in a command-line
-  program reports progress.
+  never a blank screen. An action shows it is working and cannot be sent
+  twice. Long command-line work reports progress.
 - **Empty.** An empty view says what would be there and offers the next useful
-  action. A first-use empty state differs from "nothing matches this filter",
-  which offers clearing the filter.
-- **Errors.** A failure says what happened, in the person's words, and what
-  they can do; it offers a retry where retrying can help, keeps what the person
-  typed, appears where the failure happened (beside the field, in the panel
-  that failed) and never covers the next action. A failure is never silent and
-  never a raw code or stack trace.
+  action. First use differs from "nothing matches this filter", which offers
+  clearing the filter.
+- **Errors.** A failure says what happened and what the person can do, in
+  their words, where it happened; it offers a retry where that helps, keeps
+  what they typed and never covers the next action. Never silent, never a raw
+  code or stack trace.
 - **Nothing jumps.** Layout keeps its place through loading, arriving data,
-  feedback and errors, and feedback never covers the control the person reaches
-  for next.
+  feedback and errors.
 - **Edge cases.** Try the ones that apply: very long and very short text,
   missing optional values, zero, one and many items, large numbers, dates near
-  midnight and in another time zone, duplicates, a double click or double
-  submit, refresh or back in the middle of an action, two tabs, an expired
-  session, a slow or dropped connection. Fix what breaks.
-- **Every refusal explained.** When the software refuses (invalid input, a
-  missing permission, a limit, a conflict, missing setup), the person sees what
-  was refused, why, and what they can do about it, in words they understand.
-  The server keeps the refusal's status, code and message to the client, and
-  the client shows that message rather than a generic failure. A refusal stays
-  a refusal: this pass explains it and never loosens it.
-- **Accessibility basics.** Every control can be reached and used from the
-  keyboard in a sensible order, with visible focus; every field and icon-only
-  control has a name; status, selection and errors are never shown by colour
-  alone; contrast is at least WCAG AA in every scheme; text still works at 200%
-  zoom; motion stops when reduced motion is asked for; touch targets are about
-  48 pixels; meaningful images have text alternatives and decorative ones are
-  hidden. A command-line program uses meaningful exit codes, writes errors to
-  standard error, has `--help` and honours `NO_COLOR`; a game offers
-  remappable controls and subtitles for its speech where it has them.
+  midnight and in another time zone, duplicates, a double submit, refresh or
+  back mid-action, two tabs, an expired session,
+  a slow or dropped connection. Fix what breaks.
+- **Every refusal explained.** Invalid input, a missing permission, a limit, a
+  conflict or missing setup: the person sees what was refused, why, and what
+  they can do. The server keeps the refusal's status, code and message to the
+  client, and the client shows that message. A refusal stays
+  a refusal: explain it, never loosen it.
+- **Accessibility basics.** Keyboard reach in a sensible order with visible
+  focus; a name for every field and icon-only control; nothing shown by colour
+  alone; WCAG AA contrast in every scheme; text that works at 200% zoom;
+  reduced motion honoured; touch targets about 48 pixels; text alternatives for
+  meaningful images. A command-line program has meaningful exit codes, errors
+  on standard error, `--help` and `NO_COLOR`; a game has remappable controls
+  and subtitles where it has speech.
 
 ## Use it
 
 Verification is using the software as a person does, through its real
-interface (a browser, a terminal, a device), not reading its code:
+interface, not reading its code. Use it as a new person (no data) and as a
+returning one with realistic data; walk each flow to its end, then force each
+state (slow or offline network, a failing server, an empty list, wrong input,
+no permission); go through each flow once by keyboard only.
 
-- use it as a new person (first run, no data) and as a returning one with
-  realistic data (hundreds of items, long names, a long history);
-- walk each flow in scope to its end, then force each state: slow the network
-  or the server, go offline, make the server fail, empty the list, enter wrong
-  input, act without permission;
-- go through each flow once with the keyboard only;
-- take screenshots of each state you changed at the shared screenshot widths
-  and themes the SCREENSHOTS section names, each in the app's screen list, and
-  open every one `shots changed` lists. Keep them out of the repository's
-  tracked files, delete temporary test files, and close every browser and
-  process you start;
-- lock in each fix with a test at the cheapest level that proves it, as the
-  sanity checks guide's "Tests: time" describes, and run the focused tests of
-  the affected areas and the checks the Stack guidance names.
+Take screenshots of each changed state at the shared screenshot widths and
+themes the SCREENSHOTS section names, each in the app's screen list, and open
+every one `shots changed` lists.
+
+Each behaviour fix gets a test that fails first, at the cheapest level, as the
+sanity checks guide's "Tests: time" says.
 
 ## Boundaries
 
-- The pass changes behavior only to handle a state or an edge case and to
-  explain a refusal. It adds no feature and changes no permission, product rule
-  or stored data: a fix that needs one is a question for the person. A larger
-  gap within the scope is fixed like any other.
-- The selected Stack's quality pass guidance names where states, errors and
-  refusals live in its technology; follow it.
-- **Fix at the owner.** When the framework itself blocks a result, report the
-  exact framework change under "Outside this scope" instead of working around
-  it in the app.
-- You may edit source, styles, messages and tests in scope; every existing
-  behavior assertion stays. Do not edit `.genesis/`, Git metadata, dependency
-  directories, generated build output, retained migration history, or external
-  resources.
+- Change behaviour only to handle a state or an edge case and to explain a
+  refusal. No new feature, no change to a permission, product rule or stored
+  data: a fix that needs one goes under "Outside this scope" with the
+  recommended answer. A larger gap within the scope is fixed like any other.
+- The Stack's quality pass guidance names where states, errors and refusals
+  live; follow it.
+- **Fix at the owner.** When the framework blocks a result, report the change
+  it needs under "Outside this scope" instead of working around it.
+- Every existing behaviour assertion stays. Do not edit `.genesis/`, Git
+  metadata, dependency folders, generated output, retained migrations or
+  external resources.
 
-Leave the pass as ordinary uncommitted work for review and a later normal
-commit. Never amend or rewrite selected commits. Summarize the resolved scope,
-the states listed for each screen or flow with what was missing and what
-changed, the edge cases tried and their results, the refusals reworded, the
-accessibility checks, the screenshots and tests actually taken and run (with
-their paths), files changed, and what lies outside this scope. End the report
-with one line: how many test runs the pass made, their total time and its
-longest single run.
+## Report
 
-The pass records itself only with its own last step: it ends with its report,
-and it is finished once the Genesis `pass finish` operation records it, when
-every step its `PASS LEDGER` names holds; a run without that section is never
-recorded. The whole suite runs once, at the end, only with the person's OK, as
-`PASS REPORT` says; until the end, run focused checks only. Work as the
-engineering approach's "Your own test loop" says: fix in groups, run the narrow
-files that cover each group once, then lint and the tests covering the pass's
-changes in one run, and leave the full run to the pass's end.
+The scope, each screen or flow's states with what was missing and what
+changed, the edge cases tried, the refusals reworded, the accessibility
+checks, the screenshots and tests with their paths, and what lies outside this
+scope.
 
-## Pass ledger
+## Checklist items
 
-When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
-reads, what counts as read, the ledger, evidence, commits and report for every
-pass. This pass adds to the checklist these items:
+Add to the `PASS LEDGER` checklist:
 
 - every screen and flow, with each of its states (loading, empty, partial,
   full, failed, refused, slow or offline, and first use) as an item of its
