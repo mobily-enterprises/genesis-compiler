@@ -4,11 +4,11 @@ import test from 'node:test';
 import { generatePrompt, inspectPasses } from '../src/index.js';
 import { testProject } from './helpers.js';
 
-// Under a host (GENESIS_PASS_HOST), the host runs a pass's start, its checks, review and final check, and finishes it;
-// the prompt names only what the agent runs, through the host's command. Without one, the agent runs every step.
+// Under a host (GENESIS_PASS_HOST), the host runs a pass's start, its review and final check, and finishes it; the
+// prompt names only what the agent runs, through the host's command. Without one, the agent runs every step.
 
-const HOST_RUNS = ['start', 'step fixed', 'step reviewed', 'review', 'verify', 'finish', 'abandon', 'queue'];
-const AGENT_RUNS = ['tick', 'add', 'leave-out', 'fix add', 'fix check', 'fix dismiss'];
+const HOST_RUNS = ['start', 'step reviewed', 'review', 'verify', 'finish', 'abandon', 'queue'];
+const AGENT_RUNS = ['tick', 'add', 'leave-out', 'finding'];
 // The pass command run as an operation: `<command> <operation>`, in code or flowing text.
 const runs = (prompt, command, operation) => prompt.replace(/\s+/gu, ' ').includes(`${command} ${operation}`);
 
@@ -38,9 +38,11 @@ test('standalone, a pass prompt names every step for the agent to run, and no ho
       assert.ok(runs(prompt, 'genesis pass', operation), `${id}: genesis pass ${operation}`);
     }
     assert.doesNotMatch(prompt, /\[(?:standalone|host|end)\]|\{pass(?:Command|Host)?\}/u, id);
-    assert.doesNotMatch(prompt, /The host starts this run/u, id);
+    assert.doesNotMatch(prompt, /the host, started this run/u, id);
   }
-  assert.ok(runs(master, 'genesis pass', 'finish'));
+  for (const operation of ['queue add', 'queue next', 'finish', 'step verified --checkpoint', 'verify']) {
+    assert.ok(runs(master, 'genesis pass', operation), `Master: genesis pass ${operation}`);
+  }
 });
 
 test('under a host, a pass prompt names only the agent\'s steps, through the host\'s command, and what the host runs', async (t) => {
@@ -51,8 +53,10 @@ test('under a host, a pass prompt names only the agent\'s steps, through the hos
       assert.ok(!runs(prompt, 'genesis pass', operation), `${id}: genesis pass ${operation}`);
     }
     for (const operation of AGENT_RUNS) assert.ok(runs(prompt, 'vibe64-helper pass', operation), `${id}: vibe64-helper pass ${operation}`);
-    assert.match(prompt.replace(/\s+/gu, ' '), /The host starts this run, records what was read, runs the checks, the review and the final check, and finishes it/u, id);
+    assert.ok(prompt.replace(/\s+/gu, ' ').includes('vibe64, the host, started this run for the request'), id);
+    assert.ok(prompt.replace(/\s+/gu, ' ').includes('End your turn when no ledger file is unread or waiting and every finding is recorded.'), id);
     assert.doesNotMatch(prompt, /\[(?:standalone|host|end)\]|\{pass(?:Command|Host)?\}/u, id);
   }
   for (const operation of HOST_RUNS) assert.ok(!runs(master, 'vibe64-helper pass', operation), `Master: the host runs ${operation}`);
+  assert.ok(master.includes('vibe64, the host, runs the queue.'));
 });
