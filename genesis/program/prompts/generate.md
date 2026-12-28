@@ -168,19 +168,21 @@ and working folder in Git's own directory, then `prompts/pass-ledger.txt` (start
 the run with `genesis pass start`, read every ledger file in full and tick it,
 fix and commit as it goes with a test that fails first for each behaviour fix,
 record each finding with `genesis pass finding ... --commit` or `--reason`, then
-`review`, `step reviewed`, `verify` and `finish`; under a host
+`review`, `step reviewed` and `finish`, with `verify` only when the person
+asks; under a host
 (`GENESIS_PASS_HOST`) the agent reads, fixes and records findings, and the host
 runs the rest). A base run has no ledger: it starts from `git diff <base>`.
 Every pass task's prompt carries `prompts/pass-report.txt` as `PASS REPORT`: a
 pass never stops to ask; it takes its recommended option and lists it under
 "Decisions taken", puts only what it cannot do itself in `later.md` in its
 folder, fixes what it finds within its scope, lists what lies outside it, and
-reports its method and coverage in numbers. The whole suite runs once, as the
-final check, without asking. A pass records itself only through `genesis pass
+reports its method and coverage in numbers. It runs lint and the tests
+covering its changes; the whole suite runs only when the person asks, and a
+pass never runs, offers or asks about it on its own. A pass records itself only through `genesis pass
 finish` (see `genesis/program/passes/run.md`).
 `genesis passes done <pass...>
 [--at <commit>] [--commit]` (`recordPassDone()`) records by hand, writing
-`{ "commit": <full id>, "lastRun": <UTC time> }` to the committed
+`{ "commit": <full id>, "lastRun": <UTC time>, "verified": null }` to the committed
 `genesis/passes.json` at `--at`, else HEAD; `--commit` commits that file alone,
 "Pass finished: <titles> at <commit>", with no repository hook, fsmonitor or
 signing program and no Git location variable of the environment (`GIT_DIR`,
@@ -217,7 +219,7 @@ and `selectedRequest`, which names the chosen passes in brackets after "Master
 pass". `masterSelection()` reads that request and refuses any other, or a name
 no pass has. Its prompt's `MASTER PASS` section lists the selected passes and
 the two commands that run them, `genesis pass queue add <passes>
-(--whole | --since-last) --verify end` and `genesis pass queue next` (under a
+(--whole | --since-last)` and `genesis pass queue next` (under a
 host, the host runs the queue), with `--connected-root` for each repository the
 app is built from added to each pass's prompt command; it never copies the
 `PASS LEDGER` guidance, which each pass's own prompt carries.

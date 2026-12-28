@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Verification is optional.** A pass finishes once its review is done and
+  its focused tests (lint and the tests covering its changes) pass. The steps
+  are now four: started, read, reviewed, finished. `pass finish` needs read and
+  reviewed holding on HEAD and a clean tree, never `verified`.
+- The whole Verification (`pass verify`, or a host's `pass step verified`)
+  runs only when the person asks, and still needs the review to hold. A pass
+  never runs, offers or asks about the whole suite on its own, in a Master
+  pass as in any pass. `pass status` shows `verified: true|false`.
+- Each pass record entry is `{ commit, lastRun, verified }`, `verified` the
+  done commit when the whole Verification held on it, else `null` (focused
+  tests only); the record commit ends `(focused tests only)` or `(verified at
+  <short>)`. The Master entry stays `{ commit, lastRun, passes }`.
+- `pass step verified --checkpoint` and `pass queue add --verify each|end` are
+  gone: a queue no longer verifies. The Master pass is recorded once every
+  queued pass finished and was recorded.
+
 ## 1.12.0
 
 - **The pass procedure is simplified to read, fix, review, one final test run,

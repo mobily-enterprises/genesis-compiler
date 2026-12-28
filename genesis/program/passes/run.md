@@ -1,7 +1,7 @@
 # Run a pass
 
 Runs one pass as its own procedure with Genesis alone, any agent and plain Git:
-read, fix, review, one final test run, save. One state per run, five steps in a
+read, fix, review, save. One state per run, four steps in a
 fixed order, a finish that records the pass only once every step holds, and a
 queue that runs passes one after another.
 
@@ -41,12 +41,14 @@ regular files, never through a link or FIFO; a `run.json` whose `pass` is not
 its folder or whose `runId` is not `<pass>-<UTC time>` is refused with
 `PASS_STATE_INVALID`, and `start` refuses a pass folder that is a link.
 
-The steps are started, read, reviewed, verified and finished. Each is derived
-from the state whenever it is read, never trusted from its marker alone: read
-holds while every ledger path is ticked or left out and none waits for a
-person; reviewed while it reviewed through HEAD; verified while it passed on
-HEAD with the code's current hash (or, in a `verify: end` queue, a checkpoint
-at HEAD for every pass but the last). Each needs the one before.
+The steps are started, read, reviewed and finished. Each is derived from the
+state whenever it is read, never trusted from its marker alone: read holds
+while every ledger path is ticked or left out and none waits for a person;
+reviewed while it reviewed through HEAD. Each needs the one before.
+`verified` is no step: `pass verify` (or a host's `pass step verified --head
+--tree --exit 0 --ref --by host:<name>`) runs the whole Verification only when
+the person asks, needs the review to hold, and holds while it passed on HEAD
+with the code's current hash; `pass status` shows `verified: true|false`.
 
 A finding is a record: `pass finding "<summary>" --commit <sha>` (a commit in
 HEAD's history made since the run started) or `--reason "<why not fixed>"`
@@ -60,15 +62,19 @@ and Deslop prompts over the run's whole diff (start commit..HEAD), whose
 assertion, a deleted or skipped test or check and a behaviour fix with no
 failing test refused, each finding checked against its commit.
 
-`finish` refuses `PASS_STEPS_MISSING` until all steps hold and the tree is
-clean, at any size; it then records the pass, its own run only (whole, or since
-its recorded commit), at its done commit, HEAD, in a commit of its own
-(`Pass finished: <title> at <short>`), moves the run to `done/` (a run started
+`finish` refuses `PASS_STEPS_MISSING` until read and reviewed hold on HEAD and
+the tree is clean, at any size, never needing `verified`; it then records the
+pass, its own run only (whole, or since its recorded commit), at its done
+commit, HEAD, as `{ commit, lastRun, verified }` (`verified` the done commit
+when the whole Verification held on it, else `null`), in a commit of its own
+(`Pass finished: <title> at <short> (focused tests only)` or `(verified at
+<short>)`), moves the run to `done/` (a run started
 in the same second as one already there gets a numbered folder), marks its
 queue item and starts the next one, answering `doneCommit`, `recordCommit`,
-`recordedAt`, `recorded` and `next`. At the end of a `verify: end` queue it
-records only the Master pass entry, at the last pass's done commit, and only
-when every queued pass finished and was recorded, each by its own finish.
+`recordedAt`, `recorded` and `next`. When every queued pass finished and was
+recorded, each by its own finish, it records the Master pass entry
+`{ commit, lastRun, passes }` at the last pass's done commit. A queue never
+verifies.
 `start` refuses `PASS_RUN_OPEN`, `PASS_UNKNOWN`, `PASS_NO_RECORD`,
 `PASS_COMMIT_INVALID`, `PASS_SCOPE_INVALID` and `PASS_DIRTY`; `queue add`
 takes `[--request "<text>"]`. Under `GENESIS_PASS_HOST` the agent runs

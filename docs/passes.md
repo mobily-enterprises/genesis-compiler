@@ -99,24 +99,24 @@ adds only its lens, under its own `## Checklist items`.
 
 ## The pass procedure
 
-A pass is read, fix, review, one final test run, save. `genesis pass` keeps
-one state per run, takes the steps in order, refuses each until the one before
-it holds, and records the pass at its last step, whatever its size.
+A pass is read, fix, review, save. `genesis pass` keeps one state per run,
+takes the steps in order, refuses each until the one before it holds, and
+records the pass at its last step, whatever its size.
 
-### Five steps
+### Four steps
 
 | Step | Marker | How it is reached |
 |---|---|---|
 | 1 | `started` | `pass start`. |
 | 2 | `read` | By itself, once every ledger file is ticked or left out and none waits for a person. |
 | 3 | `reviewed` | `pass step reviewed --through <HEAD>`, after the Review and Deslop of the run's whole diff that `pass review` prints. |
-| 4 | `verified` | `pass verify`, which runs the Stack's whole Verification once at HEAD, or a host's `pass step verified --head <sha> --tree <hash> --exit 0 --ref <id> --by host:<name>`. |
-| 5 | `finished` | `pass finish`. |
+| 4 | `finished` | `pass finish`. |
 
 Between reading and the review, the agent fixes what it finds, committing as it
 goes. Each behaviour fix gets a test that fails first, as the engineering
-approach says. A commit after `reviewed` or `verified` makes that step stale:
-`pass status` shows the run back at that step, and it is taken again.
+approach says. Before finishing it runs lint and the tests covering its
+changes. A commit after `reviewed` makes that step stale: `pass status` shows
+the run back at that step, and it is taken again.
 
 ### Findings
 
@@ -142,20 +142,24 @@ fix with no test that fails without it; check each finding's "fixed in
 <commit>" against that commit. The review's own fixes are committed and recorded
 as findings. Then `genesis pass step reviewed --through <HEAD>` records it.
 
-### Verification and finish
+### Finish, and verification when asked
 
-`genesis pass verify` runs the project's whole Verification once, at HEAD. In
-a `verify: end` queue every pass but the last takes `pass step verified
---checkpoint` instead.
+`genesis pass finish` refuses with `PASS_STEPS_MISSING` until read and
+reviewed hold on HEAD, nothing waits and the tree is clean; it needs no
+verification. Then it records the pass (its own run only) at its done commit,
+HEAD, in a commit of its own, `Pass finished: <title> at <short> (focused
+tests only)` or `(verified at <short>)`, moves the run to `done/<runId>/`,
+marks its queue item and, unless `--no-next`, starts the queue's next pass.
+Once every queued pass finished and was recorded, the last finish also
+records the Master pass entry, at the last pass's done commit.
 
-`genesis pass finish` refuses with `PASS_STEPS_MISSING` until every step
-holds, nothing waits, the tree is clean and the verified tree is the current
-one. Then it records the pass (its own run only) at its done commit, HEAD, in a commit of
-its own, `Pass finished: <title> at <short>`, moves the run to `done/<runId>/`,
-marks its queue item and, unless `--no-next`, starts the queue's next pass. At
-the end of a `verify: end` queue, once every queued pass finished and was
-recorded by its own finish, it records only the Master pass entry, at the last
-pass's done commit.
+The whole Verification runs only when the person asks: `genesis pass verify`
+runs it once at HEAD, or a host records its own run with `pass step verified
+--head <sha> --tree <hash> --exit 0 --ref <id> --by host:<name>`. It still
+needs the review to hold. `verified` is not a step: `pass status` shows
+`verified: true|false` beside the step, and finish records whether it held on
+the finished code. A pass never runs, offers or asks about the whole suite on
+its own.
 
 ### Commands
 
@@ -171,11 +175,11 @@ nothing, and with `--json` prints `{ "ok": false, "code", "message" }`.
 | `genesis pass finding "<summary>" (--commit <sha> \| --reason "<why>")` | Records a finding. |
 | `genesis pass review` | Prints the review of the run's whole diff. |
 | `genesis pass step reviewed --through <sha>` | Records the review. |
-| `genesis pass verify` | Runs the Verification and records `verified`. |
-| `genesis pass step verified (--head <sha> --tree <hash> --exit 0 --ref <id> --by host:<name> \| --checkpoint)` | Records a host's verification, or a checkpoint. |
+| `genesis pass verify` | Only when the person asks: runs the whole Verification and records it. |
+| `genesis pass step verified --head <sha> --tree <hash> --exit 0 --ref <id> --by host:<name>` | Records a host's whole Verification, run when the person asked. |
 | `genesis pass finish [--no-next]` | Records the pass; starts the queue's next item. |
 | `genesis pass abandon <pass> --reason "<why>"` | Closes the open run unfinished, recording nothing. |
-| `genesis pass queue add <pass>... (--whole \| --since-last) [--verify each\|end] [--request "<text>"]` | Queues passes in the Master order, never twice. |
+| `genesis pass queue add <pass>... (--whole \| --since-last) [--request "<text>"]` | Queues passes in the Master order, never twice. |
 | `genesis pass queue [next\|clear]` | Lists the queue with each pass's state; starts the next; empties it. |
 
 `tick`, `add` and `leave-out` take `--by agent|person|host:<name>` and `--pass <pass>`.
@@ -221,11 +225,11 @@ the code by hand and reverting it. The report gives, in order, the ending, the
 steps `pass status` shows, the files read in full ("196 of 196 files read in
 full"), every finding with its commit or reason, "Decisions taken", the
 `later.md` items, how the work was split across agents, and last "Outside this
-scope"; it states whether the whole suite ran and passed, and calls a run
-complete only when every item in its scope was covered. During the pass the
-agent runs only lint and the tests covering its changes; the whole Verification
-runs once, at the end, as the pass's final check (`pass verify`), without
-asking; inside a Master pass only its last pass runs it.
+scope"; it states whether the whole suite ran (only when the person asked) or
+focused tests only, and calls a run complete only when every item in its scope
+was covered. The agent runs only lint and the tests covering its changes; the
+whole Verification runs only when the person asks, in a Master pass as in any
+pass.
 
 ## The Master pass
 
@@ -238,12 +242,10 @@ quality, user experience, visual identity, UI masterclass, UI, Deslop, so every
 pass starts from tested work and Deslop cleans up last.
 
 It is the queue: its prompt's `MASTER PASS` section tells the agent to run
-`genesis pass queue add <passes> (--whole | --since-last) --verify end`, then
+`genesis pass queue add <passes> (--whole | --since-last)`, then
 `genesis pass queue next`. Each pass is its own run with its own prompt, and
-each `pass finish` starts the next; every pass but the last takes a
-checkpoint, and the last runs the whole Verification. The Master pass is
-recorded only when every queued pass finished and was recorded; the last
-finish records it. `genesis pass queue` and `genesis pass status` show where
+each `pass finish` starts the next. The Master pass is recorded only when every
+queued pass finished and was recorded; the last finish records it. `genesis pass queue` and `genesis pass status` show where
 an interrupted Master pass stands. Once recorded, it offers **Since last completed**
 (`Master pass: the changes since commit <commit>, judged against the whole
 app.`), each pass running since its own recorded commit, or over the whole app
@@ -371,12 +373,14 @@ and host sees the same one:
 
 ```json
 {
-  "deslop": { "commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "lastRun": "2026-03-02T08:00:00Z" },
+  "deslop": { "commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "lastRun": "2026-03-02T08:00:00Z", "verified": null },
   "master-pass": { "commit": "b2c3d4e5f60718293a4b5c6d7e8f901234567890", "lastRun": "2026-04-05T09:00:00Z", "passes": ["data-pass", "deslop"] }
 }
 ```
 
-`commit` is the commit the pass was done at, `lastRun` when it was recorded.
+`commit` is the commit the pass was done at, `lastRun` when it was recorded,
+`verified` the commit the whole Verification passed at (the done commit) or
+`null` for focused tests only. A Master entry has `passes` instead.
 The next run since starts at that commit, or, when a Save rewrote it out of
 `HEAD`'s history, at the commit in `HEAD`'s history that carries the entry.
 `genesis passes done <pass...> [--at <commit>] [--commit]` records by hand, at

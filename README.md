@@ -294,10 +294,10 @@ files alone does not refresh its existing context.
 | `genesis pass tick\|add\|leave-out <file>...` | Ticks files read in full, adds files to the ledger, or leaves them out with `--reason` (waiting for a person unless `--by person`). |
 | `genesis pass finding "<summary>" (--commit <sha>\|--reason "<why>")` | Records a finding: fixed in that commit, or not fixed and why. |
 | `genesis pass review` / `genesis pass step reviewed --through <sha>` | Prints the Review and Deslop prompts over the run's whole diff; records the review. |
-| `genesis pass verify` | Runs the Stack's whole Verification once at HEAD and records it (a host uses `pass step verified`). |
-| `genesis pass finish [--no-next]` | Refuses until every step holds and the tree is clean and verified; then records the pass at HEAD in a commit of its own, closes the run and starts the queue's next item. |
+| `genesis pass verify` | Only when the person asks: runs the Stack's whole Verification once at HEAD and records it (a host uses `pass step verified`). |
+| `genesis pass finish [--no-next]` | Refuses until read and reviewed hold on HEAD and the tree is clean (no verification needed); then records the pass at HEAD, with `verified` or `null` (focused tests only), in a commit of its own, closes the run and starts the queue's next item. |
 | `genesis pass abandon <pass> --reason "<why>"` | Closes the open run unfinished. |
-| `genesis pass queue [add\|next\|clear]` | The queue of passes to run one after another, in the Master order: `add <pass>... (--whole\|--since-last) [--verify each\|end] [--request "<text>"]`, merged and never twice; `next` starts the next. |
+| `genesis pass queue [add\|next\|clear]` | The queue of passes to run one after another, in the Master order: `add <pass>... (--whole\|--since-last) [--request "<text>"]`, merged and never twice; `next` starts the next. |
 | `genesis passes done <pass...> [--at <commit>] [--commit]` | Records by hand that passes were done at `--at`, else HEAD, in `genesis/passes.json`; `--commit` commits the record file alone. |
 | `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
 | `genesis index [--call-web] [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. `--call-web` also writes the derived function call web. |
@@ -819,18 +819,18 @@ their technology. `genesis inspect passes` lists every pass, Deslop and the UI
 pass included, for a host to offer, with when each last finished and the runs
 it offers, each with the request to send.
 
-A pass is read, fix, review, one final test run, save. `genesis pass` keeps a
+A pass is read, fix, review, save. `genesis pass` keeps a
 ledger of every file of the run's scope, and the agent ticks each one once it
 read it in full. It fixes what it finds, committing as it goes, each behaviour
 fix with a test that fails first, and records each finding with the commit
 that fixed it or the reason it was not fixed. `genesis pass review` then
 prints a review of the run's whole diff that refuses a weakened, deleted or
 skipped test and a fix with no failing test, and checks each finding against
-its commit. During a pass the agent runs focused checks only; the whole Verification runs
-once, at the end, as the pass's final check (`pass verify`), without asking;
-inside a Master pass only its last pass runs it. `genesis pass
-finish` refuses until every step holds, then records the pass in the committed
-`genesis/passes.json` at the commit it was done at, in a commit of its own. See
+its commit. The agent runs lint and the tests covering its changes; the whole
+Verification (`pass verify`) runs only when the person asks. `genesis pass
+finish` needs no verification: it refuses until every step holds, then records
+the pass in the committed `genesis/passes.json` at the commit it was done at,
+with `verified` or `null` (focused tests only), in a commit of its own. See
 [The pass procedure](docs/passes.md#the-pass-procedure) for every command, and
 [Whole app or only the changes](docs/passes.md#whole-app-or-only-the-changes)
 for when a pass reads the whole app and when only what changed.
@@ -844,17 +844,17 @@ not fixed with its reason. Its report gives, in order, the ending, the steps
 `pass status` shows, the files read in full out of the ledger, every finding,
 "Decisions taken", the `later.md` items, how the work was split across agents,
 and last one short "Outside this scope" list; it states whether the whole suite
-ran and passed.
+ran (only when the person asked) or focused tests only.
 
 A Master pass runs every pass, one after another, or only the passes named,
 such as `Master pass (security, data, deslop) the whole app.`, always in one
 order: review, test, security, data, speed, quality, user experience, visual
 identity, UI masterclass, UI and Deslop. Without names it leaves out the visual
 identity and UI masterclass passes, which run only when named. It is Genesis's
-queue: `genesis pass queue add <passes> (--whole | --since-last) --verify end`,
+queue: `genesis pass queue add <passes> (--whole | --since-last)`,
 then `genesis pass queue next`. Each pass is its own run, and each `genesis
-pass finish` starts the next; the whole Verification runs once, at the end;
-the Master pass is recorded only when every queued pass finished and was
+pass finish` starts the next; the whole Verification runs only when the person
+asks; the Master pass is recorded only when every queued pass finished and was
 recorded, by the last finish. `genesis pass queue` shows
 where an interrupted Master pass stands. Once recorded, it also offers a run
 over the changes since then: each pass reads its own changes since the commit

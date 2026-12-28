@@ -80,8 +80,8 @@ changes, then one run of the narrowest covering test; new tests seen failing in
 one batch; one started server and prepared database reused across runs). Its
 one rule for passes: after each pass, lint and only the tests covering that
 pass's changes, in one run (after a Data pass, the database tests too, since it
-changes queries and migrations), and the whole suite once, at the end, after a
-Master pass's last pass or a single pass's end. A
+changes queries and migrations); the whole suite runs only when the person
+asks. A
 check of its own that is slow, runs files one at a time, rebuilds its database
 each run or needs reruns is a defect it fixes first, or reports at once with
 the numbers when that lies outside the task, and no pass, plan step or
