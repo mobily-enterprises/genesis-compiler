@@ -1,24 +1,13 @@
 /**
  * The passes: operations a person asks for by name over a scope of the project, never run because a turn finished.
  * Each is a prompt task (`task`) with a workflow skill (`genesis-<task>`) and a Stack section (`section`), whose prose
- * the selected components add to the task's prompt under `heading`. `request` is the pass request, which names the
- * whole app: a pass covers the whole app, reading every file of it, and that request is its run there (runRequest);
- * only a prompt that carries one of its runs' requests is the pass, which the person or the host records once they
- * declare it finished. The task's request when none is given is that run's (prompt.js), except for Deslop
- * and the UI pass, whose bare task stays the agent's own changes, and the review, which keeps its own.
- * A host lists the passes with inspectPasses() and decides itself when to offer one: `recommend` is a hint
- * (`when`: `after-change`, `periodic` or `on-request`), never a schedule. A host may also run a pass over the
- * changes since a base commit it chooses, such as where a piece of work started (baseRequest); those runs are never
- * the pass's own, so they are never recorded and never move the pass's last completed run.
- * `selfContained` marks a pass whose prompt runs without its skill: it was a task before it was a pass, so it still
- * runs as that task, and over a base, where the Genesis that serves the project lacks the pass. Where that Genesis has
- * the skill, the prompt sends the agent to it, for the lens its pass ledger adds.
- * `onlyWhenNamed` marks a pass that runs only when a person asks for it by name: its recommendation is `on-request`,
- * never a schedule; it has no run over a base, which a host runs after a plan; and a Master pass that names no passes
- * leaves it out. The identity pass is one: it decides the app's look once, and run again by every whole-app Master pass
- * it would rethink the seed colour, logo and artwork; a look that keeps shifting is worse than one that is merely good.
- * `screenshots` marks a pass that proves its work with screenshots of the running app: its prompt carries the shared
- * screenshot rules, and a Master pass runs neighbouring ones back to back.
+ * the selected components add to the task's prompt under `heading`. `request` is the pass's run over the whole app
+ * (runRequest gives its run since a commit). The task's request when none is given is that run's (prompt.js), except
+ * for Deslop and the UI pass, whose bare task stays the agent's own changes, and the review, which keeps its own.
+ * `recommend` is a hint a host interprets itself (`when`: `after-change`, `periodic` or `on-request`), never a schedule.
+ * `onlyWhenNamed` marks a pass that runs only when a person asks for it by name: a Master pass that names no passes
+ * leaves it out. The identity pass is one: it decides the app's look once, and a look that keeps shifting is worse than
+ * one that is merely good. `screenshots` marks a pass that proves its work with screenshots of the running app.
  */
 export const PASSES = Object.freeze([
   {
@@ -118,7 +107,6 @@ export const PASSES = Object.freeze([
     section: 'Review',
     field: 'review',
     heading: 'SELECTED STACK REVIEW GUIDANCE',
-    selfContained: true,
   },
   {
     task: 'test-pass',
@@ -145,17 +133,11 @@ export const PASSES = Object.freeze([
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));
 
 /**
- * The Master pass: the passes run one after another, each as its own run, committed with lint and the
- * tests covering its changes passing in one run before the next starts, and one whole-suite run at its end, only with
- * the person's OK. It runs every pass the project offers, or the ones a request names, always in `order`, whatever
- * order they were named in: the review first, so every later pass starts from tested work, then the Test pass, so every
- * later pass's own checks and the final whole run use a correct, fast suite, then security, so later passes build on the
- * access it fixes, the speed pass before the quality pass, so the quality pass checks the states speed's changes create
- * and the passes that take screenshots sit together, and Deslop last, so it cleans up after what the others changed.
- * Every pass has a place in `order`; a
- * pass added later takes one there. A pass that runs only when named keeps its place, and a Master pass runs it there
- * only when its request names it: the identity pass after the user experience pass, and the UI masterclass pass just
- * before the UI pass, which then checks what it built.
+ * The Master pass: the passes, every one but those that run only when named, or the ones a request names, run one
+ * after another as a queue, always in `order`: the review first, so every later pass starts from tested work, then the
+ * Test pass, so later passes use a correct, fast suite, then security, so later passes build on the access it fixes,
+ * the speed pass before the quality pass, which checks the states speed's changes create, the passes that take
+ * screenshots together, the UI masterclass pass just before the UI pass, and Deslop last, to clean up after the others.
  */
 export const MASTER_PASS = Object.freeze({
   task: 'master-pass',
@@ -169,32 +151,17 @@ export const MASTER_PASS = Object.freeze({
 });
 
 /**
- * The request of a pass's run, which reads every file of its scope: its pass request, over the whole app, or the
- * changes since a commit, judged against the whole app. Any commit in HEAD's history gives that run; only a run since
- * the pass's own last completed run, or a Master pass's since its own, is recorded once declared finished.
+ * The request of a pass's run: over the whole app, or over the changes since `commit`, judged against the whole app.
  * @param {{ title: string, request: string }} pass
- * @param {string | null} [commit] the commit the run starts from, for a run since it
+ * @param {string | null} [commit]
  */
 export function runRequest(pass, commit = null) {
   return commit ? `${pass.title}: the changes since commit ${commit}, judged against the whole app.` : pass.request;
 }
 
 /**
- * The same run's request as Genesis wrote it before 1.10.63, with "deeply", which runs already started carry and is
- * still read as that run.
- * @param {{ title: string, request: string }} pass
- * @param {string | null} [commit]
- */
-export function earlierRunRequest(pass, commit = null) {
-  return commit
-    ? `${pass.title} deeply: the changes since commit ${commit}, judged against the whole app.`
-    : pass.request.replace(/\.$/u, ' deeply.');
-}
-
-/**
- * The request of a lighter run over the changes since a base commit a host chooses, judged against the whole app,
- * which works from the diff without a checklist; `{base}` stands for the commit. These runs are never recorded. A
- * host's run that reads every changed range is the pass's run since that commit (runRequest).
+ * The request of a review or Deslop of a pass run's own changes: the diff since a base commit, `{base}`, read without
+ * a ledger.
  * @param {{ title: string }} pass
  */
 export function baseRequest(pass) {

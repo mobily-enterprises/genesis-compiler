@@ -328,12 +328,8 @@ recorded, is. As prompt tasks, a bare Deslop or UI pass keeps
 to the agent's own changes, a bare review keeps to the relationship between
 Blueprint, code, Program and tests, the identity, quality, data, security, user
 experience, speed, test and UI masterclass tasks default to their pass, and any of them can be
-narrowed to a section or explicit commits; only a pass's own runs are the pass.
-The review was a task before it was a pass and still runs as one where the
-Genesis that serves the project predates its pass. A host may also run any pass over the
-changes since a base it chooses, such as where a piece of work started; Genesis
-writes that request too, and such a run is never recorded, so it never moves the
-pass's last completed run. A run over changes carries in full only the
+narrowed to a section or explicit commits; only a pass's own runs are the pass,
+and every pass is always available. A run over changes carries in full only the
 subsystems and Program explanations those changes touch and names every other
 one by its place, so its prompt stays the size of the change and loses nothing.
 Every pass report, whatever its scope, says what it read in full and what it

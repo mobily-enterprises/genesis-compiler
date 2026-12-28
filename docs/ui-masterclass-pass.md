@@ -12,9 +12,6 @@ long and costly, so it runs only when a person asks for it by name.
 - Its listing recommends it `on-request`, with the hint "only when a person
   asks for it by name: it is rare, long and costly". A host never suggests or
   schedules it; it offers it for a person to ask for.
-- It offers no run over a base (`sinceBase` is null), and Genesis refuses its
-  base requests with `PASS_REQUEST_INVALID`, so no host runs it after a plan or
-  because implementation finished.
 - A Master pass that names no passes leaves it out, and its `MASTER PASS`
   section says so; the listing gives it as the Master pass's `onlyWhenNamed`.
   A Master pass that names it, for example
