@@ -1500,7 +1500,7 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.equal(master.id, 'master-pass');
   assert.equal(master.title, 'Master pass');
   // 24 Dec 2026 (review): it said it runs every pass, though without names it leaves out those that run only when named.
-  assert.equal(master.description, 'Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each, and asks you before one whole test suite run at the end.');
+  assert.equal(master.description, 'Runs every pass, one after another, but those that run only when named, or the passes you choose, committing each, with the whole test suite run once at the end.');
   assert.equal(master.request, 'Master pass the whole app.');
   assert.equal(master.skill, 'genesis-master-pass');
   assert.equal(master.lastRun, null);
@@ -1533,7 +1533,7 @@ test('a Master pass queues the selected passes in the Master order, each its own
       ...PASS_REPORT,
       'No pass stops to ask, as PASS REPORT says.',
       '`genesis pass queue next` and each `genesis pass finish` start the next pass and give the command for its prompt: run it and follow that prompt in full.',
-      'Every pass but the last records its verified step with `genesis pass step verified --checkpoint`; the last runs `genesis pass verify`, the one whole-suite run.',
+      'Every pass but the last records its verified step with `genesis pass step verified --checkpoint`; the last runs `genesis pass verify`.',
       'The last pass\'s finish records the Master pass.',
       'No pass deletes screenshots of the current commit; the Master pass deletes every screenshot at its end with `shots prune --all`.',
       'End with one combined report, as the skill\'s "Report" section says.',
@@ -1977,7 +1977,10 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.doesNotMatch(result.prompt, /Edit only tests|smallest sensible correction|without editing them|when that is not possible, report/u);
   const skill = await readFile(path.join(root, '.agents/skills/genesis-review/SKILL.md'), 'utf8');
   const flat = (text) => text.replace(/\s+/gu, ' ');
-  assert.match(skill, /It fixes what it finds within the\s+scope: for each defect it writes the test that fails because of it, sees it\s+fail, then fixes the code\./u);
+  // 28 Dec 2026 (review): the prompt says once that each defect's test fails first; the skill adds only the protection
+  // that already held, and records findings as PASS LEDGER says rather than naming a command.
+  assert.match(skill, /A missing test for a protection that already holds is seen failing by\s+breaking the code by hand, then reverting it\. Record each finding as\s+`PASS LEDGER` says\./u);
+  assert.doesNotMatch(skill, /genesis pass finding/u);
   const reviewSkill = flat(skill);
   assert.ok(reviewSkill.includes('Judge the work against what the software should do, and the tests of the behavior it changes against the work; the Test pass judges the suite itself.'));
   assert.ok(reviewSkill.includes('The ledger leaves out the project\'s test files, as the project declares them: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names. A test file is opened only to write or check a finding\'s or a changed behavior\'s test. When the project declares no test locations, the ledger keeps them and the report says so.'));
@@ -1994,7 +1997,7 @@ test('review prompt compares intent, implementation, explanation, and tests, and
     'the suite itself (its speed, cost, isolation and every test file) belongs to the Test pass:',
     'A change that deletes, skips or loosens a test, or raises a time limit, is a finding, reported like a product defect: read it from the change\'s own diff, never by judging the rest of the suite.',
     'Know which files are tests from what the project declares: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names.',
-    'Open a test file only to write or check a finding\'s or a changed behavior\'s test.',
+    'Open a test file only to write or check a finding\'s or a changed behavior\'s test, or a test the diff changes.',
     // 24 Dec 2026 (review): "as before" pointed at an earlier Genesis no agent saw; the prompt says what to judge.
     'When the project declares no test locations, judge every test file too (whether it runs in the suite, its speed and its isolation), and say so in the report.',
   ]) assert.ok(prompt.includes(sentence), sentence);
@@ -2012,14 +2015,15 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.match(result.prompt, /warm query cache/u);
   assert.match(result.prompt, /an access check whose cost grows with stored\s+history/u);
   assert.match(result.prompt, /query count grows with its rows/u);
-  assert.match(result.prompt, /Search\s+for reads whose rows are then filtered, found, sliced or tested in code,\s+pickers and lookups included, and for capped reads/u);
+  assert.match(prompt, /Search for reads whose rows are then filtered, found, sliced or tested in code, pickers and lookups included, and for capped reads/u);
   assert.match(result.prompt, /a capped one also loses every match past the cap/u);
-  assert.match(result.prompt, /Report\s+behavior a refactor dropped/u);
+  assert.match(prompt, /Report behavior a refactor dropped/u);
   assert.match(result.prompt, /declared constraints and protections that nothing enforces/u);
   assert.match(result.prompt, /Judge the structure, not only the change/u);
-  // 24 Dec 2026 (review): read alone, this sentence started the whole suite mid-review.
-  assert.match(result.prompt, /run the project's lint and focused checks and\s+read what they report \(the whole suite only at the end, as PASS REPORT says\);/u);
-  assert.match(result.prompt, /every table has one owner, whether every\s+query of a table goes through that owner/u);
+  // 24 Dec 2026 (review): read alone, this sentence started the whole suite mid-review. 28 Dec 2026: the focused tests
+  // bullet above says once when the whole suite runs, so this one names only lint and focused checks.
+  assert.ok(prompt.includes('run the project\'s lint and focused checks and read what they report; ask whether'));
+  assert.match(prompt, /every table has one owner, whether every query of a table goes through that owner/u);
   assert.match(result.prompt, /work over a whole population/u);
   assert.match(result.prompt, /matching section and outer limit of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');

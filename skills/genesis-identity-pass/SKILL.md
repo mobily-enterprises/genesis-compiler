@@ -18,9 +18,9 @@ Follow the configured Collaboration approach for user-facing updates.
 
 If the task already holds `GENESIS CONTEXT` whose task is `identity-pass`,
 follow it. Otherwise run the Genesis `prompt --task identity-pass` operation
-once: with no request for a bare request, `Give the whole app its visual
-identity.` for the whole app, or the user's exact request for a section,
-commits or their own changes. Follow the printed prompt in this same turn.
+once: with no request for a bare `Identity pass`, `Give the whole app its
+visual identity.` for the whole app, or the user's exact request for a
+section, commits or their own changes. Follow the printed prompt in this same turn.
 
 The scope is the one `PASS RUN` states. Without that section:
 

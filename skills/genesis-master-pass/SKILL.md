@@ -28,14 +28,14 @@ once, and follow the printed prompt in this same turn:
   pass that run's `selectedRequest` with `{passes}` replaced by their names,
   separated by commas.
 
-Genesis refuses a name it has no pass for and lists the ones it has; tell the
-user.
+Genesis refuses a name it has no pass for and lists the ones it has: run the
+request again without that name, and list it under "Decisions taken".
 
 ## Run the queue
 
 The `MASTER PASS` section lists the passes in the order they run. When the
-request named them in another order, tell the person the order before the
-first starts, and go on.
+request named them in another order, run them in this one and list the order
+used under "Decisions taken".
 
 Queue them with the Genesis `pass queue add <passes> (--whole | --since-last)
 --verify end` operation, then start the first with `pass queue next`. Each
