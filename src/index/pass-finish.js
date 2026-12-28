@@ -88,17 +88,14 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
   const queue = await markQueueItem(stateRoot, run, { state: 'finished', doneCommit, recordCommit });
   let next = null;
   if (queue) {
-    const settled = !queue.items.some(({ state }) => state === 'queued' || state === 'running');
     const finished = queue.items.filter(({ state }) => state === 'finished');
-    if (queue.verify === 'end' && settled && finished.length === queue.items.length) {
-      // Each pass counts from the commit it was done at, or, when a Save rewrote that, the commit in HEAD's history that
-      // carries its entry now; one that was not recorded leaves the Master pass unrecorded too.
-      if (finished.every((item) => item.doneCommit)) {
-        await recordProjectPassDone({
-          projectRoot: root, rootMode: 'directory', master: true, passes: finished.map((item) => item.pass),
-          seen: Object.fromEntries(finished.map((item) => [item.pass, item.doneCommit])), commitRecord: true, now,
-        });
-      }
+    // A verify: end queue whose every pass finished and was recorded records the Master pass, at the last one's done
+    // commit; each pass recorded itself at its own finish.
+    if (queue.verify === 'end' && finished.length === queue.items.length && finished.every((item) => item.doneCommit)) {
+      await recordProjectPassDone({
+        projectRoot: root, rootMode: 'directory', master: true, passes: finished.map((item) => item.pass),
+        at: finished.at(-1).doneCommit, commitRecord: true, now,
+      });
     }
     if (!noNext) {
       const started = await passQueueNext({ projectRoot, rootMode, stateDir, stackPackages });

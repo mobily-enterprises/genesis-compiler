@@ -28,7 +28,8 @@ created by a newer version. A project with no Genesis material uses
 initialization instead; an invalid format or unsupported migration fails with a
 concrete diagnostic and does not claim the target version.
 
-Migration also converts the pass record once (`convertPassRecord()`):
+Migration also converts an older pass record once (`convertPassRecord()`),
+which every reader refuses with `PASS_RECORD_CONVERSION_REQUIRED` until then:
 `genesis/passes-added.json` is merged into `genesis/passes.json` and deleted,
 and an entry with no commit gets the commit that carries it, or is dropped
 when none does.

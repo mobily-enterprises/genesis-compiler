@@ -20,7 +20,7 @@ export async function recordPassFinding({ pass = null, summary, commit = null, r
   if (!text || (commit === null) === (reason === null) || (reason !== null && !why)) {
     refuse('PASS_FINDING_INVALID', 'A finding says what was found and why, with --commit <the commit that fixed it> or --reason "<why it is not fixed>", one of the two.');
   }
-  const n = (await readFindings(folder)).size + 1;
+  const n = (await readFindings(folder)).length + 1;
   if (reason !== null) {
     const finding = { n, summary: text, state: 'not-fixed', reason: why };
     await appendFinding(folder, finding);

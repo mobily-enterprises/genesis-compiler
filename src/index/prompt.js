@@ -272,12 +272,15 @@ function lastParagraph(request) {
 }
 
 // The pass run a request asks for, alone or as the last paragraph after a host's own framing: the whole app, the
-// changes since a commit in HEAD's history (runRequest), or the diff since a base commit, which the review and Deslop
-// of a pass run's own changes read (baseRequest). Null for any other request, which runs the task without a pass run.
+// changes since a commit in HEAD's history (runRequest), or, for the review and Deslop alone, the diff since a base
+// commit, which they read for a pass run's own changes (baseRequest). Null for any other request, which runs the task
+// without a pass run.
 async function requestedRun(root, pass, request) {
   const last = lastParagraph(request);
   if (last === runRequest(pass)) return { id: 'whole', request: last };
-  for (const [id, template] of [['since', runRequest(pass, '{base}')], ['base', baseRequest(pass)]]) {
+  // Only the review and Deslop of a pass run's own changes run over a base: no other pass skips its ledger.
+  const forms = [['since', runRequest(pass, '{base}')], ...(['review', 'deslop'].includes(pass.task) ? [['base', baseRequest(pass)]] : [])];
+  for (const [id, template] of forms) {
     const [before, after] = template.split('{base}');
     if (!last.startsWith(before) || !last.endsWith(after) || last.length <= before.length + after.length) continue;
     const commit = last.slice(before.length, last.length - after.length);

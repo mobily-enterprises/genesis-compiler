@@ -153,11 +153,9 @@ export async function readTicks(folder) {
 
 export const appendTicks = (folder, rows) => appendLines(path.join(folder, 'ticks.tsv'), rows.map(({ path: file, at, by, blob }) => tsvLine([file, at, by, blob])));
 
-/** The findings by number. */
+/** The findings, numbered by their order in the file, so two recorded at once are both kept. */
 export async function readFindings(folder) {
-  const findings = new Map();
-  for (const finding of await jsonRows(path.join(folder, 'findings.jsonl'))) findings.set(finding.n, finding);
-  return findings;
+  return (await jsonRows(path.join(folder, 'findings.jsonl'))).map((finding, index) => ({ ...finding, n: index + 1 }));
 }
 
 export const appendFinding = (folder, finding) => appendLines(path.join(folder, 'findings.jsonl'), [JSON.stringify(finding)]);
@@ -170,7 +168,9 @@ const OPEN_WHEN_REPLACED = 'open when Genesis 1.12.0 removed fix proofs';
 // commit, a dismissed one not fixed with its reason, an open one not fixed; the `fixed` marker goes. run.json is
 // written last, so an interrupted conversion runs again.
 async function convertRun(folder, run) {
-  const findings = [...(await readFindings(folder)).values()].map(({ n, summary, state, proof, reason }) => (
+  // A run before 1.12.0 rewrote a finding by appending it again under its number: the last line for a number wins.
+  const latest = new Map((await jsonRows(path.join(folder, 'findings.jsonl'))).map((finding) => [finding.n, finding]));
+  const findings = [...latest.values()].map(({ n, summary, state, proof, reason }) => (
     state === 'proven' && proof?.commit ? { n, summary, state: 'fixed', commit: proof.commit }
       : { n, summary, state: 'not-fixed', reason: state === 'dismissed' ? reason : OPEN_WHEN_REPLACED }));
   const steps = (await readSteps(folder)).filter(({ step }) => step !== 'fixed');
@@ -334,7 +334,7 @@ export async function passSteps(root, folder, { ledger, ticks, findings, steps, 
   const index = PASS_STEPS.findIndex(({ step }) => !holds[step]);
   const current = index === -1 ? null : { n: index + 1, of: PASS_STEPS.length, name: PASS_STEPS[index].name };
   const missing = PASS_STEPS.slice(0, -1).filter(({ step }) => !holds[step]).map(({ step }) => step);
-  return { holds, current, missing, counts, steps: s, findings: [...f.values()], head: now.head, tree: now.tree };
+  return { holds, current, missing, counts, steps: s, findings: f, head: now.head, tree: now.tree };
 }
 
 /** Writes the read marker once every ledger path is ticked or left out and none waits, when it does not hold yet. */

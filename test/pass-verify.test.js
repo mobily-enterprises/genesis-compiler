@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   appendLedger, appendLines, appendStep, appendTicks, PASS_SCHEMA, passSteps, readSteps, runFolder, writeJson,
 } from '../src/index/pass-state.js';
+import { generatePrompt } from '../src/index.js';
 import { passReviewPrompt, verifyPass } from '../src/index/pass-verify.js';
 import { commitAll, git, passProject, refused, save } from './pass-helpers.js';
 
@@ -108,6 +109,18 @@ test('the review prompt is the honesty check: it names every changed file, tests
   assert.match(section, /delete/u);
   assert.match(section, /fails without/u);
   assert.equal(deslop.prompt.includes('PASS REVIEW'), false, 'the honesty check is the review\'s');
+});
+
+// 28 Dec 2026 (review): any pass took the base-commit request, a run with no ledger that skipped reading every file.
+// Only the review and Deslop of a pass run's own changes use it.
+test('only the review and Deslop take a request over a base commit', async (t) => {
+  const { root } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const base = await git(root, ['rev-parse', '--short', 'HEAD']);
+  for (const [task, title] of [['review', 'Review'], ['deslop', 'Deslop'], ['security-pass', 'Security pass']]) {
+    const { prompt } = await generatePrompt({ projectRoot: root, task, request: `${title}: the changes since base commit ${base}, judged against the whole app.` });
+    assert.equal(prompt.includes('\nPASS RUN\n'), task !== 'security-pass', task);
+    assert.equal(prompt.includes('\nPASS LEDGER\n'), false, task);
+  }
 });
 
 // 26 Dec 2026: Vibe64's Save rewrites the commits since the last Save into one (same tree, new parent), so a run's start

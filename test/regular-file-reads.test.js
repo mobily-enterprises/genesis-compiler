@@ -8,12 +8,11 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
-  inspectChanges, inspectClaudeHooks, inspectOpenCodePlugin, inspectPassRun, inspectProject, inspectProjectFormat, inspectSkills, inspectSubsystems,
+  inspectChanges, inspectClaudeHooks, inspectOpenCodePlugin, inspectProject, inspectProjectFormat, inspectSkills, inspectSubsystems,
   listTemplates, syncOpenCodePlugin,
 } from '../src/index.js';
 import { ignoreManagedCopies, projectPackageName } from '../src/index/agent-skills.js';
 import { readBlueprint } from '../src/index/blueprint.js';
-import { breakStatus } from '../src/index/breaks.js';
 import { readClaudeSessionRender } from '../src/index/claude-session.js';
 import { inspectNpmPackages } from '../src/index/code-indexers/npm-packages.js';
 import { inspectCodexHooks } from '../src/index/codex-hooks.js';
@@ -25,7 +24,7 @@ import { startPass } from '../src/index/pass-start.js';
 import { appendFinding, appendLedger, appendTicks, passStatus, runFolder, writeQueue } from '../src/index/pass-state.js';
 import { inspectVerification, writeVerification } from '../src/index/project-state.js';
 import { OPENCODE_PLUGIN_PATH } from '../src/index/paths.js';
-import { changedScreenshots, handoverScreenshots, listScreens } from '../src/index/screenshots.js';
+import { changedScreenshots, listScreens } from '../src/index/screenshots.js';
 import { readStack } from '../src/index/stack.js';
 import { pathState, readRegularFile, sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
@@ -104,18 +103,12 @@ async function refusesEach(root, relative, read, refused = notRegular(relative))
 test('the pass record files must be regular files', async (t) => {
   const root = await testProject(t, { stack: [] });
   await refusesEach(root, 'genesis/passes.json', () => inspectPassRecord(root));
-  await refusesEach(root, 'genesis/passes-added.json', () => inspectPassRecord(root));
 });
 
 test('genesis/stack.md must be a regular file', async (t) => {
   const root = await testProject(t, { stack: [] });
   await refusesEach(root, 'genesis/stack.md', () => readStack(root));
   await readStack(root);
-});
-
-test('a pass run\'s events file must be a regular file', async (t) => {
-  const root = await testProject(t, { stack: [] });
-  await refusesEach(root, '.git/genesis/passes/master-pass.events.jsonl', () => inspectPassRun({ projectRoot: root }));
 });
 
 test('the verification evidence must be a regular file, or it reads as invalid', async (t) => {
@@ -198,10 +191,8 @@ test('Genesis\'s other state in Git\'s directory and the agents\' hook files mus
   const root = await testProject(t, { stack: [] });
   await syncOpenCodePlugin({ projectRoot: root });
   await mkdir(path.join(root, '.git/genesis/passes/screens'), { recursive: true });
-  await writeFile(path.join(root, '.git/genesis/passes/breaks.json'), '{ "applied": [] }\n');
   await writeFile(path.join(root, '.git/genesis/passes/screens/screens.json'), '{ "screens": [] }\n');
   await writeFile(path.join(root, '.git/genesis/passes/screens/index.json'), '{ "shots": {} }\n');
-  await writeFile(path.join(root, '.git/genesis/passes/master-pass.md'), '# Master pass\n\n## Steps\n\nPass: deslop\n');
   await mkdir(path.join(root, '.claude'), { recursive: true });
   await writeFile(path.join(root, '.claude/settings.json'), '{}\n');
   await mkdir(path.join(root, '.codex'), { recursive: true });
@@ -209,10 +200,8 @@ test('Genesis\'s other state in Git\'s directory and the agents\' hook files mus
   await writeFile(path.join(root, '.git/genesis/claude-render.json'), JSON.stringify({ renderedAt: Date.now(), text: 'x', hash: sha256('x'), hostCharacters: 0 }));
   const render = path.join(root, '.git/genesis/claude-render.json');
   for (const [relative, read, refused] of [
-    ['.git/genesis/passes/breaks.json', () => breakStatus({ projectRoot: root })],
     ['.git/genesis/passes/screens/screens.json', () => listScreens({ projectRoot: root })],
     ['.git/genesis/passes/screens/index.json', () => changedScreenshots({ projectRoot: root, pass: 'deslop' })],
-    ['.git/genesis/passes/master-pass.md', () => handoverScreenshots({ projectRoot: root, pass: 'deslop' })],
     ['.git/genesis/claude-render.json', () => readClaudeSessionRender(render, { since: 0, waitMs: 0 }), async (read, how) => {
       assert.deepEqual(await read(), { status: 'mismatch' }, `the render as ${how}`);
     }],

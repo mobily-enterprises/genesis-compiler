@@ -77,6 +77,8 @@ let input = ''; for await (const chunk of process.stdin) input += chunk;
 process.stdout.write(JSON.stringify({ kind: 'delivery', text: 'Host instructions for ' + JSON.parse(input).providerSessionId }));
 `, { mode: 0o700 });
   const calls = [];
+  // A pass is recorded at a commit.
+  await runProcess('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', 'commit', '-q', '--allow-empty', '-m', 'A project'], { cwd: root });
   useStarter(t, hostStarter(calls));
 
   const results = {};

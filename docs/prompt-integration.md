@@ -357,10 +357,10 @@ its `PASS LEDGER` section. Every pass prompt, whatever its
 request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
 run whole only when it covered all of its scope. It never stops to ask, and
-runs the whole test suite once, at the end, as its final check. A pass's own run is its own
+runs the whole Verification once, at the end, as its final check. A pass's own run is its own
 procedure, `genesis pass` (see [The pass procedure](passes.md#the-pass-procedure)):
-its last step, `genesis pass finish`, records the pass once every step's
-marker is present, and commits the record alone. A host that sets
+its last step, `genesis pass finish`, records the pass once every step holds on
+the code as it is, and commits the record alone. A host that sets
 `GENESIS_PASS_COMMAND` has the prompts name its own command instead.
 `genesis passes done <pass...> --commit` records by hand. The pass's next run
 since it starts at the commit it was done at, so the host keeps the record's

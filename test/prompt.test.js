@@ -1125,7 +1125,9 @@ test('a pass run is over the whole app or the changes since a commit in HEAD\'s 
     .includes(`the ranges the Genesis \`inspect changes --since ${base} --pass review\` operation lists`));
 
   // The diff since a base, which `pass review` asks the review and Deslop of a run's own changes for, has no ledger.
-  for (const task of ['review', 'deslop', 'identity-pass']) {
+  // Only they take it: any other pass reads every file of its ledger.
+  assert.doesNotMatch(await promptFor('identity-pass', baseRequest(PASSES.find(({ task }) => task === 'identity-pass')).replace('{base}', base)), /\nPASS RUN\n/u);
+  for (const task of ['review', 'deslop']) {
     const pass = PASSES.find((entry) => entry.task === task);
     const prompt = await promptFor(task, baseRequest(pass).replace('{base}', base));
     assert.ok(prompt.includes(`PASS RUN\n\nThis request is a ${pass.title} run over the changes since commit ${base}, judged against the whole app. Start from \`git diff ${base}\` and the files it touches`), task);
@@ -1142,7 +1144,6 @@ test('a pass run is over the whole app or the changes since a commit in HEAD\'s 
   const side = (await git(root, ['commit-tree', `${base}^{tree}`, '-p', base, '-m', 'Another branch'])).stdout.trim();
   for (const [request, commit] of [
     ['Security pass: the changes since commit 0000000, judged against the whole app.', '0000000'],
-    ['Security pass: the changes since base commit HEAD~1, judged against the whole app.', 'HEAD~1'],
     [`Security pass: the changes since commit ${side}, judged against the whole app.`, side],
   ]) {
     await assert.rejects(promptFor('security-pass', request), (error) => {
@@ -1151,7 +1152,8 @@ test('a pass run is over the whole app or the changes since a commit in HEAD\'s 
       return true;
     }, request);
   }
-  assert.match(await promptFor('security-pass', `Security pass: the changes since base commit ${side}, judged against the whole app.`), /\nPASS RUN\n/u);
+  await assert.rejects(promptFor('review', 'Review: the changes since base commit HEAD~1, judged against the whole app.'), { code: 'PASS_REQUEST_INVALID' });
+  assert.match(await promptFor('review', `Review: the changes since base commit ${side}, judged against the whole app.`), /\nPASS RUN\n/u);
   // The listing offers no run over a base.
   assert.doesNotMatch(JSON.stringify(await inspectPasses({ projectRoot: root })), /base commit|\{base\}/u);
 });
@@ -1203,10 +1205,13 @@ test('the listing gives each pass\'s last run from genesis/passes.json and refus
     'test-pass': null,
     'ui-masterclass-pass': null,
   });
-  for (const source of ['not json', '[]', '{"deslop": "yesterday"}']) {
+  for (const source of ['not json', '[]', '{"deslop": {"commit": "yesterday", "lastRun": "2026-12-01T08:00:00Z"}}']) {
     await writeFile(recordPath, source);
     await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_INVALID' }, source);
   }
+  // A record as Genesis wrote it before 1.12.0 names its one-time conversion.
+  await writeFile(recordPath, '{"deslop": "2026-12-01T08:00:00Z"}');
+  await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_CONVERSION_REQUIRED' });
 });
 
 // 2026-12-12: a deep Review started from the saved commit, and a test pass after it in the same session; the session's
@@ -1298,7 +1303,7 @@ test('a run over changes gives in full only the subsystems and Program modules t
   const pointer = { 'genesis/program/accounts/sign-in.md': 'accounts', 'genesis/program/billing/charge.md': 'billing', 'genesis/program/orders/place-order.md': 'orders' };
 
   // One file of Orders changed: Orders and its module in full, the others named only by directory or path.
-  const small = await promptFor('security-pass', `Security pass: the changes since base commit ${base}, judged against the whole app.`);
+  const small = await promptFor('review', `Review: the changes since base commit ${base}, judged against the whole app.`);
   assert.match(small.program.scope, new RegExp(`^The changes since commit ${base} touch 1 of 4 subsystems and 1 of 3 Program modules, given here in full; every other subsystem is named only by its id and directory, and every other module only by its path and subsystem\\. Read one in \`genesis/subsystems\\.md\` or at its path when the work reaches it\\.$`, 'u'));
   assert.deepEqual(modulesOf(small.program)['genesis/program/orders/place-order.md'], {
     path: 'genesis/program/orders/place-order.md', name: 'place-order', sources: ['src/orders/place.js', 'src/billing/rates.js'], subsystem: 'orders',
@@ -1318,7 +1323,7 @@ test('a run over changes gives in full only the subsystems and Program modules t
   // A source of Billing's directory that Orders cites: Billing is touched by directory, its own module is not.
   await writeFile(path.join(root, 'src/billing/rates.js'), 'export const value = 3;\n');
   await commitAll(root, 'More work');
-  const wider = await promptFor('security-pass', `Security pass: the changes since base commit ${base}, judged against the whole app.`);
+  const wider = await promptFor('review', `Review: the changes since base commit ${base}, judged against the whole app.`);
   assert.match(wider.program.scope, /touch 2 of 4 subsystems and 1 of 3 Program modules/u);
   assert.equal(subsystemsOf(wider.program).billing.description, 'Owns billing.');
   assert.deepEqual(modulesOf(wider.program)['genesis/program/billing/charge.md'], { path: 'genesis/program/billing/charge.md', subsystem: 'billing' });
@@ -1618,7 +1623,7 @@ test('inside a Master pass no pass starts a whole run of the suite but the last 
   const read = async (name) => flat(await readFile(path.join(root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8'));
   const master = await read('master-pass');
   for (const sentence of [
-    'follow that prompt in full as this pass\'s instructions, except where it would run the whole suite: inside a Master pass no pass starts a whole run of the suite, or of one of its parts, of its own accord, not even the Test pass\'s measurement before and after its work or its run with outbound network refused.',
+    'Inside a Master pass no pass runs the whole suite on its own, not even the Test pass\'s measurement: each runs lint and the tests covering its changes. The whole Verification runs once, at the end: the host\'s final check, or the Genesis `pass verify` operation.',
   ]) assert.ok(master.includes(sentence), sentence);
   const rule = 'Inside a Master pass only its last pass runs it, the Test pass\'s measurement included.';
   assert.ok(flat(await masterPrompt(root, (await masterOf(root)).runs[0].request)).includes(rule), 'MASTER PASS');

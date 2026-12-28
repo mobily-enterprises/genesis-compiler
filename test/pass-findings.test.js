@@ -58,6 +58,19 @@ test('a finding needs a summary and exactly one of a commit made since the run s
   await assert.rejects(readFile(path.join(folder, 'findings.jsonl')), { code: 'ENOENT' });
 });
 
+// 28 Dec 2026 (review): two agents recording findings at once both took the next number, and the second hid the first.
+test('findings recorded at once are all kept, numbered by their order', async (t) => {
+  const project = await passProject(t);
+  const { at } = project;
+  const folder = await openReview(project);
+  await appendLines(path.join(folder, 'findings.jsonl'), [
+    JSON.stringify({ n: 1, summary: 'a', state: 'not-fixed', reason: 'one' }),
+    JSON.stringify({ n: 1, summary: 'b', state: 'not-fixed', reason: 'two' }),
+  ]);
+  assert.deepEqual((await passStatus(at)).findings.map(({ n, summary }) => [n, summary]), [[1, 'a'], [2, 'b']]);
+  assert.equal((await recordPassFinding({ ...at, summary: 'c', reason: 'three' })).finding.n, 3);
+});
+
 // 27 Dec 2026: 1.12.0 removed fix proofs. Open runs, such as those Vibe64 held when it updated, are converted once.
 test('a run stored before 1.12.0 converts once: proven findings fixed, the others not fixed, and its fixed marker dropped', async (t) => {
   const project = await passProject(t);

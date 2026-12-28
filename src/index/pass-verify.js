@@ -1,6 +1,7 @@
 import { readInstalledAsset } from './assets.js';
 import {
-  appendStep, cleanTree, headCommit, openRun, passById, passContext, passSteps, readFindings, refuse, runStartCommit, treeHash,
+  appendStep, cleanTree, headCommit, openRun, passById, passCommandName, passContext, passSteps, readFindings, refuse, runStartCommit,
+  treeHash,
 } from './pass-state.js';
 import { baseRequest } from './passes.js';
 import { gitOrEmpty, runGitText } from './process.js';
@@ -41,10 +42,10 @@ export async function verifyPass({ pass = null, stackPackages = [], environment 
 async function honestyCheck(root, folder, run, from, through) {
   const changes = (await runGitText(root, ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-renames', '--name-status', from, through]))
     .split('\n').filter(Boolean).map((line) => `- ${line.replace('\t', ' ')}`);
-  const findings = [...(await readFindings(folder)).values()].map(({ n, summary, state, commit, reason }) => (
+  const findings = (await readFindings(folder)).map(({ n, summary, state, commit, reason }) => (
     state === 'fixed' ? `${n}. Fixed in ${commit.slice(0, 7)}: ${summary}` : `${n}. Not fixed: ${summary} (${reason})`));
   return (await readInstalledAsset('pass-review')).trim()
-    .replace('{pass}', run.pass).replace('{from}', from.slice(0, 7)).replace('{through}', through.slice(0, 7))
+    .replaceAll('{passCommand}', passCommandName()).replace('{pass}', run.pass).replace('{from}', from.slice(0, 7)).replace('{through}', through.slice(0, 7))
     .replace('{changes}', () => changes.join('\n'))
     .replace('{findings}', () => (findings.length ? findings.join('\n') : 'None recorded.'));
 }

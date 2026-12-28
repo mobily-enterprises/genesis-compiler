@@ -13,7 +13,7 @@ import {
 import { GENESIS_CONTRACTS } from './index/contracts.js';
 import { contextForProjectPaths } from './index/context.js';
 import { generateProjectPrompt, inspectProjectPasses, inspectProjectPromptTasks } from './index/prompt.js';
-import { recordProjectPassDone } from './index/pass-record.js';
+export { recordProjectPassDone as recordPassDone } from './index/pass-record.js';
 import {
   inspectProjectEngineering,
   listEngineeringProfileCatalog,
@@ -217,11 +217,6 @@ export function inspectPromptTasks(options) {
 
 export function inspectPasses(options) {
   return inspectProjectPasses(options);
-}
-
-/** Records `passes` finished at `at`, else HEAD, in genesis/passes.json; `commitRecord` commits the record alone. */
-export function recordPassDone(options) {
-  return recordProjectPassDone(options);
 }
 
 export function getContext({ paths, projectRoot = process.cwd(), rootMode = 'repository', stackPackages = [] } = {}) {

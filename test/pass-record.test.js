@@ -87,7 +87,7 @@ test('passes done refuses an --at outside HEAD\'s history, a pass named twice or
 
 test('a record of another shape, or of an id that is not a pass, is refused naming the file and the fix', async (t) => {
   const { root, head } = await committedProject(t);
-  for (const record of [{ deslop: { lastRun: '2026-12-01T08:00:00Z' } }, { deslop: { commit: head } }, { work: { commit: head, lastRun: '2026-12-01T08:00:00Z' } },
+  for (const record of [{ deslop: { commit: head } }, { work: { commit: head, lastRun: '2026-12-01T08:00:00Z' } },
     { 'master-pass': { commit: head, lastRun: '2026-12-01T08:00:00Z' } }, []]) {
     await writeFile(path.join(root, 'genesis/passes.json'), JSON.stringify(record));
     await assert.rejects(inspectPassRecord(root), (error) => error.code === 'PASS_RECORD_INVALID' && error.message.includes('genesis/passes.json'), JSON.stringify(record));
@@ -108,14 +108,14 @@ test('a commit a Save rewrote counts from the commit that carries the entry, or 
   // --at a commit the Save rewrote: the commit the Save made of it, which has its tree.
   assert.equal((await done(root, ['speed-pass', '--at', committed])).commit, saved);
   await git(root, ['checkout', '--', '.']);
-  // A Master pass recorded with each pass's done commit (finish's `seen`) resolves a rewritten one the same way.
-  const master = await recordPassDone({ projectRoot: root, passes: ['deslop', 'review'], master: true, seen: { deslop: done1, review: saved } });
-  assert.deepEqual(master.recorded, ['master-pass', 'review', 'deslop']);
+  // A Master pass is recorded alone, with the passes it ran, at its last pass's done commit, rewritten the same way.
+  const master = await recordPassDone({ projectRoot: root, passes: ['deslop', 'review'], master: true, at: committed });
+  assert.deepEqual(master.recorded, ['master-pass']);
   const record = await readJson(root, 'genesis/passes.json');
-  assert.deepEqual([record.deslop.commit, record.review.commit, record['master-pass'].commit], [saved, saved, saved]);
-  assert.deepEqual(record['master-pass'].passes, ['review', 'deslop']);
-  // Neither the id nor an entry that carries it in HEAD's history: refused.
-  await assert.rejects(recordPassDone({ projectRoot: root, passes: ['quality-pass'], master: true, seen: { 'quality-pass': '0'.repeat(40) } }), { code: 'PASS_RECORD_COMMIT_INVALID' });
+  assert.deepEqual(record['master-pass'], { commit: saved, lastRun: master.lastRun, passes: ['review', 'deslop'] });
+  assert.equal(record.review, undefined);
+  // An id neither HEAD's history nor a commit with its tree holds: refused.
+  await assert.rejects(recordPassDone({ projectRoot: root, passes: ['quality-pass'], master: true, at: '0'.repeat(40) }), { code: 'PASS_RECORD_COMMIT_INVALID' });
 });
 
 // 26 Dec 2026 (security pass): finding the commit that carries an entry ran the textconv program of a diff driver the
@@ -169,6 +169,36 @@ test('recording converts the record first and commits the conversion with it; ge
   assert.ok(migrated.changedFiles.includes('genesis/passes-added.json'), migrated.changedFiles.join(', '));
   assert.ok((await readJson(other.root, 'genesis/passes.json')).review.commit);
   assert.notEqual(head, carrier);
+});
+
+// 28 Dec 2026 (review): a record as earlier releases wrote it was refused by every reader with "fix or remove the
+// entry", steering an agent to delete the pass history, and passes-added.json was silently ignored. A reader names the
+// one-time conversion instead.
+test('a record not yet converted is refused by every reader, naming genesis migrate, never removing it', async (t) => {
+  const { root, head } = await committedProject(t);
+  for (const [file, record] of [
+    ['genesis/passes.json', { deslop: '2026-12-01T08:00:00Z' }],
+    ['genesis/passes.json', { deslop: { lastRun: '2026-12-01T08:00:00Z' } }],
+    ['genesis/passes-added.json', { review: { commit: head, lastRun: '2026-12-01T08:00:00Z' } }],
+  ]) {
+    await writeFile(path.join(root, file), JSON.stringify(record));
+    await assert.rejects(inspectPassRecord(root), (error) => error.code === 'PASS_RECORD_CONVERSION_REQUIRED'
+      && error.message.includes('genesis migrate') && !/remove/u.test(error.message), JSON.stringify(record));
+    await git(root, ['clean', '-qfd', 'genesis']);
+    await git(root, ['checkout', '--', '.']);
+  }
+});
+
+// 28 Dec 2026 (review): a refused `passes done` had already converted the record and deleted passes-added.json.
+test('a refused passes done leaves the record exactly as it was', async (t) => {
+  const { root } = await committedProject(t);
+  const old = `${JSON.stringify({ review: '2026-12-03T08:00:00Z' }, null, 2)}\n`;
+  await writeFile(path.join(root, 'genesis/passes-added.json'), old);
+  await commitAll(root, 'A record as 1.10 wrote it');
+  const refused = await runCliInProcess(['passes', 'done', 'deslop', '--at', 'no-such-commit', '--project-root', root]);
+  assert.equal(refused.code, 1);
+  assert.equal(await readFile(path.join(root, 'genesis/passes-added.json'), 'utf8'), old);
+  await assert.rejects(readFile(path.join(root, 'genesis/passes.json')), { code: 'ENOENT' });
 });
 
 test('passes done --commit commits only the record, as one commit naming the passes and the commit they count from', async (t) => {
@@ -254,10 +284,9 @@ test('passes done --commit is refused, running no clean filter, when the reposit
   assert.equal(await git(root, ['diff', '--cached', '--name-only']), '');
 });
 
-// 24 Dec 2026 (review): recording a Master pass looked up each pass's commit again, though passes done at one commit
-// share it. Recording and finding where each pass counts from look up each distinct commit once, and never walk the
-// history before it: the same Git processes for one pass as for every pass at one commit, and over 2 old commits as
-// over 300.
+// 24 Dec 2026 (review): recording looked up each pass's commit again, though passes done at one commit share it.
+// Recording and finding where each pass counts from look up each distinct commit once, and never walk the history
+// before it: the same Git processes for one pass as for every pass at one commit, and over 2 old commits as over 300.
 test('recording passes and finding where they count from cost the same Git processes for one pass as for all at one commit, whatever the history', async (t) => {
   const ids = MASTER_PASS.order;
   const work = {};
@@ -270,9 +299,8 @@ test('recording passes and finding where they count from cost the same Git proce
       const old = Array.from({ length: history }, (_, index) => `commit ${branch}\ncommitter Genesis Test <genesis@example.test> ${1_000_000_000 + index * 60} +0000\ndata 4\nold\n\n`);
       execFileSync('git', ['fast-import', '--quiet'], { cwd: root, input: old.join('') });
       const head = await commitAll(root, 'A project');
-      const seen = Object.fromEntries(passes.map((id) => [id, head]));
-      const recorded = await countedWork(() => recordPassDone({ projectRoot: root, passes, master: true, seen }));
-      assert.deepEqual(recorded.result.recorded, [MASTER_PASS.task, ...passes]);
+      const recorded = await countedWork(() => recordPassDone({ projectRoot: root, passes, at: head }));
+      assert.deepEqual(recorded.result.recorded, passes);
       await commitAll(root, 'Passes finished');
       const { record } = await inspectPassRecord(root);
       const starts = await countedWork(() => passRecordStarts(root, Object.entries(record)));

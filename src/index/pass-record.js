@@ -65,7 +65,11 @@ async function readRecordFile(root, file) {
  * @returns {Promise<{ record: object }>}
  */
 export async function inspectPassRecord(root) {
-  const record = await readRecordFile(root, PASS_RECORD_PATH);
+  const [record, added] = await Promise.all([PASS_RECORD_PATH, ADDED_PATH].map((file) => readRecordFile(root, file)));
+  // The record as Genesis before 1.12.0 wrote it is converted once, never read: no entry is dropped on a guess.
+  if (Object.keys(added).length || Object.values(record).some((value) => typeof value === 'string' || (value && !Object.hasOwn(value, 'commit')))) {
+    fail('PASS_RECORD_CONVERSION_REQUIRED', `The pass record is in the shape Genesis wrote before 1.12.0; run \`genesis migrate\` once to convert it (${PASS_RECORD_PATH} and ${ADDED_PATH}).`, { path: PASS_RECORD_PATH });
+  }
   for (const [id, value] of Object.entries(record)) {
     if (!RECORDED_IDS.includes(id)) invalidRecord(`records ${JSON.stringify(id)}, which is not a pass`);
     if (!validEntry(id, value)) invalidRecord(`records ${JSON.stringify(value)} for ${id}`);
@@ -105,15 +109,14 @@ export async function convertPassRecord(root) {
 }
 
 /**
- * Records `passes` finished now, or, with `master`, the Master pass that ran them, with each of them, in the Master
- * order. Each entry names the commit the pass was done at: `seen[pass]` (finish's done commits), else `at`, else HEAD; a
- * stored id a Save rewrote stands for the commit in HEAD's history that carries the pass's entry, or, for `at`, the
- * commit the Save made of it. The record is converted first; with `commitRecord` Genesis commits the record files, and
- * only them, as the person would.
- * @returns the passes recorded (the Master pass first), their time, `commit` (the last pass's), `committed` (the
- * commit Genesis made, or null) and the files changed
+ * Records `passes` finished now, at `at` (a commit a Save rewrote stands for the commit the Save made of it), else
+ * HEAD; with `master`, records only the Master pass that ran them, each of which its own finish recorded. Once every
+ * refusal is past, the record is converted; with `commitRecord` Genesis commits the record files, and only them, as
+ * the person would.
+ * @returns the passes recorded, their time, `commit`, `committed` (the commit Genesis made, or null) and the files
+ * changed
  */
-export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, seen = null, commitRecord = false, now = new Date(), rootMode = 'repository' } = {}) {
+export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, commitRecord = false, now = new Date(), rootMode = 'repository' } = {}) {
   if (!passList(passes)) {
     fail('PASS_RECORD_PASSES_INVALID', `Name each pass to record once, one or more of ${PASS_IDS.join(', ')}.`);
   }
@@ -122,32 +125,16 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   if (format.status !== 'current') {
     fail('PASS_RECORD_PROJECT_REQUIRED', `Passes are recorded in a current Genesis project; this one is ${format.status} (next action: ${format.action}).`);
   }
+  const commit = at === null ? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']) : await atCommit(root, at);
+  if (!commit) fail('PASS_RECORD_COMMIT_INVALID', 'A pass is recorded at a commit, and this repository has none yet; commit the work first.');
   const converted = await convertPassRecord(root);
   const { record } = await inspectPassRecord(root);
-  const mark = at === null ? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']) : await atCommit(root, at);
-  if (!mark) fail('PASS_RECORD_COMMIT_INVALID', 'A pass is recorded at a commit, and this repository has none yet; commit the work first.');
-  const read = (file) => gitOrEmpty(root, ['show', `HEAD:${file}`]);
-  // Each distinct done commit is looked up once: the passes of a queue are often done at one commit.
-  const found = new Map();
-  const lookup = (value) => {
-    if (!found.has(value)) found.set(value, historyCommit(root, value));
-    return found.get(value);
-  };
-  const commitOf = async (id) => {
-    if (!seen) return mark;
-    const commit = await lookup(seen[id]) || (record[id] && await carrierCommit(root, PASS_RECORD_PATH, id, record[id], read));
-    if (!commit) fail('PASS_RECORD_COMMIT_INVALID', `${id}'s done commit ${JSON.stringify(seen[id])} is not in HEAD's history, and no commit there carries its entry of ${PASS_RECORD_PATH}.`);
-    return commit;
-  };
   const lastRun = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const ran = master ? MASTER_PASS.order.filter((id) => passes.includes(id)) : passes;
-  const entries = {};
-  for (const id of ran) entries[id] = { commit: await commitOf(id), lastRun };
-  if (master) entries[MASTER_PASS.task] = { commit: entries[ran.at(-1)].commit, lastRun, passes: ran };
+  const entries = master ? { [MASTER_PASS.task]: { commit, lastRun, passes: ran } } : Object.fromEntries(ran.map((id) => [id, { commit, lastRun }]));
   await writeFileAtomic(path.join(root, PASS_RECORD_PATH), stableJson({ ...record, ...entries }));
-  const recorded = [...(master ? [MASTER_PASS.task] : []), ...ran];
+  const recorded = Object.keys(entries);
   const changedFiles = [...new Set([PASS_RECORD_PATH, ...converted.changedFiles])];
-  const commit = entries[ran.at(-1)].commit;
   const committed = commitRecord ? await commitPassRecord(root, recorded, commit, changedFiles) : null;
   return { status: 'recorded', recorded, lastRun, commit, committed, changedFiles };
 }
@@ -191,12 +178,6 @@ const GIT_LOCATION_VARIABLES = new Set([
   'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
   'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT',
 ]);
-
-// The full id of the commit `value` names while HEAD's history holds it, or ''.
-async function historyCommit(root, value) {
-  const commit = typeof value === 'string' && value ? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${value}^{commit}`]) : '';
-  return commit && await inHeadHistory(root, commit) ? commit : '';
-}
 
 // The full id of the commit `--at` names, which HEAD's history must hold, or the commit a Save made of it.
 async function atCommit(root, at) {

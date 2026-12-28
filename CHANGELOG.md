@@ -16,7 +16,24 @@
   gone: a Master pass is the queue, which records it.
 - The pass record is one file, `genesis/passes.json`, every entry naming its
   commit. `genesis migrate`, or the next record written, converts
-  `genesis/passes-added.json` and entries without a commit once.
+  `genesis/passes-added.json` and entries without a commit once. Until then,
+  every reader refuses such a record with `PASS_RECORD_CONVERSION_REQUIRED`.
+- Passes never stop to ask: each choice is taken and listed under "Decisions
+  taken", what the pass can't do itself goes in `later.md` in its folder and
+  holds nothing up, and the whole Verification runs at the end, as the pass's
+  final check, without asking. The pass skills and prompts were rewritten that
+  way.
+- `finish` at the end of a `verify: end` queue records only the Master pass
+  entry, at the last pass's done commit. Only the review and Deslop accept the
+  "since base commit" request. Findings are numbered by their order in the
+  file.
+- Library and host API removals: `applyBreak`, `breakStatus`, `revertBreak`,
+  `runWithBreak`, `inspectPassRun`, `logPassRunEvent`, `PASS_RUN_SCHEMA`;
+  `addPassFinding`, `checkPassFinding` and `dismissPassFinding` (now
+  `recordPassFinding`); `recordPassDone({ request })`;
+  `GENESIS_CONTRACTS.passRuns` and `deepRuns`; the codes `PASS_UNAVAILABLE`,
+  `PASS_RECORD_OLD`, `PASS_RECORD_UNKNOWN` and `PASS_RECORD_UNCOMMITTED`; the
+  status text "Step n of 5".
 - An open run stored before this release is converted once when read: a
   proven finding becomes fixed, any other not fixed with its reason.
 - Every session's guidance says: in work the person left running, a question

@@ -56,7 +56,8 @@ test('one pass run through the CLI, start to finish, each answer one JSON object
   assert.match(await text(['status']), /\nWaiting for you: none\n$/u);
   await pass(['leave-out', 'src/b.js', '--reason', 'a fixture']);
   assert.match(await text(['status']), /\nWaiting for you: src\/b\.js \(a fixture\)\n$/u);
-  assert.deepEqual((await pass(['leave-out', 'src/b.js', '--reason', 'a fixture', '--by', 'person'])).leftOut, ['src/b.js']);
+  assert.deepEqual(await pass(['leave-out', 'src/b.js', '--reason', 'a fixture', '--by', 'person']),
+    { leftOut: ['src/b.js'], waiting: [], already: [], unread: unread.length - 1 });
   assert.match(await text(['status']), /\nWaiting for you: none\n$/u);
   const toRead = unread.filter((file) => file !== 'src/b.js');
   assert.deepEqual(await pass(['tick', ...toRead]), { ticked: toRead, already: [], unread: 0 });

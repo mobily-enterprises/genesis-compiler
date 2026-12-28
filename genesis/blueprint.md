@@ -242,7 +242,12 @@ what uses or invokes it, and the first observable useful outcome. It then asks
 the agent to follow one smallest path through selected technology guidance, or
 authoritative documentation for an unmatched technology, broadening research
 only for a concrete failure, and to report requested behavior or declared
-operations that remain unproven. Codex uses its project
+operations that remain unproven. For every project it also says that in work
+the person left running, a question with a recommended answer never stops the
+work: the agent takes it, lists it under "Decisions taken" and goes on, asking
+only what it cannot decide or do itself; it reports state only from the tool
+that owns it (`genesis pass status`, a plan's status), never from raw files,
+saying "Waiting for you: none" when nothing waits. Codex uses its project
 session hook; Claude Code uses project SessionStart and UserPromptSubmit hooks;
 Claude receives the complete guide through bounded native hook outputs so long
 guidance does not depend on the agent opening a separate output file; there are
@@ -333,11 +338,13 @@ subsystems and Program explanations those changes touch and names every other
 one by its place, so its prompt stays the size of the change and loses nothing.
 Every pass report, whatever its scope, says what it read in full and what it
 only searched or sampled, gives its coverage in numbers, and calls a run whole
-or complete only when it covered every item in its scope. A pass ends finished,
-with everything found within its scope fixed, or with numbered
-questions for the person, each with a recommended answer, which it picks
-itself when the person said to; it never ends partial or leaves what it found
-for later, carries on in its next turn when it runs out of room, and lists
+or complete only when it covered every item in its scope. A pass never stops to
+ask: where it has a choice it takes its recommended option, lists it under
+"Decisions taken", and goes on; only what it cannot do itself (a secret, a
+payment, something on the person's own computer) goes to the person, as an
+item in `later.md` in the pass's folder, which holds nothing up. It ends
+finished, with everything found in its scope fixed or recorded as not fixed
+with its reason; it carries on in its next turn when it runs out of room, and lists
 only what lies outside its scope, apart from its fixes. Its new tests are each
 seen to fail once; one locking in a protection that already held is seen
 failing by breaking the code by hand and reverting it. Every run of a pass
@@ -355,10 +362,10 @@ count of items ticked; how a pass reads every file is written once and each
 pass adds only its lens. The Master pass runs every pass the project offers, or
 the ones a person names, one after another in a fixed order
 (the review first, then the tests, then security, Deslop last), each committed with lint and the tests covering
-its changes passing in one run before the next starts and a pass's questions stopping it until they are
-answered; the whole test suite runs once, at its end, only with the person's
-OK, and no pass inside it, the Test pass's measurement included, starts a whole
-run of its own, since the person decides when one happens; it is Genesis's queue of passes, so an interrupted Master pass
+its changes passing in one run before the next starts; the whole Verification
+runs once, at the end, as the pass's final check (`pass verify`), without
+asking; inside a Master pass only its last pass runs it, and no pass inside it,
+the Test pass's measurement included, starts a whole run of its own; it is Genesis's queue of passes, so an interrupted Master pass
 continues, gives one combined report, has each pass record itself at its own
 last step and is recorded itself when its last pass finishes,
 and, once one has completed, also runs over the changes since it, each pass
@@ -440,7 +447,7 @@ recommendation hint each, from Genesis instead of naming them, and decides
 itself when to offer one; it offers the runs Genesis lists, sending each run's
 request as written. A pass runs as its own procedure, with Genesis alone: it
 keeps one state of its own (its files and which are read, its findings and the
-steps done), takes its steps in a fixed order (read, fixed, reviewed, verified,
+steps done), takes its steps in a fixed order (started, read, reviewed, verified,
 finished), and cannot finish until every step is done, whatever its size. Its
 last step records it, in the project's committed pass record, in a commit of
 its own; a queue runs passes one after another in the Master order, and a host
@@ -448,11 +455,9 @@ only hosts the procedure, never standing in for it with a plan of its own. The
 same record can still be written by hand, with one command that can also commit
 the record alone; the listing reports that time, so a host can show
 which passes have not run for too long, and the next run since the last one
-counts from the commit that carries the record, so a host keeps that commit
-apart from later work. A record may instead name the commit it counts from, to
-repair one that landed with later work. A record that is a bare time, as
-Genesis wrote it before, offers the whole run only, with a warning that names
-the fix. The
+starts at the commit the pass was done at, or, when a Save rewrote that commit
+out of `HEAD`'s history, at the commit in `HEAD`'s history that carries its
+entry, so a host keeps the record's commit apart from later work. The
 running Genesis serves every project, whatever `genesis-compiler` its
 `package.json` declares, so every project gets every pass it has; only
 Genesis's own source repository serves its own skills and passes, and gets

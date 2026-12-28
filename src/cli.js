@@ -599,7 +599,7 @@ function writeInspection(result) {
   for (const item of result.diagnostics || []) line(process.stdout, `${item.code}: ${item.message}`);
 }
 
-// A pass run's step and ledger in one line: `deslop: Step 2 of 6: Read every file — 3 of 10 files read, 0 waiting`.
+// A pass run's step and ledger in one line: `deslop: Step 2 of 5: Read every file — 3 of 10 files read, 0 waiting, 0 findings`.
 function passStatusLine({ run, step, ledger, findings = [] }) {
   const at = step ? `Step ${step.n} of ${step.of}: ${step.name}` : 'every step holds';
   const counts = ledger

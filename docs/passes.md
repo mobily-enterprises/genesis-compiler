@@ -68,7 +68,7 @@ A search finds only what it searches for; code harder to follow than it needs
 to be, oversized parts and one job written in different words show only when
 every file is read. So a pass reads them all. How is written once, in the
 shared `PASS LEDGER` section (`prompts/pass-ledger.txt`); each pass's skill
-adds only its lens, under its own `## Pass ledger`.
+adds only its lens, under its own `## Checklist items`.
 
 - **The ledger.** `genesis pass start` writes the run's ledger: every file of
   its scope or, for a run since a commit, every changed range. It leaves out by
@@ -86,8 +86,9 @@ adds only its lens, under its own `## Pass ledger`.
 - **The checklist.** Before changing anything, the run writes a checklist of
   its lens's items (every way in, every query, every screen, every main
   task...) and its cross-subsystem item, never the files. It lives at
-  `.git/genesis/passes/<pass>.md`, opening with `Request: ` and the run's
-  request; working files stay in `.git/genesis/passes/<pass>/`, never `/tmp`.
+  `.git/genesis/passes/<pass>.md`; working files stay in
+  `.git/genesis/passes/<pass>/`, never `/tmp`. What only the person can do
+  goes in `later.md` there.
   Each item is ticked only with evidence a reader can check: a named test, a
   kept measurement, a commit, or a command and the refusal it saw.
 - **Several agents.** Where the host can run several, the ledger's files are
@@ -115,7 +116,7 @@ it holds, and records the pass at its last step, whatever its size.
 Between reading and the review, the agent fixes what it finds, committing as it
 goes. Each behaviour fix gets a test that fails first, as the engineering
 approach says. A commit after `reviewed` or `verified` makes that step stale:
-`pass status` reports it missing again, and it is taken again.
+`pass status` shows the run back at that step, and it is taken again.
 
 ### Findings
 
@@ -127,8 +128,8 @@ genesis pass finding "Export runs synchronously" --reason "Needs the person's ch
 ```
 
 `--commit` names the fixing commit, one in `HEAD`'s history made since the
-run started; `--reason` says why it was not fixed; exactly one of the two. A
-finding is `{ n, summary, state: "fixed", commit }` or `{ n, summary, state:
+run started; `--reason` says why it was not fixed; exactly one of the two.
+Findings are numbered by their order in the file. A finding is `{ n, summary, state: "fixed", commit }` or `{ n, summary, state:
 "not-fixed", reason }`. The review is the check.
 
 ### The review
@@ -151,8 +152,10 @@ a `verify: end` queue every pass but the last takes `pass step verified
 holds, nothing waits, the tree is clean and the verified tree is the current
 one. Then it records the pass (its own run only) at its done commit, HEAD, in a commit of
 its own, `Pass finished: <title> at <short>`, moves the run to `done/<runId>/`,
-marks its queue item and, unless `--no-next`, starts the queue's next pass. A
-`verify: end` queue whose every pass finished also records the Master pass.
+marks its queue item and, unless `--no-next`, starts the queue's next pass. At
+the end of a `verify: end` queue, once every queued pass finished and was
+recorded by its own finish, it records only the Master pass entry, at the last
+pass's done commit.
 
 ### Commands
 
@@ -161,8 +164,8 @@ nothing, and with `--json` prints `{ "ok": false, "code", "message" }`.
 
 | Command | What it does |
 |---|---|
-| `genesis pass start <pass> (--whole \| --since <commit> \| --since-last) [--request "<text>"]` | Opens a run and writes its ledger. Refuses `PASS_RUN_OPEN`, `PASS_UNKNOWN`, `PASS_NO_RECORD` (`--since-last` with no record) and `PASS_DIRTY`. |
-| `genesis pass status [<pass>]` | Shows the open run: which steps hold and which are missing. |
+| `genesis pass start <pass> (--whole \| --since <commit> \| --since-last) [--request "<text>"]` | Opens a run and writes its ledger. Refuses `PASS_RUN_OPEN`, `PASS_UNKNOWN`, `PASS_NO_RECORD` (`--since-last` with no record), `PASS_COMMIT_INVALID`, `PASS_SCOPE_INVALID` and `PASS_DIRTY`. |
+| `genesis pass status [<pass>]` | Shows the open run's current step, files read, waiting and findings, and the queue; its text ends with `Waiting for you: none`, or the files that wait for the person. The only source for a pass's state. |
 | `genesis pass tick\|add <file>...` | Ticks files read in full; adds files to the ledger. |
 | `genesis pass leave-out <file>... --reason "<why>"` | Leaves files out; unless `--by person`, each waits for a person. |
 | `genesis pass finding "<summary>" (--commit <sha> \| --reason "<why>")` | Records a finding. |
@@ -172,10 +175,10 @@ nothing, and with `--json` prints `{ "ok": false, "code", "message" }`.
 | `genesis pass step verified (--head <sha> --tree <hash> --exit 0 --ref <id> --by host:<name> \| --checkpoint)` | Records a host's verification, or a checkpoint. |
 | `genesis pass finish [--no-next]` | Records the pass; starts the queue's next item. |
 | `genesis pass abandon <pass> --reason "<why>"` | Closes the open run unfinished, recording nothing. |
-| `genesis pass queue add <pass>... (--whole \| --since-last) [--verify each\|end]` | Queues passes in the Master order, never twice. |
+| `genesis pass queue add <pass>... (--whole \| --since-last) [--verify each\|end] [--request "<text>"]` | Queues passes in the Master order, never twice. |
 | `genesis pass queue [next\|clear]` | Lists the queue with each pass's state; starts the next; empties it. |
 
-`tick`, `add`, `leave-out` and `finding` take `--by agent|person|host:<name>`.
+`tick`, `add` and `leave-out` take `--by agent|person|host:<name>` and `--pass <pass>`.
 
 ### Where the state lives
 
@@ -207,17 +210,22 @@ not settle its own leave-outs keeps the state where the agent cannot write.
 ## Reports
 
 Every pass prompt carries a `PASS REPORT` section (`prompts/pass-report.txt`).
-A pass ends **finished**, with everything found within its scope fixed, or with
-**questions for the person**, numbered, each with a recommended answer (picked
-by the pass when the person said to); never "partial" or "for later". A new
-test is seen to fail once before it proves anything; a test of a protection
-that already held is seen failing by breaking the code by hand and reverting
-it. The report opens with the ending and the files read in full ("196 of 196
-files read in full"), lists every finding with its commit or reason, ends with
-one "Outside this scope" list and one line on its test runs, and calls a run
+A pass never stops to ask: where it has a choice it takes its recommended
+option, lists it under "Decisions taken", and goes on; only what it cannot do
+itself (a secret, a payment, something on the person's own computer) goes to
+the person, as an item in `later.md` in the pass's folder, which holds nothing
+up. It ends **finished**, with everything found in its scope fixed or recorded
+as not fixed with its reason. A new test is seen to fail once before it proves
+anything; a test of a protection that already held is seen failing by breaking
+the code by hand and reverting it. The report gives, in order, the ending, the
+steps `pass status` shows, the files read in full ("196 of 196 files read in
+full"), every finding with its commit or reason, "Decisions taken", the
+`later.md` items, how the work was split across agents, and last "Outside this
+scope"; it states whether the whole suite ran and passed, and calls a run
 complete only when every item in its scope was covered. During the pass the
-agent runs only lint and the tests covering its changes; the whole suite runs
-once, as the verified step, with the person's OK.
+agent runs only lint and the tests covering its changes; the whole Verification
+runs once, at the end, as the pass's final check (`pass verify`), without
+asking; inside a Master pass only its last pass runs it.
 
 ## The Master pass
 
@@ -233,10 +241,10 @@ It is the queue: its prompt's `MASTER PASS` section tells the agent to run
 `genesis pass queue add <passes> (--whole | --since-last) --verify end`, then
 `genesis pass queue next`. Each pass is its own run with its own prompt, and
 each `pass finish` starts the next; every pass but the last takes a
-checkpoint, and the last runs the whole Verification. The last finish records
-the Master pass. `genesis pass queue` and `genesis pass status` show where an
-interrupted Master pass stands. A pass that ends with questions stops it until
-they are answered. Once recorded, it offers **Since last completed**
+checkpoint, and the last runs the whole Verification. The Master pass is
+recorded only when every queued pass finished and was recorded; the last
+finish records it. `genesis pass queue` and `genesis pass status` show where
+an interrupted Master pass stands. Once recorded, it offers **Since last completed**
 (`Master pass: the changes since commit <commit>, judged against the whole
 app.`), each pass running since its own recorded commit, or over the whole app
 when it has none.
@@ -375,10 +383,12 @@ The next run since starts at that commit, or, when a Save rewrote it out of
 `--at`, else HEAD; `--commit` commits the record file alone. A malformed record
 is refused with `PASS_RECORD_INVALID`.
 
-Genesis converts an older record once, in `genesis migrate` and before it
-writes any record: `genesis/passes-added.json` is merged into
-`genesis/passes.json` and deleted, and an entry with no commit gets the commit
-that carries it, or is dropped when none does.
+An older record (`genesis/passes-added.json` present, or an entry with no
+commit) is refused by every reader with `PASS_RECORD_CONVERSION_REQUIRED`:
+run `genesis migrate` once. `genesis migrate`, and any record written, converts
+it: `genesis/passes-added.json` is merged into `genesis/passes.json` and
+deleted, and an entry with no commit gets the commit that carries it, or is
+dropped when none does.
 
 ## Each pass
 

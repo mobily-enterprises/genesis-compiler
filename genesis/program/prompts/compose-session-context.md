@@ -28,8 +28,13 @@ allowing a host to supply the one small piece of context it owns.
 
 `projectSessionContext()` composes Genesis operating guidance, the selected
 Engineering and Collaboration approaches, concise Stack identity, the canonical project skill catalogue, and at most
-one explicitly supplied host-driver contribution. It returns normalized text
-and a stable identity. The driver receives only the host input explicitly
+one explicitly supplied host-driver contribution. Its operating guidance, for
+every project, says that in work the person left running, a question with a
+recommended answer never stops the work: the agent takes it, lists it under
+"Decisions taken" and goes on, asking only what it cannot decide or do itself;
+it reports state only from the tool that owns it (`genesis pass status`, a
+plan's status), never from raw files, saying "Waiting for you: none" when
+nothing waits. It returns normalized text and a stable identity. The driver receives only the host input explicitly
 provided for `scope: "session"`; Genesis validates the lane and bounded text
 result while treating host-specific fields as opaque. The normalized session
 contribution accepts up to 64 KiB (65,536 UTF-8 bytes, `HOST_CONTEXT_MAX_BYTES`);

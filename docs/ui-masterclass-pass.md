@@ -80,7 +80,8 @@ skill `genesis-ui-masterclass-pass` and the prompt
   app broken, parallel worktrees sharing dependencies, proof per step with
   every fix's test seen to fail first, failing tests treated as defects, other
   streams told after every commit, the strongest model for every helper with no
-  quota limit, no questions unless absolutely necessary with a decision ledger,
+  quota limit, never stopping to ask (each choice listed under "Decisions
+  taken"; only what it cannot do itself in `later.md`),
   progress notes, and the working rules kept in long-term memory and in the
   project's agent instructions file while the pass runs.
 
