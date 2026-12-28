@@ -13,8 +13,3 @@ addition to the Genesis data pass contract. Stack guidance names its data owner
 layer, query counter, migration mechanics and what differs between databases;
 it cannot broaden the resolved scope or change what the data means. Measure on
 test databases only, never on a development or production database.
-
-Report the resolved scope, the data map, each path's counts before and after at
-a few rows and at a realistic size, the constraints, migrations and indexes
-added with their evidence, files changed, checks actually run, and what lies
-outside this scope.

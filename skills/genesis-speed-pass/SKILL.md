@@ -33,13 +33,11 @@ the suite, read for where its time goes. A slow suite goes under "Outside this
 scope", naming the Test pass.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
-Without that section, leave the changes uncommitted for review.
+With a `PASS RUN` section, commit as you go and record each fix as a finding;
+without one, leave the changes uncommitted for review.
 
-Never stop to ask. At each choice, take your recommended option, list it
-under "Decisions taken" in the report, and go on; the person can overrule it
-afterwards. What only the person can do (a secret, a payment, an action on
-their own computer) goes in `later.md` in the pass's folder and holds nothing
-up. Report the pass's state only from the Genesis `pass status` operation.
+Never stop to ask: `PASS REPORT` says what to do instead. Report the pass's
+state only from the Genesis `pass status` operation.
 
 ## Measure first
 
@@ -135,9 +133,9 @@ For each wait:
 - **Fix at the owner.** When the framework or a library causes the slowness,
   report the change it needs under "Outside this scope" instead of working
   around it.
-- **Report what it can't fix.** A product decision, a slow outside service or
-  a hosting limit goes under "Outside this scope" with the recommended answer,
-  its numbers and who must act.
+- **Report what it can't fix.** A slow outside service or a hosting limit goes
+  in `later.md` with its numbers; a product decision goes under "Outside this
+  scope" with the recommended answer.
 - The Stack's speed pass guidance names how its build splits code, its request
   patterns and how to time its server; follow it.
 - Do not edit `.genesis/`, Git metadata, dependency folders, generated output,
@@ -148,7 +146,7 @@ For each wait:
 The scope, each wait with how it was measured and its numbers before and after,
 each cause and its fix, the tests guarding them, the paths fixed with the data
 pass's method, the areas that do not apply and why, the checks run, and
-what lies outside this scope with who must act.
+what lies outside this scope.
 
 ## Checklist items
 

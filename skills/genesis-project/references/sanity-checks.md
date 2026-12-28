@@ -53,7 +53,7 @@ whole population runs as a job in bounded chunks.
 
 **Check:** judge the structure, not only a change. Run the project's lint and
 focused checks and read what they report; the whole suite and the declared
-final checks run only on the person's OK, as the baseline says. For each table,
+final checks run once, at the end, as the baseline says. For each table,
 name its owner and search for queries that reach the table from anywhere else:
 routes, services, another
 table's owner, raw SQL. Read each request path for work that covers every user,
@@ -295,8 +295,8 @@ old form. A new mechanism replaces the one already doing the job.
 
 **Good:** a failing test is a defect with an owner, in the product or in the
 test. Red CI on the main branch stops the line. A final run is one whole run on
-the tree that is pushed, run only with the person's explicit OK, asked at the
-end once the work is complete and its focused checks pass, never detached without a way to follow and stop it.
+the tree that is pushed, run once, at the end, as the baseline says, never
+detached without a way to follow and stop it.
 
 **Check:** name each failure's cause; never rerun until green, skip or loosen
 to finish, and never call one pre-existing or environmental: a missing tool or
@@ -359,8 +359,9 @@ and the files of every package share one pool.
 **Check:** to fix a slow or failing suite, first run it whole, keeping each
 file's and test's time and the full output, and read that run; fix from its
 evidence, never from guesses or partial runs, and prove each fix against its
-numbers. That whole run happens once, on the person's OK, as the baseline says
-(outside a Master pass, a Test pass's own measurement is that run). Rank the
+numbers. That whole run happens once, at the end, as the baseline says; a Test
+pass makes its own runs before and after only outside a Master pass, and none
+inside one. Rank the
 run's time by file and by parametrized test, and say where each top item's time
 goes. Measure each test's time before its first check, the
 time it repeats per variant, and any install, clone or build it runs. Read the
@@ -544,8 +545,8 @@ durability, since its flushes to disk are most of its time: PostgreSQL's
 **Check:** where a file's isolation is in doubt (it shares a name, port,
 directory or row with another, or fails only beside others), run it twice,
 beside another, reversed and shuffled; the result does not change. Two whole
-suites at once only when the doubt is between runs, and only on the person's OK
-like any whole run. Run at a fake time near midnight, in another time zone and
+suites at once only when the doubt is between runs, and only as the baseline
+says for any whole run. Run at a fake time near midnight, in another time zone and
 in a clean environment, as an ordinary account, never root. Read a run's skips
 on each machine that runs the suite: a file skipped on one (as root, a tool
 missing) is never proved there. Each seed names what needs it;

@@ -35,14 +35,16 @@ Reading
   The host refuses a tick for a file it did not see read in full.
 [end]
 - A range is read with the function, component or block around it. List the
-  ranges again with `inspect changes --since <commit>` right before reading a
-  file, and read them in the code as it is now. Widen where a change needs it:
+  ranges again with `inspect changes --since <commit>` (with `--pass review`
+  for the review) right before reading a file, and read them in the code as it
+  is now. Widen where a change needs it:
   a new route reaches its action and permission check, a changed query its
   callers and index. Check each change against the whole app for code that
   already does what it adds, or that it leaves dead.
-- `{passCommand} add <file>...` puts a file on the ledger; `{passCommand}
-  leave-out <file>... --reason "<why>"` takes one off once the person agrees;
-  read on meanwhile.
+- Read every file on the ledger; `{passCommand} add <file>...` puts one on
+  it. A file you leave out with `{passCommand} leave-out <file>... --reason
+  "<why>"` waits for the person and holds the pass, so leave out only what
+  truly is not the app's source.
 - A tick is never undone: the run's own later commits are checked by its
   review. One reading never serves two passes: each reads under its own lens.
 
@@ -73,30 +75,21 @@ Ending
 
 [standalone]
 - Once every ledger file is ticked or left out, run `{passCommand} review`. It
-  prints the Review and Deslop prompts over the run's whole diff: do both,
-  commit and record their fixes as findings, then run `{passCommand} step
-  reviewed --through <HEAD>`. A later commit means reviewing again.
-- `{passCommand} verify` runs the project's whole Verification once, at HEAD,
-  without asking.
+  prints the Review and Deslop prompts over the run's whole diff: do both as
+  part of this run, never as runs of their own, commit and record their fixes
+  as findings, then run `{passCommand} step reviewed --through <HEAD>`. A
+  later commit means reviewing again.
+- `{passCommand} verify` runs the project's whole Verification once, at HEAD.
+  In a Master pass, every pass but the last runs `{passCommand} step verified
+  --checkpoint` instead.
 - `{passCommand} finish` records the pass in a commit of its own and starts
   the queue's next pass. A refusal changes nothing and names what is missing:
   do that, then run it again.
 [host]
-- End your turn when no ledger file is unread or waiting and every finding is
-  recorded. The host then sends the review, whose fixes you commit and record
-  as findings, and runs the final check and the finish. A refusal changes
-  nothing and names what is missing: do that, then run the command again.
+- End your turn when no ledger file is unread and every finding is recorded;
+  files waiting for the person are the host's to show. The host then sends
+  the review, whose fixes you commit and record as findings, and runs the final
+  check and the finish. A refusal changes nothing and names what is missing: do
+  that, then run the command again.
 [end]
-
-Report
-
-- Take the pass's state only from `{passCommand} status {pass}`, never from
-  the ledger files; its last line says what waits for the person.
-- Open with the steps `{passCommand} status {pass}` shows, the files or
-  ranges read in full out of the ledger (for example "196 of 196 files read
-  in full"), and every finding: fixed, with its commit, or not fixed, with its
-  reason.
-- Say how the run was done: with several agents (how many, over which files),
-  or as one.
-- A pass that keeps behaviour, such as Deslop, says how that was proven; any
-  other says what now behaves differently.
+- Report as PASS REPORT says.

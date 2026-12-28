@@ -46,11 +46,8 @@ The scope is the one `PASS RUN` states. Without that section:
 When it is unclear, take the likeliest reading. Work through the scope as `PASS
 LEDGER` says; it holds the whole procedure.
 
-Never stop to ask. At each choice, take your recommended option, list it
-under "Decisions taken" in the report, and go on; the person can overrule it
-afterwards. What only the person can do (a secret, a payment, an action on
-their own computer) goes in `later.md` in the pass's folder and holds nothing
-up. Report the pass's state only from the Genesis `pass status` operation.
+Never stop to ask: `PASS REPORT` says what to do instead. Report the pass's
+state only from the Genesis `pass status` operation.
 
 ## The standard
 
@@ -158,8 +155,8 @@ and the screenshots.
 - **Then every variant** a shared or generated screen produces, checked with
   its own real content (problems in one variant's own configuration are fixed
   in that variant's own item).
-- **Closing:** a consistency sweep across the whole app, the decision ledger
-  presented, development data removed.
+- **Closing:** a consistency sweep across the whole app, the "Decisions taken"
+  list presented, development data removed.
 
 ## Shared and generated screens
 
@@ -226,18 +223,17 @@ The Stack guidance gives the design system's own values for each of these.
   the very end. No separate whole-app smoke checks and no whole-suite runs
   until the end.
 - **Failing tests:** a failing test found along the way is a defect: explain
-  it and fix it (in the product, or in the test when an approved change made
-  it out of date), even if it predates this work.
+  it and fix it (in the product, or in the test when this pass changed the
+  behaviour it checked on purpose), even if it predates this work.
 - **Other streams:** after every commit, tell any other active work streams so
   they can update; when they commit, update before building on their work.
 - **Helpers:** Use the strongest model for every helper, the experts included;
   don't limit quota.
 - **Questions:** asking for this pass is the person saying to pick the
   recommendation, so ask no questions: take the recommended option, record
-  every choice with its time and reason in a decision ledger kept with the
-  checklist, and present the ledger at the end, under "Decisions taken".
-  Flag anything that changes behaviour (for example a new notification)
-  clearly in the ledger.
+  every choice with its time and reason in the "Decisions taken" list kept in
+  the checklist, and present it at the end. Flag anything that changes
+  behaviour (for example a new notification) clearly in that list.
 - **Progress:** keep the checklist's progress notes current (done, running, each
   commit, each decision), so the work can continue after any interruption.
 - **These rules last:** put these working rules in long-term memory, where the
@@ -271,8 +267,8 @@ The Stack guidance gives the design system's own values for each of these.
 
 The scope, the rubric and briefs, the screen inventory with each screen's tick
 (the round it reached zero and both experts' outputs), what changed and why,
-the screenshots taken, the checks run, the decision ledger, and what lies
-outside this scope, with what it needs and who must act.
+the test proving each fix and its failing run, the screenshots taken, every
+commit, the checks run, and what lies outside this scope.
 
 ## Checklist items
 

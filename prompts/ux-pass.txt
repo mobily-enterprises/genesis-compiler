@@ -16,9 +16,3 @@ cannot broaden the resolved scope or change what the product does. Walk each
 main task through the real interface before changing it and again after.
 Never remove a permission, a validation or the confirmation of an irreversible
 action to save a step.
-
-Report the resolved scope, the main tasks with who does them, each task's
-steps and decisions before and after, what changed and why, the test locking
-in each changed path and its failing run against the old path, the
-screenshots or transcripts taken, files changed, checks actually run, and
-what lies outside this scope, with what it needs and who must act.

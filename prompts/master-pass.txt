@@ -4,17 +4,16 @@ another Master pass prompt. Read and follow
 
 This is an explicitly requested Master pass. It runs the passes under MASTER
 PASS one after another, in that order, each as its own run from its own
-prompt, which says how that pass works. Each pass reads every file of its own
-ledger under its own lens; one reading never serves two passes. No pass stops
-to ask, as PASS REPORT says.
+prompt, which says how that pass works. No pass stops to ask, as PASS REPORT
+says.
 
 [standalone]
 `{passCommand} queue next` and each `{passCommand} finish` start the next pass
 and give the command for its prompt: run it and follow that prompt in full.
 Every pass but the last records its verified step with `{passCommand} step
-verified --checkpoint`; the last runs `{passCommand} verify`, the one
-whole-suite run. `{passCommand} queue` shows each pass's
-state. The last pass's finish records the Master pass.
+verified --checkpoint`; the last runs `{passCommand} verify`.
+`{passCommand} queue` shows each pass's state. The last pass's finish records
+the Master pass.
 [host]
 {passHost}, the host, queues the passes and runs each one's start, review,
 final check and finish; each pass's prompt says what you do.

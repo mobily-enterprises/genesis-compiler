@@ -18,9 +18,9 @@ Follow the configured Collaboration approach for user-facing updates.
 
 If the task already holds `GENESIS CONTEXT` whose task is `identity-pass`,
 follow it. Otherwise run the Genesis `prompt --task identity-pass` operation
-once: with no request for a bare request, `Give the whole app its visual
-identity.` for the whole app, or the user's exact request for a section,
-commits or their own changes. Follow the printed prompt in this same turn.
+once: with no request for a bare `Identity pass`, `Give the whole app its
+visual identity.` for the whole app, or the user's exact request for a
+section, commits or their own changes. Follow the printed prompt in this same turn.
 
 The scope is the one `PASS RUN` states. Without that section:
 
@@ -38,13 +38,11 @@ list the rest of the app, which does not have the identity yet, under "Outside
 this scope".
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
-Without that section, leave the changes uncommitted for review.
+With a `PASS RUN` section, commit as you go and record each fix as a finding;
+without one, leave the changes uncommitted for review.
 
-Never stop to ask. At each choice, take your recommended option, list it
-under "Decisions taken" in the report, and go on; the person can overrule it
-afterwards. What only the person can do (a secret, a payment, an action on
-their own computer) goes in `later.md` in the pass's folder and holds nothing
-up. Report the pass's state only from the Genesis `pass status` operation.
+Never stop to ask: `PASS REPORT` says what to do instead. Report the pass's
+state only from the Genesis `pass status` operation.
 
 ## Study the software first
 

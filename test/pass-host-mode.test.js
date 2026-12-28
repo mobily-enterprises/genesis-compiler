@@ -54,7 +54,7 @@ test('under a host, a pass prompt names only the agent\'s steps, through the hos
     }
     for (const operation of AGENT_RUNS) assert.ok(runs(prompt, 'vibe64-helper pass', operation), `${id}: vibe64-helper pass ${operation}`);
     assert.ok(prompt.replace(/\s+/gu, ' ').includes('vibe64, the host, started this run for the request'), id);
-    assert.ok(prompt.replace(/\s+/gu, ' ').includes('End your turn when no ledger file is unread or waiting and every finding is recorded.'), id);
+    assert.ok(prompt.replace(/\s+/gu, ' ').includes('End your turn when no ledger file is unread and every finding is recorded; files waiting for the person are the host\'s to show.'), id);
     assert.doesNotMatch(prompt, /\[(?:standalone|host|end)\]|\{pass(?:Command|Host)?\}/u, id);
   }
   for (const operation of HOST_RUNS) assert.ok(!runs(master, 'vibe64-helper pass', operation), `Master: the host runs ${operation}`);

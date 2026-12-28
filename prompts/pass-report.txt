@@ -26,8 +26,15 @@ The pass is recorded only by `{passCommand} finish`.
 The host runs the final check, and records the pass with its finish.
 [end]
 
-- Open with the ending reached, then the fixes, the "Decisions taken", the
-  `later.md` items, and last a short "Outside this scope" list.
+- Take the pass's state only from `{passCommand} status`, never from the
+  ledger files; its last line says what waits for the person.
+- Open with the ending reached and the steps `{passCommand} status` shows,
+  the files read in full out of the ledger, every finding (fixed with its
+  commit, or not fixed with its reason), the "Decisions taken", the
+  `later.md` items, how the run was split across agents, and last "Outside
+  this scope".
+- A pass that keeps behaviour, such as Deslop, says how that was proven; any
+  other says what now behaves differently.
 - State the method in numbers: how many items of the scope (files, screens,
   tasks, ways in, waits) were read in full, and which were only searched,
   naming what each search looked for.
