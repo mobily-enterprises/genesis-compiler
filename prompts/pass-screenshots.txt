@@ -29,9 +29,7 @@ costs, so you open only those that changed. Run these Genesis operations with
    shared folder.
 5. At handover, after your last commit, run step 2 again, then `shots
    handover --pass <id>`. It refuses while a changed screenshot has no
-   recorded view or, in a Master pass, while the ledger's Steps section does
-   not show this pass with its reading and fixing done; you hand over only
-   once it passes.
+   recorded view; you hand over only once it passes.
 6. Clean-up: in a Master pass no run deletes screenshots of the current
    commit, since the next pass may reuse them; the Master pass deletes every
    screenshot at its end with `shots prune --all`.
