@@ -492,8 +492,8 @@ or lighten a pass, plan step or requested check to save time.
 **Examples:**
 - A plan's automatic passes took 566 tool calls and about 95 minutes, almost
   all test runs: browser tests one at a time at about a minute each, one
-  deliberate break per run to see each new test fail, and a 25 s test database
-  restore several times per break. The agent then proposed lightening the
+  run per new test to see it fail, and a 25 s test database restore several
+  times per test. The agent then proposed lightening the
   remaining passes instead of fixing its loop.
 - A Master pass of eight passes meant to run the whole suite, a 75-minute
   database suite and browser specs, after each one: hours of the same run.

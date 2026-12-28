@@ -99,10 +99,10 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
 });
 
 // 24 Dec 2026 (review): Genesis finds a pass's folder through `git rev-parse --git-path`, which in a linked worktree is
-// that worktree's own, so `shots`, `break` and `passes log` run in a step's worktree used another ledger and breaks.
+// that worktree's own, so pass operations run in a step's worktree used another ledger.
 test('the UI masterclass pass runs Genesis pass operations only in the main worktree', async () => {
   const skill = flat(await readFile(new URL(`../skills/genesis-${ID}/SKILL.md`, import.meta.url), 'utf8'));
-  assert.ok(skill.includes('Genesis pass operations (`shots`, `break`, `passes log`) run only in the main worktree, where the coordinator works: a linked worktree has pass folders of its own, so they would read another ledger, other breaks and other screenshots.'));
+  assert.ok(skill.includes('Genesis pass operations (`pass`, `shots`) run only in the main worktree, where the coordinator works: a linked worktree has pass folders of its own, so they would read another ledger and other screenshots.'));
 });
 
 test('the UI masterclass pass runs only when a person names it: never recommended, and never in a Master pass that names no passes', async (t) => {
@@ -149,7 +149,7 @@ test("the UI masterclass pass's skill is the portable method, whole: authority, 
   for (const phrase of [
     // Explicit only, and its own pass.
     'Treat the current UI as a disaster zone. Fix absolutely everything, every screen, including every screen that is generated or assembled from shared parts, whatever content it is showing.',
-    'Do it as one run of its own, carried through its every step to completion, with no questions unless absolutely necessary.',
+    'Do it as one run of its own, carried through its every step to completion, with no questions.',
     "This is the UI pass's deep, expensive big brother: a whole-app rebuild of the UI and UX to the design system's own standard.",
     'it runs only when a person asks for a UI masterclass pass by name: never automatically, never after a plan or because implementation finished, and in a Master pass only when its request names it.',
     // The order of authority.
@@ -219,7 +219,7 @@ test("the UI masterclass pass's skill is the portable method, whole: authority, 
     'a failing test found along the way is a defect: explain it and fix it (in the product, or in the test when an approved change made it out of date), even if it predates this work.',
     'after every commit, tell any other active work streams so they can update; when they commit, update before building on their work.',
     "Use the strongest model for every helper, the experts included; don't limit quota.",
-    'ask no questions unless absolutely necessary: take the recommended option, record every choice with its time and reason in a decision ledger kept with the checklist, and present the ledger at the end.',
+    'ask no questions: take the recommended option, record every choice with its time and reason in a decision ledger kept with the checklist, and present the ledger at the end, under "Decisions taken".',
     'Flag anything that changes behaviour (for example a new notification) clearly in the ledger.',
     "keep the checklist's progress notes current (done, running, each commit, each decision), so the work can continue after any interruption.",
     "put these working rules in long-term memory, where the host keeps one, and in the project's agent instructions file",
@@ -231,7 +231,7 @@ test("the UI masterclass pass's skill is the portable method, whole: authority, 
     assert.ok(text.includes(phrase), phrase);
   }
   for (const scope of [/\*\*The whole app \(default\)\.\*\*/u, /\*\*A section\.\*\*/u, /\*\*The changes\.\*\*/u]) assert.match(skill, scope);
-  assert.match(skill, /contains `GENESIS CONTEXT` whose task is\s+`ui-masterclass-pass`/u);
+  assert.match(skill, /holds `GENESIS CONTEXT` whose task is\s+`ui-masterclass-pass`/u);
   assert.match(skill, /prompt --task ui-masterclass-pass/u);
   assert.match(skill, /\*\*Fix at the owner\.\*\*[^*]*?under\s+"Outside\s+this\s+scope"/u);
   assert.doesNotMatch(skill, /follow-up finding|findings left unchanged|left unfixed|finding with a recommendation/u);

@@ -453,8 +453,8 @@ test('every section a skill or prompt cites, in the sanity checks guide or the e
       }
     }
   }
-  // The extraction itself still finds the citations: 23 guide sections and the baseline's test loop.
-  assert.equal(cited.guide.size, 23, [...cited.guide].join(', '));
+  // The extraction itself still finds the citations: 22 guide sections and the baseline's test loop.
+  assert.equal(cited.guide.size, 22, [...cited.guide].join(', '));
   assert.deepEqual([...cited.baseline], ['Your own test loop']);
 });
 

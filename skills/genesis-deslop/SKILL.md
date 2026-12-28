@@ -5,174 +5,114 @@ description: Deslop the agent's own task changes, explicitly selected commits or
 
 # Genesis Deslop
 
-Review and simplify selected changes without changing product behavior. Deslop is
-explicit: never run it merely because implementation finished.
+Simplify the selected code without changing what it does. Run it only when
+asked.
 
 Run Genesis operations as the "Run Genesis commands" section of
-`.agents/skills/genesis-project/SKILL.md` says, resolving the invocation once,
-before the first one.
+`.agents/skills/genesis-project/SKILL.md` says.
+Follow the configured Collaboration approach for user-facing updates.
 
-Follow the configured Collaboration approach for user-facing updates, including
-its technical depth and response length. Report concrete progress,
-findings, or blockers; do not announce that you are following guidance.
+## Start
 
-## Load the effective project instructions once
+If the task already holds `GENESIS CONTEXT` whose task is `deslop`, follow
+it. Otherwise run the Genesis `prompt --task deslop` operation once: with no
+request for a bare `Deslop`, `Deslop the whole app.` for the whole app, or,
+when the user names a count, commit or range,
+pass that exact request as one safely quoted argument. Follow the printed
+prompt in this same turn; do not generate it again.
 
-A Deslop request may arrive either as a complete Genesis-generated prompt or
-as a direct request such as `Deslop` in an agent session.
-
-If the current task already contains `GENESIS CONTEXT` whose task is `deslop`,
-continue with it directly. Do not generate another prompt.
-
-Otherwise, before resolving Git scope, run the Genesis
-`prompt --task deslop` operation once using the invocation rule above. For a
-bare `Deslop` request, pass no request argument. When the user names a count,
-commit, or range, pass that exact request as one safely quoted argument. When
-the user asks for the Deslop pass or the whole app, pass the pass's request,
-`Deslop the whole app.`, exactly; Genesis then adds the pass's
-`PASS RUN` and `PASS LEDGER` sections. Treat
-the printed prompt as the instructions for this same turn; do not dispatch it
-to another agent and do not generate it again. This step composes the selected
-Stack's technology-specific Deslop guidance and any project customization with
-the portable contract below.
-
-## Resolve the cleanup scope
-
-Inspect `git status --short` and the staged and unstaged diffs before editing.
-A dirty worktree is allowed; a prior commit is not required. Preserve the
-existing index and unrelated work. Do not stage, stash, commit, or discard
-changes as a prerequisite or as part of cleanup.
-
-When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, or the changes since a commit, judged against the whole
-app: since its last completed run, since the last completed Master pass, or
-since a commit the request names) or a run over the changes since a base commit
-the request names, and its scope is the one that section states, whatever the
-defaults below say. Each of the pass's own runs also has a `PASS LEDGER`
-section; follow it with "Pass ledger" below.
-
-Resolve the user's scope as follows:
+The scope is the one `PASS RUN` states; a prompt printed by a pass's review
+step covers that run's whole diff. Otherwise:
 
 - With no stated scope, select only your own changes for the current task,
-  including preceding turns. This can include staged and unstaged edits,
-  new untracked files, and already-committed task changes. Identify ownership
-  from task and edit history, then confirm those changes against the current
-  source and Git diffs. Neither the entire
-  dirty diff, the latest commit, nor a Git author identity proves ownership.
-- Preserve changes made by the user or other agents, including edits in the
-  same files. If ownership cannot be established, ask which changes to deslop. If there
-  are no changes of your own for this task, report that there is nothing to
-  deslop; do not silently select the latest commit or somebody else's work.
-- An explicit commit, first-parent count, or range takes precedence over the
-  default, regardless of who authored those changes.
-- The whole app, which Deslop's pass request `Deslop the whole app.` names, is
-  the project's own source: every file the project writes and maintains, in
-  every subsystem, whoever changed it and whenever. It never includes generated
-  output or build artifacts, vendored or copied third-party code, dependency
-  directories or lockfiles, or Genesis-derived files under `.genesis/`.
+  including preceding turns: staged and unstaged edits,
+  new untracked files, and already-committed task changes. Tell them apart by
+  task and edit history, confirmed against the diffs; neither the dirty diff,
+  the latest commit nor a Git author proves ownership. Preserve changes by the
+  user or other agents, including edits in the same files. If ownership cannot
+  be established, clean only what is clearly yours and list the rest under
+  "Decisions taken". With no changes of your own, report that there is
+  nothing to deslop.
+- An explicit commit, count or range takes precedence over that default,
+  regardless of who authored it. "The last commit" is `HEAD` against its first
+  parent; "the last N commits" is the net surviving change from the first
+  parent before them through `HEAD`; a named commit is that commit against its
+  first parent (a root commit uses Git's root diff); an explicit commit range means exactly that range.
+- The whole app is the project's own source in every subsystem, never
+  generated output, vendored code, dependencies, lockfiles or `.genesis/`.
   Retained migration history is part of it: read like any other file, never
-  changed. Ownership does not narrow this scope, but uncommitted
-  edits by the user or other agents stay as they are. Work through it as
-  `PASS LEDGER` says, its files shared along the Program's subsystem map.
-- “The last commit” means `HEAD` against its first parent.
-- “The last N commits” means the net surviving change from the first parent
-  before those N commits through `HEAD`.
-- A named commit means that commit against its first parent.
-- An explicit commit range means exactly that range.
-- A root commit uses Git's root-diff form because it has no parent.
+  changed. Work through it as `PASS LEDGER` says, its files shared along the
+  Program's subsystem map.
 
-Inspect the resolved changes and paths, plus commit identities when applicable.
-Review their diff, current source, direct call sites, relevant tests, and the
-affected Program and Stack context. For an explicit committed scope, do not
-substitute the ordinary working-tree diff for the selected committed diff.
-Apply cleanup to the current source while preserving edits outside the scope.
-If overlapping edits cannot be separated safely, ask about that overlap rather
-than blocking solely because the repository is dirty.
+Never stop to ask. At each choice, take your recommended option, list it
+under "Decisions taken" in the report, and go on; the person can overrule it
+afterwards. What only the person can do (a secret, a payment, an action on
+their own computer) goes in `later.md` in the pass's folder and holds nothing
+up. Report the pass's state only from the Genesis `pass status` operation.
 
-## Apply the cleanup contract
+A dirty worktree is allowed. Preserve the
+existing index and unrelated work; never stage, stash or discard to clean up.
+Leave overlapping edits you cannot separate safely, and list them under
+"Decisions taken".
 
-Apply the engineering approach supplied with the task. If this skill is invoked
-directly, read `genesis/engineering.md` as well as the relevant project context.
-Cleanup must reduce or preserve complexity, never introduce unapproved
-machinery that the selected profile or a concrete requirement does not need.
+## What to clean
 
-Consult `.genesis/machine-city.json` or run the Genesis `index <name-or-path>`
-operation to find existing public and internal functions before introducing or
-consolidating an abstraction. Confirm every apparent duplicate in source and
-its call sites.
+Read the engineering approach (`genesis/engineering.md` when invoked
+directly). Find existing functions with `.genesis/machine-city.json` or the
+Genesis `index <name-or-path>` operation, and confirm each duplicate in source
+and its call sites.
 
-Within the selected changes' intended behavior and scope, leave no
+Within the scope leave no
 repeated helpers, no code that is unclear or hard to reason about, and no code
-that goes against established patterns in the codebase. Remove unnecessary
-wrappers, abandoned scaffolding, parallel framework plumbing, and speculative
-abstractions. Consolidate ownership where one clear module is enough. Do not
-optimize for tiny files or indirection; optimize for a small, obvious design
-that a junior programmer can follow.
+that goes against established patterns in the codebase: remove needless
+wrappers, abandoned scaffolding, parallel plumbing and speculative
+abstractions, and give each job one clear owner. Aim for a small, obvious
+design a junior
+programmer can follow, not tiny files or extra indirection.
 
 Before editing, list the behaviors of the code in scope with the test that
-covers each, as the engineering approach's refactor rule and the "Refactors
+covers each, as the refactor rule and the "Refactors
 keep behavior" section of
-`.agents/skills/genesis-project/references/sanity-checks.md` describe. After
-cleanup, walk the list again: every item must still hold and still have a test,
-and a test the cleanup changed must assert no less than before. A behavior no
+`.agents/skills/genesis-project/references/sanity-checks.md` say. After
+cleanup, walk the list again: every item must still hold and keep its test,
+asserting no less. A behavior no
 test covers is a test gap, fixed as below, never permission to drop it.
 
-Cleanup is not a second implementation pass. The selected changes limit where
-cleanup may occur; sharing a file does not bring unrelated edits into scope or
-authorize different behavior in that file. A cleanup may reorganize behavior
-already present; it may not complete, correct, or extend
+Cleanup is not a second implementation pass. It may reorganize behavior; it
+may not complete, correct, or extend
 behavior. A real defect found within the scope (wrong or missing behavior, a
 contract mismatch, a test gap) is fixed as a separate fix, not a cleanup: its
 own test, seen to fail first, then the fix, kept apart from the cleanups and
 reported as a fix. Never alter a test to accommodate a cleanup.
 
-Apply every technology-specific Deslop instruction supplied by the selected
-Stack and load applicable official technology skills for framework and language
-context. Stack guidance enriches this contract; it cannot weaken the
-behavior-preserving boundary, change the selected scope, or authorize
-unrelated implementation.
+Apply the selected Stack's Deslop guidance and the relevant official
+technology skills. Stack guidance enriches this contract; it never widens the
+scope or loosens the behavior-preserving rule.
 
-You may edit or delete implementation and test files when that is the clearest
-behavior-preserving cleanup. If moving or renaming selected source makes an
-affected Program citation stale, update only that citation or informational
-Implementation map. Do not change the Blueprint or a Program public contract to
-excuse cleanup behavior. Do not edit `.genesis/`, Git metadata, dependency
-directories, generated build output, retained migration history, or external
-resources. Do not weaken tests, public behavior, or data guarantees. Do not
-create a second architecture or perform unrelated rewrites.
+## Boundaries
 
-Leave the cleanup as ordinary uncommitted work for review and a later normal
-commit. Never amend or rewrite the selected commits. Run focused checks when
-useful. Final declared checks, through the Genesis `verify` operation, run only
-with the person's OK, at the end. Summarize the resolved scope and any selected
-commit identities, what became simpler, the behaviors checked before and after,
-files changed, checks actually run, each defect fixed apart from the cleanups
-with its test, and what lies outside this scope. End the report with one line:
-how many test runs the cleanup made, their total time and its longest single
-run.
+- Edit or delete implementation and test files when that is the clearest
+  cleanup. Update only the Program citations a move or rename makes stale;
+  never change the Blueprint or a public contract to excuse a cleanup.
+- Do not edit `.genesis/`, Git metadata, dependencies, generated output,
+  retained migrations or external resources, and do not start a second
+  architecture or unrelated rewrites.
+- Leave the cleanup as ordinary uncommitted work for review unless
+  `PASS LEDGER` says to commit. Never amend or rewrite the selected commits.
 
-The pass records itself only with its own last step: it ends with its report,
-and it is finished once the Genesis `pass finish` operation records it, when
-every step its `PASS LEDGER` names holds; a run without that section is never
-recorded. The whole suite runs once, at the end, only with the person's OK, as
-`PASS REPORT` says; until the end, run focused checks only. Work as the
-engineering approach's "Your own test loop" says: fix in groups, run the narrow
-files that cover each group once, then lint and the tests covering the pass's
-changes in one run, and leave the full run to the pass's end.
+## Report
 
-## Pass ledger
+The resolved scope and any commit identities, what became simpler, the
+behaviors checked before and after, the files changed, the checks run, each
+defect fixed apart from the cleanups with its test, and what lies outside this
+scope.
 
-When the prompt has a `PASS LEDGER` section, follow it: it says what the pass
-reads, what counts as read, the ledger, evidence, commits and report for every
-pass. This pass adds to the checklist these items:
+## Checklist items
+
+Add to the `PASS LEDGER` checklist:
 
 - what each file read in full shows: code harder to follow than it needs to
-  be, parts grown too big to hold in mind at once, and logic that does one job
-  in different words, each fix's tick naming the behaviours checked before and
-  after;
+  be, parts too big to hold in mind at once, and one job written in different
+  words, each fix naming the behaviors checked before and after;
 - the cross-subsystem item: helpers and logic duplicated across subsystems,
-  including one job written in different words, and a pattern one subsystem
-  follows that another ignores.
-
-Deslop's limits hold in a pass run: cleanups keep behaviour as it is, and a
-defect found is fixed in its own commit, with its own test, reported as a fix.
+  and a pattern one subsystem follows that another ignores.

@@ -600,7 +600,7 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(skill, /staged and unstaged edits,\s+new untracked files, and already-committed/u);
   assert.match(skill, /task and edit history/u);
   assert.match(skill, /including edits in the\s+same files/u);
-  assert.match(skill, /If ownership cannot be established, ask/u);
+  assert.match(skill, /If ownership cannot\s+be established, clean only what is clearly yours/u);
   assert.match(skill, /nothing to\s+deslop/u);
   assert.match(skill, /regardless of who authored/u);
   assert.match(skill, /dirty worktree is allowed/u);
@@ -623,7 +623,6 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   // Cleanups keep behaviour; a real defect it finds is fixed apart from them, its own test seen to fail first.
   assert.match(skill, /A real defect found within the scope \(wrong or missing behavior, a\s+contract mismatch, a test gap\) is fixed as a separate fix, not a cleanup: its\s+own test, seen to fail first, then the fix, kept apart from the cleanups and\s+reported as a fix\./u);
   assert.match(skill, /Never alter a test to accommodate a cleanup\./u);
-  assert.match(skill, /Deslop's limits hold in a pass run: cleanups keep behaviour as it is, and a\s+defect found is fixed in its own commit, with its own test, reported as a fix\./u);
   assert.doesNotMatch(skill, /follow-up finding|left unchanged|leave it\s+unchanged/u);
   assert.match(result.prompt, /each defect fixed apart from\s+the cleanups with its test, and what lies outside this scope\./u);
   assert.doesNotMatch(result.prompt, /left for follow-up/u);
@@ -631,7 +630,7 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(skill, /Never amend or rewrite the selected commits/u);
   assert.match(skill, /Stack guidance enriches this contract/u);
   assert.match(skill, /prompt --task deslop/u);
-  assert.match(skill, /contains `GENESIS CONTEXT` whose task is `deslop`/u);
+  assert.match(skill, /holds `GENESIS CONTEXT` whose task is `deslop`/u);
   assert.match(skill, /pass that exact request as one safely quoted argument/u);
   assert.match(skill, /do not generate it again/u);
   assert.doesNotMatch(skill, /no\s+obviously wrong code/u);
@@ -675,7 +674,7 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
   for (const scope of [/\*\*The changes \(default\)\.\*\*/u, /\*\*A section\.\*\*/u, /\*\*The whole app\.\*\*/u]) {
     assert.match(skill, scope);
   }
-  assert.match(skill, /contains `GENESIS CONTEXT` whose task is\s+`ui-pass`/u);
+  assert.match(skill, /holds `GENESIS CONTEXT` whose task is\s+`ui-pass`/u);
   assert.match(skill, /prompt --task ui-pass/u);
   assert.match(skill, /Behavior stays as it is/u);
   assert.match(skill, /A defect, missing behavior,\s+contract mismatch or test gap you notice within the scope is fixed as a\s+separate fix with its own test, reported as a fix\./u);
@@ -688,7 +687,7 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
   assert.match(skill, /\*\*Count what renders\.\*\* When you count or report what is left/u);
   assert.match(skill, /count what the screen draws, not the props or attributes/u);
   assert.match(skill, /\*\*Quote the rule\.\*\* Before saying a choice was kept or made because the\s+project's rules require it, quote the rule/u);
-  assert.match(skill, /quote both and\s+ask the person which holds, recommending one, instead of quietly choosing\s+one\./u);
+  assert.match(skill, /quote both, follow the one you recommend, and list the\s+choice under "Decisions taken"\./u);
   assert.match(skill, /Never amend or rewrite the selected commits/u);
   // Visual quality as well as compliance: a screen that breaks no rule can still be flat, lifeless or text-only.
   assert.match(skill, /\*\*Finished, not only compliant\.\*\* A screen that follows every rule but looks\s+flat, lifeless or text-only is a finding, fixed like any other: one neutral\s+surface everywhere, no icons, no colour role carrying hierarchy, identity or\s+state, no focal point, or plainer than a well-made app on the same design\s+system\./u);
@@ -730,13 +729,9 @@ test('identity, quality, data, security, user experience, speed and test passes 
     assert.doesNotMatch(narrowed.prompt, /SELECTED STACK (?:CLEANUP|[A-Z]+ PASS) GUIDANCE/u);
 
     const skill = await readFile(path.join(bare, `.agents/skills/genesis-${task}/SKILL.md`), 'utf8');
-    for (const scope of [/\*\*The whole app \(default\)\.\*\*/u, /\*\*A section\.\*\*/u, /\*\*The changes\.\*\*/u]) {
-      assert.match(skill, scope);
-    }
-    assert.match(skill, new RegExp(`contains \`GENESIS CONTEXT\` whose task is\\s+\`${task}\``, 'u'));
+    assert.match(skill, new RegExp(`holds \`GENESIS CONTEXT\` whose task is\\s+\`${task}\``, 'u'));
     assert.match(skill, new RegExp(`prompt --task ${task}`, 'u'));
     assert.match(skill, /`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
-    assert.match(skill, /Never amend or rewrite selected commits/u);
     // It fixes what it finds within its scope: nothing found is left for later, and what lies outside goes in one list.
     assert.doesNotMatch(skill, /follow-up finding|findings left unchanged|left unfixed|finding with a recommendation/u, task);
     assert.match(skill, /what lies\s+outside\s+this\s+scope/u, task);
@@ -760,13 +755,13 @@ test('identity, quality, data, security, user experience, speed and test passes 
   assert.match(quality, /\*\*Every refusal explained\.\*\*/u);
   assert.match(quality, /A refusal stays\s+a refusal/u);
   assert.match(quality, /Verification is using the software as a person does/u);
-  assert.match(quality, /a fix that needs one is a question for the person\. A larger\s+gap within the scope is fixed like any other\./u);
+  assert.match(quality, /a fix that needs one goes under "Outside this scope" with the\s+recommended answer\. A larger gap within the scope is fixed like any other\./u);
   assert.match(quality, /a slow or dropped connection\. Fix what breaks\.\n/u);
   const dataSkill = await readFile(path.join(bare, '.agents/skills/genesis-data-pass/SKILL.md'), 'utf8');
   assert.match(dataSkill, /\*\*Every constraint enforced, and each one tried\.\*\*/u);
   assert.match(dataSkill, /one that has run\s+anywhere is never edited/u);
   assert.match(dataSkill, /Add no speculative index/u);
-  assert.match(dataSkill, /A fix that needs a missing feature\s+is a question for the person\./u);
+  assert.match(dataSkill, /A fix that needs a missing feature goes under "Outside this\s+scope"\./u);
   const security = await readFile(path.join(bare, '.agents/skills/genesis-security-pass/SKILL.md'), 'utf8');
   for (const area of ['Authorization', 'Authentication and sessions', 'Input', 'Secrets', 'Production', 'Dependencies and outbound calls', 'Try each finding']) {
     assert.match(security, new RegExp(`^## ${area}$`, 'mu'));
@@ -778,7 +773,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
   assert.match(security, /Watch\s+it fail once without the fix/u);
   assert.match(security, /\*\*Never weaken a protection to make something pass\.\*\*/u);
   assert.match(security, /\*\*Report what it can't fix\.\*\*/u);
-  assert.match(security, /A product decision is a question for the\s+person, with a recommended answer\. A secret to replace at its issuer, a\s+hosting setting and a vulnerable dependency with no fix go under "Outside\s+this scope", each with what it needs and who must act\./u);
+  assert.match(security, /A product decision, a secret to replace at its\s+issuer, a hosting setting and a vulnerable dependency with no fix go under\s+"Outside this scope", each with the recommended answer, what it needs and\s+who must act\./u);
   assert.match(security, /Never probe a production deployment/u);
   const securityPrompt = await generatePrompt({ projectRoot: jskit, task: 'security-pass' });
   assert.match(securityPrompt.prompt, /Never weaken a protection\s+to make something pass\./u);
@@ -793,7 +788,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
   assert.match(ux, /\*\*Never trade safety for a step\.\*\*/u);
   assert.match(ux, /each task's counts\s+before and after/u);
   assert.match(ux, /a game shows its controls/u);
-  assert.match(ux, /a choice only the person can make\s+is a question for the person, with a recommended answer\./u);
+  assert.match(ux, /A missing feature or a rule that makes a\s+task long goes under "Outside this scope" with the recommended answer\./u);
   assert.match(ux, /This pass does not search\s+for them, but fixes what it notices there within the scope\./u);
   assert.doesNotMatch(ux, /findings for those passes/u);
   const uxPrompt = await generatePrompt({ projectRoot: jskit, task: 'ux-pass' });
@@ -819,7 +814,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
   assert.match(speed, /the data pass owns the cure/u);
   assert.match(speed, /`\.agents\/skills\/genesis-data-pass\/SKILL\.md`/u);
   assert.match(speed, /or list the path\s+under "Outside this scope" when it lies beyond the scope/u);
-  assert.match(speed, /A product decision is a question for the\s+person, with a recommended answer; a slow outside service or a hosting limit\s+goes under "Outside this scope"/u);
+  assert.match(speed, /A product decision, a slow outside service or\s+a hosting limit goes under "Outside this scope" with the recommended answer,\s+its numbers and who must act\./u);
   assert.doesNotMatch(speed, /data pass finding|paths handed to the data pass/u);
   assert.match(speed, /\*\*Never weaken anything to get faster\.\*\*/u);
   assert.match(speed, /a game measures frame times/u);
@@ -837,53 +832,42 @@ test('identity, quality, data, security, user experience, speed and test passes 
   }
   const flatTests = tests.replace(/\s+/gu, ' ');
   for (const phrase of [
-    // Correctness: each behavior's test fails without it, seen by breaking the behavior.
-    'break the behavior',
-    'A test whose double answers what the test then asserts proves only the double',
-    'A test that is mostly its own setup around one check',
-    // Isolation is proved by running, not by reading code.
+    // Correctness: each behavior's test fails without it, seen by breaking the behavior by hand.
+    'break the behavior by hand (revert the line, return the wrong value, drop the check), see which tests fail, and revert',
+    '**No tests of mocks.**',
+    '**Not mostly setup.**',
+    // Isolation is shown by running, not by reading code.
     'one run of each part with outbound network refused',
-    "never the whole environment of the shell that started them",
+    "never the shell's whole environment",
     // Speed, moved from the speed pass.
     '**Prepare once per run.**',
-    "**Run files in parallel within the machine's test budget.**",
+    '**Parallel within the test budget.**',
     '**Wait for events, not time.**',
-    "Take these numbers from one whole run of each part of the suite, its files in parallel at the machine's real test budget",
-    "A single-file run is for one change's red and green, never the way to take a baseline or a before-and-after table",
-    'never one of serial runs queued one after another',
-    "the host's test machine, and for browser tests the host's managed browser runner on a test target with its own database, when the host offers them",
-    // Each run is bounded and kept, as the engineering profile's own test loop says.
-    'Bound each run by a time limit so a hang ends it, keep its full output and exit status in a file',
-    '**Time limits from measured need.**',
-    'A test or file that truly needs longer has a written exception holding its measured time and reason',
-    '**Split the part that bounds the run.**',
+    "Run each part once, whole, its files in parallel at the machine's real budget, on the host's test machine (and its browser runner for browser tests) where it has them, bounded by a time limit, its full output in a file.",
+    'Never take a baseline from single-file runs or from a loaded machine.',
+    '**Time limits from measured need,**',
+    'A test that needs longer has a written exception with its measured time and reason.',
+    '**Split the file or part that bounds the run**',
     // A part's script names no test folder, so a failed check reruns only what failed.
     '**A part runs only the files it is given.**',
-    'Prove it: run the part with one file named and count what runs',
-    'reruns, chunks and partial runs are reported as partial',
-    'a time taken while other work loads the machine is reported as such and never used as a baseline',
-    'Never raise a time limit, add retries, or shrink realistic data or coverage to get faster',
-    // The run fails on any failed part and names it, proved by failing one on purpose.
-    'exits non-zero when any part fails and names the part',
-    // The whole-suite rule, stated exactly: the pass's own per-part measurement is the pass; a final whole run needs the OK.
-    "The pass's own measurement, one run of each part before the work and one after, is part of the pass the person asked for",
-    "A final whole-suite run needs the person's OK",
+    'one named file runs alone through the same script',
+    'partial runs called partial',
+    'Never raise a limit, add retries, or shrink data or coverage to get faster.',
+    // The run fails on any failed part and names it, seen by failing one by hand.
+    'exits non-zero when any fails, and names it',
+    'make one part fail by hand, see the script exit non-zero naming it, and revert',
+    // The whole-suite rule: the pass's own measurement before and after is the pass.
+    'This measurement before and after is part of the pass and needs no other OK; during the work run only focused checks.',
     // Guidance and tooling.
-    'agent skill copies Genesis writes are ignored and regenerated from the Genesis that serves the project',
-    // The run is read for repeated work, and each cut has its proof.
-    'From that run, rank the time by file and by parametrized test (a test\'s variants summed)',
-    'take each test\'s time before its first check',
+    "Genesis's skill copies are ignored and regenerated with `genesis skills sync`",
+    // The run is read for repeated work.
+    'rank time by file and by parametrized test',
+    "note each test's time before its first check",
     '**Variants repeat only what varies.**',
-    '**The cost before the first check is paid once.**',
-    '**No real installs, clones or builds per test.**',
-    '**Split the file that bounds the run.**',
-    '**One pool across packages.**',
-    '**Nothing runs twice.**',
-    'Prove it with the minutes in repeated parts, from the run before and the run after',
-    'see each suite, build and check start once in one whole run\'s output',
-    // A pass run starts from one whole run, read for what is wrong, and fixes from its evidence.
-    'A pass run starts by running the whole suite once, as the project\'s final run runs it',
-    'Fix from that run\'s evidence, never from guesses or partial runs, and prove each fix against its numbers',
+    '**Pay the cost before the first check once**',
+    '**No installs, clones or builds per test.**',
+    '**One pool across packages,**',
+    '**Nothing runs twice**',
   ]) {
     assert.ok(flatTests.includes(phrase), phrase);
   }
@@ -942,19 +926,11 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     const skill = flat(await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8'));
     // Its skill offers no lighter run beside the pass.
     assert.doesNotMatch(skill, /deep run of this pass|Deep request|or a deep run\)|an uncommitted change that lands/u, pass.id);
-    assert.ok(skill.includes(`, \`${whole}\`, exactly; Genesis then adds the pass's \`PASS RUN\` and \`PASS LEDGER\` sections.`), pass.id);
-    assert.doesNotMatch(skill, PASS_RECORD, pass.id);
-    // The whole suite runs once, at the end, only with the person's OK.
-    assert.ok(skill.includes("The whole suite runs once, at the end, only with the person's OK, as `PASS REPORT` says; until the end, run focused checks only."), pass.id);
-    // Its report ends with what its own test loop cost, so an agent that reruns after every edit shows it.
-    const who = { deslop: 'cleanup', review: 'review' }[pass.id] || 'pass';
-    assert.ok(skill.includes(`End the report with one line: how many test runs the ${who} made, their total time and its longest single run.`), pass.id);
-    // Where every pass says how it runs its checks, it points at the engineering approach's own test loop: after the
-    // pass, lint and the tests covering its changes in one run, a Data pass's database tests among them.
-    const after = pass.id === 'data-pass'
-      ? 'then lint, the tests covering the pass\'s changes and the database tests in one run'
-      : 'then lint and the tests covering the pass\'s changes in one run';
-    assert.ok(skill.includes(`run focused checks only. Work as the engineering approach's "Your own test loop" says: fix in groups, run the narrow files that cover each group once, ${after}, and leave the full run to the pass's end.`), pass.id);
+    // Its skill names the whole-app request and leaves the procedure to PASS LEDGER, saying nothing of it itself.
+    const flatSkill = skill.replace(/\s+/gu, ' ');
+    assert.ok(flatSkill.includes(`\`${whole}\` for the whole app`), pass.id);
+    assert.doesNotMatch(skill, /PASS RECORD|passes done|pass fix|break run|`break`|passes log|inspect run|step fixed|master-pass\.md|## Steps|base commit/u, pass.id);
+    if (pass.id !== 'deslop') assert.ok(flatSkill.includes('Work through the scope as `PASS LEDGER` says; it holds the whole procedure.'), pass.id);
   }
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, PASS_RECORD);
   // A bare Deslop or UI pass keeps the task's own default, the agent's own changes, and is not the pass.
@@ -1107,14 +1083,13 @@ test('a pass\'s checklist is its own file, and its working files stay in Git\'s 
   assert.doesNotMatch(masterclass, /Keep the plan in the file|in the plan file|the plan's path/u);
 });
 
-// 24 Dec 2026 (review): the Speed pass asked about a whole run of the suite once per wait, and inside a Master pass
-// too, where only the Master pass asks, once, at its end.
-test('the Speed pass asks about one whole run once, after every wait, never once per wait', async () => {
+// 24 Dec 2026 (review): the Speed pass asked about a whole run of the suite once per wait; each wait runs only the
+// checks the Stack guidance names, and the pass's one whole run is its final check.
+test('the Speed pass runs no whole run of the suite per wait', async () => {
   const skill = (await readFile(new URL('../skills/genesis-speed-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
   const perWait = skill.slice(skill.indexOf('For each wait:'), skill.indexOf('## Boundaries'));
-  assert.doesNotMatch(perWait.slice(0, perWait.indexOf('Once every wait is done')), /whole run of the suite/u);
+  assert.doesNotMatch(perWait, /whole run of the suite/u);
   assert.ok(perWait.includes('5. Run the checks the Stack guidance names.'));
-  assert.ok(perWait.includes('Once every wait is done, ask once about one timed whole run of the suite, as `PASS REPORT` says; inside a Master pass, the Master pass asks, at its end.'));
 });
 
 test('a pass run is over the whole app or the changes since a commit in HEAD\'s history, and the diff since a base is read without a ledger', async (t) => {
@@ -1648,7 +1623,7 @@ test('inside a Master pass no pass starts a whole run of the suite but the last 
   const rule = 'Inside a Master pass only its last pass runs it, the Test pass\'s measurement included.';
   assert.ok(flat(await masterPrompt(root, (await masterOf(root)).runs[0].request)).includes(rule), 'MASTER PASS');
   assert.ok(flat((await generatePrompt({ projectRoot: root, task: 'test-pass', request: 'Test pass the whole app.' })).prompt).includes(rule), 'PASS REPORT');
-  assert.ok((await read('test-pass')).includes('and leave the full run to the pass\'s end. The pass\'s own measurement ("Measure the run") is the one exception: it is part of the pass the person asked for.'), 'test pass closing');
+  assert.ok((await read('test-pass')).includes('Inside a Master pass, make no whole run: work from the suite\'s last whole run where one is kept, run focused checks, and leave each item that needs a whole run to the final run at the end.'), 'test pass');
 });
 
 // 24 Dec 2026: with no catch-ups every pass starts from the commit the one before it handed over at, so the current
@@ -1658,8 +1633,9 @@ test('a Master pass with screenshot passes keeps the current commit\'s screensho
   const every = flat(await masterPrompt(root, 'Master pass the whole app.'));
   assert.ok(every.includes('No pass deletes screenshots of the current commit; the Master pass deletes every screenshot at its end with `shots prune --all`.'));
   assert.doesNotMatch(every, /run as one group|catch-up (round|run)/u);
+  assert.doesNotMatch(await masterPrompt(root, 'Master pass (quality, data) the whole app.'), /run as one group/u);
   const skill = flat(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
-  assert.ok(skill.includes('Before the report, delete every screenshot with the Genesis `shots prune --all` operation.'));
+  assert.ok(skill.includes('No pass deletes screenshots of the current commit; at the end, delete them all with the Genesis `shots prune --all` operation.'));
   assert.doesNotMatch(skill, /run as one group|keeps its "after" screenshots/u);
 });
 
@@ -1718,36 +1694,21 @@ test('every pass that takes screenshots carries the shared screenshot rules, and
 test('the Master pass commits each pass before the next starts and gives each pass\'s parts to several agents where the host can', async (t) => {
   const root = await testProject(t, { stack: [] });
   const skill = await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8');
-  // Commits as it goes: each pass committed before the next starts, nothing left uncommitted, each pass's commits reported.
-  assert.match(skill, /Checkpoint before the next pass starts: every change of this pass is\s+committed, in small commits of one checklist item or concern each with\s+messages that say what changed and why; nothing is left uncommitted; and\s+lint and the tests covering this pass's changes pass on the committed tree,\s+in one run, as the engineering approach's "Your own test loop" says after\s+each pass \(after a Data pass, the database tests too\)\./u);
-  assert.doesNotMatch(skill, /PASS RECORD|passes done/u);
-  // No pass runs the whole suite on its own: the Master pass asks once, at its end, and records nothing itself.
-  assert.match(skill, /A pass is done in the ledger once its work is committed\s+and its run of lint and its tests passes; no pass needs a whole run of its own\./u);
-  // Each pass works in the engineering approach's own test loop, and none is lightened because it is slow.
-  assert.match(skill, /It works as the engineering approach's "Your own test\s+loop" says: it fixes in groups, runs the narrow files that cover each group\s+once, and leaves the full run to the Master pass's end\./u);
-  assert.match(skill, /Never skip, shorten or lighten a pass because it is long, hard or\s+slow: a slow check is a defect to fix first, as the engineering approach says\./u);
-  assert.match(skill, /End it with one line: how\s+many test runs the Master pass made across every pass, their total time and its\s+longest single run\.\n/u);
-  assert.match(skill, /once every pass\s+is done or skipped it continues at the whole-suite question\./u);
-  assert.match(skill, /Once every listed pass is done or skipped, ask the person about one whole-suite\s+run on the committed tree, as `PASS REPORT` says, and note the question and the\s+answer in the ledger\. Each pass records itself with its own `pass finish`, and\s+the queue's last `pass finish` also records the Master pass, with the passes it\s+ran, once every one of them finished \(none abandoned\)\./u);
   // 26 Dec 2026: the passes run from Genesis's queue, each starting the next with its own `pass finish`.
-  assert.match(skill, /the Genesis `pass queue\s+add <passes\.\.\.> \(--whole \| --since-last\) --verify end` operation, then `pass\s+queue next`, which starts the first\./u);
-  assert.doesNotMatch(skill, /final whole-suite run passed|committed and tested/u);
-  assert.match(skill, /its checklist count and how many ticks rest on each kind of evidence,\s+what changed, its commits,/u);
-  assert.match(skill, /A pass that changes behaviour on purpose, such as the security, data or\s+quality pass, states plainly what now behaves differently; a pass that keeps\s+behaviour, such as Deslop, states that behaviour is unchanged and how that was\s+proven\./u);
-  // Several agents: each pass's parts go to them, the passes run one after another, and the report says how.
-  assert.match(skill, /Where the host can run several agents, the pass shares its ledger's files among\s+them as its `PASS LEDGER` says, as many as the host's test budget and limits\s+allow, and you coordinate them\./u);
-  assert.match(skill, /The passes themselves run one after another, never at\s+the same time, because each one starts from the tree the last one committed\./u);
-  assert.match(skill, /how the\s+work was split across agents \(or that it ran as one agent\)/u);
-  // It is resumable from its ledger.
-  assert.match(skill, /When a ledger for the same request is already there and not finished, continue\s+from it/u);
-  // Each pass ends finished or with questions: questions stop the Master pass there, unless the person said to pick.
-  assert.match(skill, /Each pass ends as its `PASS REPORT` says: finished, or with questions for the\s+person\. A pass with questions, including a blocker such as failing checks it\s+cannot fix, stops the Master pass there: mark it questions in the ledger,\s+report its questions, and do not start the next pass\./u);
-  assert.match(skill, /When\s+the person said to pick the recommendation, each pass picks it, records the\s+choice and finishes, and the Master pass goes on\./u);
-  assert.match(skill, /\(to do, running,\s+questions, done or skipped\)/u);
-  assert.match(skill, /a pass marked running or questions\s+continues its own checklist from its first unticked item/u);
-  assert.match(skill, /Open with the ending reached \(finished, or the\s+questions of the pass where it stopped\)/u);
-  assert.match(skill, /its unticked items and the choices it made for the\s+person\./u);
-  assert.match(skill, /then one "Outside this scope" list for\s+every pass\./u);
+  assert.match(skill, /the Genesis `pass queue add <passes> \(--whole \| --since-last\)\s+--verify end` operation, then start the first with `pass queue next`\./u);
+  assert.doesNotMatch(skill, /PASS RECORD|passes done|Master ledger|## Steps|passes log|break/u);
+  // No pass runs the whole suite on its own: the whole Verification runs once, at the end, with the person's OK.
+  assert.match(skill, /each runs lint and the tests covering its changes\. The\s+whole Verification runs once, at the end: the host's final check, or the\s+Genesis `pass verify` operation\./u);
+  // During a pass the AI never stops to ask: it takes its recommended option and lists it under "Decisions taken".
+  assert.match(skill, /Never stop to ask\./u);
+  assert.match(skill, /goes in `later\.md` in the pass's folder and holds nothing up/u);
+  assert.doesNotMatch(skill, /person's OK|stop and ask|questions for the person/u);
+  assert.match(skill, /The passes run one at a time, each from\s+the tree the last one committed\./u);
+  assert.match(skill, /Never leave out\s+or shorten a pass because it is long or slow\./u);
+  // One combined report.
+  assert.match(skill, /One\s+combined\s+report:\s+the\s+passes\s+run\s+and\s+left\s+out,\s+and\s+how\s+the\s+work\s+was\s+split\s+across\s+agents\./u);
+  assert.match(skill, /A\s+pass\s+that\s+changes\s+behaviour\s+on\s+purpose\s+says\s+plainly\s+what\s+now\s+behaves\s+differently;\s+one\s+that\s+keeps\s+behaviour,\s+such\s+as\s+Deslop,\s+says\s+so\./u);
+  assert.match(skill, /one "Outside this scope"\s+list\./u);
   assert.doesNotMatch(skill, /findings left unchanged|A pass that cannot finish/u);
 });
 
@@ -2011,13 +1972,10 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   const skill = await readFile(path.join(root, '.agents/skills/genesis-review/SKILL.md'), 'utf8');
   const flat = (text) => text.replace(/\s+/gu, ' ');
   assert.match(skill, /It fixes what it finds within the\s+scope: for each defect it writes the test that fails because of it, sees it\s+fail, then fixes the code\./u);
-  assert.match(skill, /In a pass run too, each defect gets its failing test first, then its fix\./u);
   const reviewSkill = flat(skill);
   assert.ok(reviewSkill.includes('Judge the work against what the software should do, and the tests of the behavior it changes against the work; the Test pass judges the suite itself.'));
   assert.ok(reviewSkill.includes('The ledger leaves out the project\'s test files, as the project declares them: the files the Genesis `inspect tests` operation lists from the Stack\'s `## Test locations`, never a guess from names. A test file is opened only to write or check a finding\'s or a changed behavior\'s test. When the project declares no test locations, the ledger keeps them and the report says so.'));
   assert.doesNotMatch(reviewSkill, /every test file: whether it runs in the whole suite/u);
-  const master = flat(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
-  assert.ok(master.includes('The review judges the code and the tests of what it changes, the Test pass the suite itself, so the two no longer overlap.'));
   assert.match(skill, /fixing each defect after its failing test\. Use when/u);
   assert.doesNotMatch(skill, /edits only tests|writes only tests|writing only tests|left unchanged|or the missing test written or\s+reported/u);
   assert.match(result.prompt, /Run the focused tests relevant to the change; a failure is a finding\. The\s+whole suite runs once, at the end, as PASS REPORT says\. Report\s+what actually ran and anything not verified/u);
@@ -2038,7 +1996,7 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.doesNotMatch(prompt.split('USER REQUEST')[0], /Tests stay fast|where their time goes|never per-test budgets|replays the migration history|share drifting data|cannot run in parallel|time limit raised to absorb/u);
   assert.match(prompt, /Report what makes requests slower than their work/u);
   const testPass = flat(await readFile(path.join(root, '.agents/skills/genesis-test-pass/SKILL.md'), 'utf8'));
-  for (const owned of ['Nothing weakened.', 'every test file, read in full', 'The full migration history is one separate check.', 'Time limits from measured need.', 'Run files in parallel within the machine\'s test budget.']) {
+  for (const owned of ['Nothing weakened.', 'what every test file shows', 'Migration history is one separate check.', 'Time limits from measured need,', 'Parallel within the test budget.']) {
     assert.ok(testPass.includes(owned), `the Test pass owns: ${owned}`);
   }
   assert.doesNotMatch(result.prompt, /Do not edit any file/u);
