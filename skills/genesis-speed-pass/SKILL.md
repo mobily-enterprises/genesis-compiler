@@ -133,9 +133,9 @@ For each wait:
 - **Fix at the owner.** When the framework or a library causes the slowness,
   report the change it needs under "Outside this scope" instead of working
   around it.
-- **Report what it can't fix.** A product decision, a slow outside service or
-  a hosting limit goes under "Outside this scope" with the recommended answer,
-  its numbers and who must act.
+- **Report what it can't fix.** A slow outside service or a hosting limit goes
+  in `later.md` with its numbers; a product decision goes under "Outside this
+  scope" with the recommended answer.
 - The Stack's speed pass guidance names how its build splits code, its request
   patterns and how to time its server; follow it.
 - Do not edit `.genesis/`, Git metadata, dependency folders, generated output,
@@ -146,7 +146,7 @@ For each wait:
 The scope, each wait with how it was measured and its numbers before and after,
 each cause and its fix, the tests guarding them, the paths fixed with the data
 pass's method, the areas that do not apply and why, the checks run, and
-what lies outside this scope with who must act.
+what lies outside this scope.
 
 ## Checklist items
 

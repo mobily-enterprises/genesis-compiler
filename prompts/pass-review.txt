@@ -15,4 +15,4 @@ The run's findings:
 
 {findings}
 
-Commit each fix of your own and record it as a finding like any other.
+Commit each fix of your own and record it with `{passCommand} finding "<what and why>" --commit <sha>`.

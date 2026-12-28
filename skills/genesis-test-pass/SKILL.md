@@ -69,7 +69,8 @@ one passes at the end.
 
 ## Measure the run
 
-Run each part once, whole, its files in parallel at the machine's real
+The whole runs before and after the fixes are this pass's own work, made only
+outside a Master pass. Run each part once, whole, its files in parallel at the machine's real
 budget, on the host's test machine (and its browser runner for browser tests)
 where it has them, bounded by a time limit, its full output in a file. This is
 the baseline: each part's wall time, each file's time, the slowest files and
@@ -80,13 +81,13 @@ before its first check. A wall time near the plain sum of file times means the
 files ran one after another: find why.
 
 After the fixes, run each part again and compare per file and in total. This
-measurement before and after is part of the pass and needs no other OK; during
-the work run only focused checks. Never take a baseline from single-file runs
-or from a loaded machine.
+measurement before and after is part of the pass; during the work, run only
+focused checks. Never take a baseline from single-file runs or from a loaded
+machine.
 
 Inside a Master pass, make no whole run: work from the suite's last whole run
-where one is kept, run focused checks, and leave each item that needs a whole
-run to the final run at the end.
+where one is kept, and measure each change with focused runs of the files it
+touches, before and after.
 
 ## Each test proves a behavior
 
@@ -130,7 +131,8 @@ run to the final run at the end.
   uses. Test processes get a test-only environment, never the shell's whole
   environment.
 - Show it with one run of each part with outbound network refused (beyond the
-  test machine's own services). A test that then fails reached out: stub it.
+  test machine's own services); inside a Master pass, a run of the files in
+  scope. A test that then fails reached out: stub it.
 - A file that truly holds a machine-wide resource runs alone and says why, in
   the form the runner reads.
 
@@ -183,8 +185,9 @@ Never raise a limit, add retries, or shrink data or coverage to get faster.
 - **A failed part fails the run.** The whole-run script runs every part, exits
   non-zero when any fails, and names it. Watch for pipes that lose the status,
   `|| true`, a captured status never returned, and background parts never
-  waited for. Show it: make one part fail by hand, see the script exit non-zero
-  naming it, and revert (inside a Master pass, on the final run).
+  waited for. Show it: make one part fail by hand, run the whole-run script
+  with each part given one file, see it exit non-zero naming that part, and
+  revert.
 - **Each part fails on any failed test:** failed, cancelled or timed-out tests,
   a file that fails to load, and a file the pattern leaves out.
 - **A part runs only the files it is given.** Its script names no test folder;
@@ -216,8 +219,7 @@ Never raise a limit, add retries, or shrink data or coverage to get faster.
 
 - A behavior fix gets a test that fails first. A new test of a protection that
   already held is seen failing by breaking the code by hand and reverting it.
-- Record each finding with `genesis pass finding "<what and why>" --commit
-  <sha>`, or `genesis pass finding "<what>" --reason "<why not fixed>"`.
+- Record each finding as `PASS LEDGER` says.
 - A harness, speed or isolation change keeps the same tests passing; report
   times before and after in absolute numbers ("163 s to 41 s").
 - Fix the cause where it belongs (the shared harness, runner configuration,
@@ -242,11 +244,13 @@ Never raise a limit, add retries, or shrink data or coverage to get faster.
 
 ## Report
 
-The scope, the suite's map, each part's run before and after (wall time,
-slowest files, counts, whether it ran in parallel), each finding and its fix,
+The scope, the suite's map, each part's run before and after (its wall time,
+each file's time, the slowest files and parametrized tests, the minutes
+repeated across variants and spent before tests' first checks, the test
+counts, and whether it ran in parallel), each finding and its fix,
 the run with outbound network refused, the failing part the whole-run script
 named, each guidance change, the checks run (partial runs called partial), and
-what lies outside this scope with who must act.
+what lies outside this scope.
 
 ## Checklist items
 

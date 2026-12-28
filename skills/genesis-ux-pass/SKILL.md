@@ -157,9 +157,9 @@ or recording you take.
 ## Report
 
 The scope, the main tasks with who does them, each task's steps and decisions
-before and after, what changed and why, the tests, screenshots and transcripts
-with their paths, and what lies outside this scope with what it needs and who
-must act.
+before and after, what changed and why, the test locking in each changed path
+and its failing run against the old path, the screenshots and transcripts with
+their paths, and what lies outside this scope.
 
 ## Checklist items
 

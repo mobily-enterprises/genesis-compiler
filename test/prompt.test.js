@@ -769,10 +769,12 @@ test('identity, quality, data, security, user experience, speed and test passes 
   assert.match(security, /never from an id, role or tenant the client sends/u);
   assert.match(security, /\*\*The first visitor cannot take it over\.\*\*/u);
   assert.match(security, /server-side request forgery/u);
-  assert.match(security, /Watch\s+it fail once without the fix/u);
+  // 28 Dec 2026 (review): the test that sends the breaking input is written and seen failing before the fix.
+  assert.match(security, /2\. Lock it in with a test that sends that input and expects the refusal, and\s+see it fail\.\s+3\. Fix it where the protection belongs/u);
   assert.match(security, /\*\*Never weaken a protection to make something pass\.\*\*/u);
   assert.match(security, /\*\*Report what it can't fix\.\*\*/u);
-  assert.match(security, /A product decision, a secret to replace at its\s+issuer, a hosting setting and a vulnerable dependency with no fix go under\s+"Outside this scope", each with the recommended answer, what it needs and\s+who must act\./u);
+  // 28 Dec 2026 (review): what only the person can do goes in `later.md`; a product decision stays outside the scope.
+  assert.match(security, /A secret to replace at its issuer and a hosting\s+setting go in `later\.md`, each with what it needs\. A product decision and a\s+vulnerable dependency with no fix go under "Outside this scope", each with\s+the recommended answer\./u);
   assert.match(security, /Never probe a production deployment/u);
   const securityPrompt = await generatePrompt({ projectRoot: jskit, task: 'security-pass' });
   assert.match(securityPrompt.prompt, /Never weaken a protection\s+to make something pass\./u);
@@ -813,7 +815,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
   assert.match(speed, /the data pass owns the cure/u);
   assert.match(speed, /`\.agents\/skills\/genesis-data-pass\/SKILL\.md`/u);
   assert.match(speed, /or list the path\s+under "Outside this scope" when it lies beyond the scope/u);
-  assert.match(speed, /A product decision, a slow outside service or\s+a hosting limit goes under "Outside this scope" with the recommended answer,\s+its numbers and who must act\./u);
+  assert.match(speed, /A slow outside service or a hosting limit goes\s+in `later\.md` with its numbers; a product decision goes under "Outside this\s+scope" with the recommended answer\./u);
   assert.doesNotMatch(speed, /data pass finding|paths handed to the data pass/u);
   assert.match(speed, /\*\*Never weaken anything to get faster\.\*\*/u);
   assert.match(speed, /a game measures frame times/u);
@@ -854,9 +856,11 @@ test('identity, quality, data, security, user experience, speed and test passes 
     'Never raise a limit, add retries, or shrink data or coverage to get faster.',
     // The run fails on any failed part and names it, seen by failing one by hand.
     'exits non-zero when any fails, and names it',
-    'make one part fail by hand, see the script exit non-zero naming it, and revert',
-    // The whole-suite rule: the pass's own measurement before and after is the pass.
-    'This measurement before and after is part of the pass and needs no other OK; during the work run only focused checks.',
+    'make one part fail by hand, run the whole-run script with each part given one file, see it exit non-zero naming that part, and revert.',
+    // The whole-suite rule: the pass's own measurement before and after is the pass, made only outside a Master pass.
+    'This measurement before and after is part of the pass; during the work, run only focused checks.',
+    'The whole runs before and after the fixes are this pass\'s own work, made only outside a Master pass.',
+    'Inside a Master pass, make no whole run:',
     // Guidance and tooling.
     "Genesis's skill copies are ignored and regenerated with `genesis skills sync`",
     // The run is read for repeated work.
@@ -874,7 +878,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
   const testPrompt = await generatePrompt({ projectRoot: jskit, task: 'test-pass' });
   assert.match(passSection(testPrompt.prompt, 'SELECTED STACK TEST PASS GUIDANCE'), /`V64_TEST_CONCURRENCY`/u);
   assert.match(testPrompt.prompt, /Never weaken a test to make it pass or to make it faster/u);
-  assert.match(testPrompt.prompt, /the\s+slowest\s+files\s+and\s+parametrized\s+tests,\s+the\s+minutes\s+repeated\s+across\s+variants\s+and\s+spent\s+before\s+tests'\s+first\s+checks,\s+and\s+the\s+test\s+counts/u);
+  assert.match(tests, /the\s+slowest\s+files\s+and\s+parametrized\s+tests,\s+the\s+minutes\s+repeated\s+across\s+variants\s+and\s+spent\s+before\s+tests'\s+first\s+checks,\s+the\s+test\s+counts/u);
   assert.match(speedPrompt.prompt, /Query counts, narrowing and indexes\s+follow the data pass's method; apply it to those paths\./u);
   assert.match(testPrompt.prompt, /Query counts follow the data pass's method/u);
 });

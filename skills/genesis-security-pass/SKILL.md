@@ -102,7 +102,8 @@ why (a command-line program has no cookies).
   responses and the built client. Secrets come from the environment or a
   secret store; the client gets only public values.
 - **A committed secret is exposed** until it is replaced at its issuer, which
-  usually only the person can do. Report it; never copy its value anywhere.
+  usually only the person can do: put it in `later.md`, and never copy its
+  value anywhere.
 - **Logs leave secrets out**, and personal data they do not need.
 
 ## Production
@@ -134,12 +135,12 @@ why (a command-line program has no cookies).
    session, a caller without permission, another tenant's id, past the rate
    limit, a crafted path, a metacharacter, a script tag, a bad upload, a
    private address.
-2. Fix it where the protection belongs (the shared policy, the query's scope,
+2. Lock it in with a test that sends that input and expects the refusal, and
+   see it fail.
+3. Fix it where the protection belongs (the shared policy, the query's scope,
    the framework), not in one route.
-3. Send it again and see it refused with the software's usual status and
-   message.
-4. Lock it in with a test that sends that input and expects the refusal. Watch
-   it fail once without the fix: break the code by hand, then revert it.
+4. Send it again and see it refused with the software's usual status and
+   message; the test passes.
 
 Also send each existing protection one input it should refuse. A protection
 declared but not enforced is a finding.
@@ -155,10 +156,10 @@ declared but not enforced is a finding.
 - Attack only copies the run controls. Never probe a production deployment, a
   real account or another party's service, and never send real email,
   messages or payments.
-- **Report what it can't fix.** A product decision, a secret to replace at its
-  issuer, a hosting setting and a vulnerable dependency with no fix go under
-  "Outside this scope", each with the recommended answer, what it needs and
-  who must act.
+- **Report what it can't fix.** A secret to replace at its issuer and a hosting
+  setting go in `later.md`, each with what it needs. A product decision and a
+  vulnerable dependency with no fix go under "Outside this scope", each with
+  the recommended answer.
 - **Fix at the owner.** When the framework blocks a fix, report the change it
   needs under "Outside this scope" instead of working around it.
 - The Stack's security pass guidance names where its technology decides
@@ -171,9 +172,10 @@ declared but not enforced is a finding.
 ## Report
 
 The scope, the map of ways in, each finding with the input that broke it, the
-refusal seen after the fix and the test guarding it, the protections that
-already held, the areas that do not apply and why, the dependency audit, the
-checks run, and what lies outside this scope with who must act.
+refusal seen after the fix and the test guarding it with its failing run
+without the fix, the protections that already held, the areas that do not
+apply and why, the dependency audit, the checks run, and what lies outside this
+scope.
 
 ## Checklist items
 
