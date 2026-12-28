@@ -13,6 +13,7 @@ running tool without confusing migration with new-project initialization.
 - `src/index/init.js`
 - `src/index/check.js`
 - `src/index/collaboration.js`
+- `src/index/pass-record.js`
 
 ## Public contract
 
@@ -26,6 +27,11 @@ material before advancing its marker, and Genesis never downgrades a project
 created by a newer version. A project with no Genesis material uses
 initialization instead; an invalid format or unsupported migration fails with a
 concrete diagnostic and does not claim the target version.
+
+Migration also converts the pass record once (`convertPassRecord()`):
+`genesis/passes-added.json` is merged into `genesis/passes.json` and deleted,
+and an entry with no commit gets the commit that carries it, or is dropped
+when none does.
 
 The format 1 to format 2 step snapshots the previously effective Resources,
 Environment defaults, Environment files, Verification, and opaque consumer

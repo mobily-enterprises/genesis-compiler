@@ -362,17 +362,11 @@ procedure, `genesis pass` (see [The pass procedure](passes.md#the-pass-procedure
 its last step, `genesis pass finish`, records the pass once every step's
 marker is present, and commits the record alone. A host that sets
 `GENESIS_PASS_COMMAND` has the prompts name its own command instead.
-`genesis passes done --request "<the run's request>" --commit` stays for
-recording by hand: it records the passes that run ran, recognised as its
-prompt recognises them; a request that is not a pass run records nothing and
-exits with status 3. The pass's next run since it counts from the commit that
-carries the record, so the host keeps that commit apart from later work, as
-Vibe64's Save does. A host that chains passes, as the Master
-pass does, asks about the whole suite once, after the last one. A pass the Genesis that
-serves the project cannot run carries `unavailable` and no runs. Each pass's `sinceBase` gives the
-request, and its deep form, of a run over the changes since a base commit the
-host chooses (`{base}` stands for it), such as where a piece of work started;
-Genesis scopes that run to the base and never records it. The listing's `master` entry is
+`genesis passes done <pass...> --commit` records by hand. The pass's next run
+since it starts at the commit it was done at, so the host keeps the record's
+commit apart from later work, as Vibe64's Save does. A host that chains
+passes, as the Master pass does, runs the whole Verification once, after the
+last one. The listing's `master` entry is
 the Master pass: a host sends its run's `request` for every pass, or its
 `selectedRequest` with the chosen pass titles in place of `{passes}`, and the
 `master-pass` prompt lists each pass's own run request in its `MASTER PASS`
@@ -381,8 +375,7 @@ section; see [Passes](passes.md).
 The visual identity pass (`identity-pass`) and the UI masterclass pass
 (`ui-masterclass-pass`) run only when a person asks for them by name: their
 `recommend.when` is `on-request`, which a host never suggests or schedules,
-their `sinceBase` is null and their base requests are refused, so a host never
-runs them after a plan, and the Master pass's `passes` leave them out, listing
+so a host never runs them after a plan, and the Master pass's `passes` leave them out, listing
 them under `master.onlyWhenNamed`, so a host's "every pass" never includes
 them. A host offers them only for a person to ask for; see
 [Passes](passes.md) and [UI masterclass pass](ui-masterclass-pass.md).

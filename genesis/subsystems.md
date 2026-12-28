@@ -4,7 +4,7 @@
 
 Owns portable project contracts, explanatory Program, context and prompt composition, structural indexing (including entry points and the call web), Stack selection, parser preparation, integrations and verification.
 
-It also owns the passes: the pass listing and the requests Genesis writes for each run, the prompts that carry a run's scope and its ledger guidance, the committed pass record (`genesis/passes.json`, and `genesis/passes-added.json` for the passes added since Genesis 1.10.21) and where a pass's run since its last one starts, the Master pass's order and section, the run log and status folded from its events, the changed ranges a run since a commit reads, deliberate breaks made in a copy of the tree, and the shared screenshots of the passes that take them, all kept in Git's own directory except the record files. The command line (`cli`) only presents these operations, and the workflow skills (`skills`) tell an agent how to run them.
+It also owns the passes: the pass listing and the requests Genesis writes for each run, the prompts that carry a run's scope and its ledger guidance, the pass procedure's state and queue, the committed pass record (`genesis/passes.json`) and where a pass's run since its last one starts, the Master pass's order and section, the changed ranges a run since a commit reads, and the shared screenshots of the passes that take them, all kept in Git's own directory except the record file. The command line (`cli`) only presents these operations, and the workflow skills (`skills`) tell an agent how to run them.
 
 ### Source
 - Directory `src/index`
