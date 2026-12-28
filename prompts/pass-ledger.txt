@@ -1,241 +1,102 @@
-A pass reads every file of its scope in full, once, under its own lens, and
-keeps a ledger of what it read, because a search finds only what it looks for
-and a report can be trusted only file by file.
+A pass reads every file of its scope in full, under its own lens, because a
+search finds only what it looks for. Its ledger lists what it reads.
 
-The ledger
+The run
 
-- The ledger lists what this run reads. For a run over the whole app, that is
-  every file of the project's own source in the scope that PASS RUN states,
-  each named by its path from the project's root: never Genesis's own files,
-  lockfiles, links or binary files. For a run since a commit, it is the changed
-  ranges the Genesis `inspect changes --since <commit>` operation lists (with
-  `--pass review` for the review), named `path:start-end`.
 [standalone]
-- The pass runs as its own procedure, with `{passCommand}`, which keeps the
-  ledger, the findings and the steps in the pass's own state, outside the
-  project's tracked files, so an interrupted run finds them again. Before
-  changing anything, start the pass with `{passCommand} start {pass} --whole`
-  for a run over the whole app, or `{passCommand} start {pass} --since
-  <commit>` for a run since the commit PASS RUN names, adding `--request
-  "{request}"`, the run's request word for word. Genesis writes the ledger
-  then, leaving out by rule what no one asked to read: Genesis's own files,
+- Before changing anything, start the run: `{passCommand} start {pass}
+  --whole` for a run over the whole app, or `{passCommand} start {pass}
+  --since <commit>` for a run since the commit PASS RUN names, with
+  `--request "{request}"`. If a run of the pass is open, `{passCommand} status
+  {pass}` shows it: continue one for this request from its first unread file;
+  abandon any other with `{passCommand} abandon {pass} --reason "<why>"` and
+  start again.
 [host]
-- The pass runs as its own procedure under {passHost}, the host. The host
-  starts this run, records what was read, runs the checks, the review and the
-  final check, and finishes it; you run only the steps below, through
-  `{passCommand}`, which keeps the ledger, the findings and the steps in the
-  pass's own state. The host has started the run for the request
-  "{request}"; `{passCommand} status` shows its ledger. Genesis wrote the ledger
-  then, leaving out by rule what no one asked to read: Genesis's own files,
+- {passHost}, the host, started this run for the request "{request}"; it runs
+  the review, the final check and the finish. `{passCommand} status` shows the
+  ledger; continue an interrupted run from its first unread file.
 [end]
-  lockfiles, links, binary or empty files, files Git marks generated or
-  vendored, the Stack's package folders and, for the review, the declared test
-  files. That ledger is the only one; never keep a second, never write the
-  files into the checklist, and never edit the pass's state by hand.
-- Tick each file with `{passCommand} tick <file>...` only once it, or for a
-[standalone]
-  run since a commit every range of it, was read in full. `{passCommand} add
+- Start writes the ledger: every file of the project's own source in PASS
+  RUN's scope, or, for a run since a commit, the changed ranges `inspect
+  changes --since <commit>` lists, as `path:start-end`. It leaves out what no
+  one asked to read, such as Genesis's own files, lockfiles, generated,
+  vendored and binary files and, for the review, the declared test files. It
+  is the only ledger: never keep another or edit the pass's state by hand.
+
+Reading
+
+- Read each ledger file in full, every line, as it is now, then tick it with
+  `{passCommand} tick <file>...`. Reads whose line ranges join up to the last
+  line count, and so does a command whose output is exactly the file, such as
+  `cat`, `nl -ba` or `sed -n 'A,Bp'` over every line. Search never counts:
+  grep, head, tail, a partial range, an outline, an index lookup or output cut
+  short reads only part of a file.
 [host]
-  run since a commit every range of it, was read in full. The host checks each
-  tick against its own record of what was read and refuses a file it did not
-  see read in full. `{passCommand} add
+  The host refuses a tick for a file it did not see read in full.
 [end]
-  <file>...` puts a file the run must read too on the ledger; `{passCommand}
-  leave-out <file>... --reason "<why>"` takes one off, and it waits until the
-  person decides. Genesis marks the reading done once every file of the ledger
-  is ticked or left out and none waits.
-- A tick is never undone. A file read in full stays read, also after the run's
-  own commits change it: the review of the run's changes, below, checks those,
-  and reading the file again only starts more reading. Only a change from
-  outside the run (another session's or a person's edit, commits an update
-  brings in), one after that review, or one not committed means the file is
-  read again.
-[standalone]
-- `{passCommand} start` refuses while a run of the pass is open. Run
-  `{passCommand} status {pass}`: a run for the same request is continued from
-  its first unread file; any other is abandoned with `{passCommand} abandon
-  {pass} --reason "<why>"` and the pass started again.
-[host]
-- An interrupted run is continued from its first unread file, as
-  `{passCommand} status` shows it; the host decides whether a run is abandoned.
-[end]
-
-What counts as read
-
-- Every file is read in full, every line, under this pass's own lens, once per
-  pass. One reading never serves several passes' lenses at once: each pass
-  reads the file again under its own.
-- A file is read in full when the run has seen its whole content as it is now:
-  reads whose line ranges join up to its last line, or a command whose output
-  is exactly the file, such as `cat`, `cat -n`, `nl -ba` or `sed -n 'A,Bp'`
-  covering every line, alone, over a glob or in a loop.
-- Search never counts as reading: grep, rg, head, tail, a partial line range,
-  a symbol outline, an index lookup or output cut short reads only part of a
-  file. Output saved elsewhere because it was too long counts once that saved
-  output is read to its end.
-- A file too big to read at once is read in ranges that join up to its last
-  line, never searched instead.
-- A range of a run since a commit is read in full, with the function,
-  component or block around it. Those line numbers only name the range, and
-  the run never trusts them later: right before reading a file's ranges, it
-  lists them again with the same `inspect changes --since <commit>`, which
-  works them out in the code as it is now, and reads them there. Ranges the
-  listing gains only from the run's own commits are its own work, proven by
-  its tests, not ranges to read. The run widens only where a change needs it: a
-  new route reaches its action and permission check, a changed query its
-  callers and index, a changed component its parent.
-- When `inspect changes` reports `fallback` (the changes reach half the
-  project's source lines or more), the run covers the whole app instead,
-  decided once when the ledger is written, and the report says so with the
-  share. Otherwise its checklist adds the code those changes call, are called
-  by or replace, and, for each change, a cross-check against the whole app for
-  what elsewhere already does what it adds and for older code it should have
-  reused or now leaves dead. That cross-check is how the run is judged against
-  the whole app: a change can duplicate, contradict or bypass code it never
-  touches, so it needs evidence like any other item. Its searches of the rest
-  of the app never count as reading a file.
-- Where the host offers a read-coverage check, its report outranks any agent's
-  account of what it read: a file it reports missing is read in full.
-
-The checklist and its evidence
-
-- The checklist holds the pass's own items: its lens items, its
-  cross-subsystem item, and each finding as an ordinary fix item, with the test
-  that proves it. It never lists the files; the ledger does. It is the
-  checklist file named above, opening with `Request: ` and the run's request.
-- Add each finding to the pass's state too, as you find it, with
-  `{passCommand} fix add "<summary>" --test <file>... [--file <file>...]`,
-  naming the test files that prove it and the files it changes, and its kind:
-  `--kind behaviour` (the default) for a defect fixed, `--kind coverage
-  --break <patch>` for a new test of behaviour that already works (the patch,
-  from `git diff`, breaks the source the test protects and changes none of
-  the fix's named test files), `--kind harness` for a harness, speed or isolation change that keeps
-  the same tests passing. Once its fix
-  and test are committed, prove it with `{passCommand} fix check <n> --commit
-  <sha>`: Genesis runs the test files with the project's test runner (the
-  Stack's command for named test files, or the runner's own command you give
-  with `--command`) in a throwaway copy of the commit's parent with the
-  commit's test files laid on it, where at least one of their tests must run
-  and fail, then at the commit, where each file's tests must run and pass. It
-  reads which tests ran from the runner's own report, never its exit alone: a
-  run of none of them (every test skipped, an empty file) proves nothing, and
-  it refuses the fix otherwise. A coverage fix is proven with its break
-  applied to the commit instead of on the parent; a harness fix by the same
-  test names passing on the parent and the commit, no more skipped.
-[host]
-  The host runs that check on its own machines.
-[end]
-  A finding that proves not to be one is dismissed with `{passCommand} fix
-  dismiss <n> --reason "<why>"`; none is left open.
-- Tick an item only when it says what was read and checked and points to
-  evidence someone else can verify: a test, by its file and name, that exists,
-  is part of the whole suite and passed; a measurement or output file the run
-  kept; a commit; or the command run and the refusal it saw.
-- Prose alone, such as "checked, looks fine", never ticks an item the pass asks
-  to prove.
-- An item not done stays unticked, with its reason: work the run carries on
-  with in its next turn, or a question for the person. Never tick an item to
-  finish the run.
+- A range is read with the function, component or block around it. List the
+  ranges again with `inspect changes --since <commit>` right before reading a
+  file, and read them in the code as it is now. Widen where a change needs it:
+  a new route reaches its action and permission check, a changed query its
+  callers and index. Check each change against the whole app for code that
+  already does what it adds, or that it leaves dead.
+- `{passCommand} add <file>...` puts a file on the ledger; `{passCommand}
+  leave-out <file>... --reason "<why>"` takes one off once the person agrees;
+  read on meanwhile.
+- A tick is never undone: the run's own later commits are checked by its
+  review. One reading never serves two passes: each reads under its own lens.
 
 Several agents
 
-- Split the ledger's files among helpers along the subsystem map
-  (`genesis/subsystems.md` where the project has one, otherwise its top-level
-  source folders), the biggest files first, because they hide the most.
-- Where your host can run several agents (subagents or parallel workers), give
-  each share to its own agent, as many at once as the host's test budget and
-  limits allow: one share at a time takes far longer than the work needs.
-  Every helper's brief names the files it reads, the pass's folder, and
-  `{passCommand} tick`, with which it ticks each file once read in full.
-  Coordinate them yourself, and do the cross-subsystem item and the end of the
-  run (the whole-suite question, and the run if the person allows it)
-  yourself, because only the coordinator sees every share. The agents run
-  focused checks only, never the whole suite.
-- Every helper writes its final report to `<pass folder>/<helper id>-report.md`,
-  in the pass's folder, listing each file it read in full and what it found;
-  the coordinator reads those files, never waiting for a message a tool may not
-  deliver. A file a helper did not read in full goes back to it, or to a new
-  one, until it is read in full.
-- A host that runs one agent works through the ledger itself and still reads
-  every file of it.
+- Where you can run several agents, split the ledger along the subsystem map
+  (`genesis/subsystems.md`, else the top-level source folders), biggest files
+  first, as many at once as the host's limits allow. Each brief names its
+  files, the pass's folder and `{passCommand} tick`. Each helper writes its
+  report, the files it read in full and what it found, to
+  `<pass folder>/<helper>-report.md`, which you read. A file not read in full
+  goes back to be read. Helpers run focused checks only.
 
-Changes and commits
+Fixing
 
-- The engineering approach's refactor rule, and the "Refactors keep behavior"
-  section of the sanity checks guide, apply to every change. The pass keeps its
-  own limits on what it may change.
-- Commit your own work as you go, in small commits of one checklist item or
-  concern each, every message saying what changed and why, so each step can be
-  reviewed and undone on its own. Stage only this run's changes, never other
-  people's edits.
-- Nothing of this run stays uncommitted at the end; this replaces the
-  instruction, in this prompt and in the skill, to leave the pass as uncommitted
-  work.
-- The run's own changes are checked by one review: every change since the
-  commit the run started from, diff by diff. That review is the pass's own
-  reviewed step, a Review and Deslop of those changes, made before its final
-  lint and tests. No later run reads them again: the pass's next run over the
-  changes starts from the commit this run is recorded at, after its own
-  commits.
-- End with lint and the tests covering the pass's changes passing, in one run,
-  on the final committed tree, then ask the person about one whole-suite run,
-  as PASS REPORT says.
+- Fix what you find, committing as you go, in small commits whose messages
+  say what changed and why. Stage only this run's changes. Every change keeps
+  the engineering approach's refactor rule.
+- For each behaviour fix, write a test that fails first, see it fail, then fix.
+- Record each finding when it is done, with exactly one of:
+  `{passCommand} finding "<what and why>" --commit <sha>`, fixed in that
+  commit, or `{passCommand} finding "<what>" --reason "<why not fixed>"`.
+- Keep the checklist named above: the items your skill adds for this pass,
+  each ticked only with evidence someone else can check (a test by file and
+  name, a kept measurement, a commit, or a command and what it showed).
 
-The steps
+Ending
 
 [standalone]
-- The pass's run has six steps, in this order, and Genesis records each only
-  once the one before it holds: started, read, fixed, reviewed, verified and
-  finished. `{passCommand} status {pass}` shows which hold.
-- Started: `{passCommand} start`, above. Read: recorded by itself once every
-  file of the ledger is ticked or left out and none waits.
-- Fixed: `{passCommand} step fixed`, once every finding is proven or
-  dismissed. A run that found nothing is fixed too.
-- Reviewed: `{passCommand} review` prints the prompt of the review of the
-  run's changes. Make it, then record it with `{passCommand} step reviewed
-  --through <HEAD>`, the commit it reviewed through. Each of its findings is
-  added and proven like any other, which reopens the fixed step.
-- Verified: `{passCommand} verify` runs the Stack's Verification on the
-  committed tree and records it. It is the whole-suite run PASS REPORT asks the
-  person about, so it runs on their OK.
-- A commit after the reviewed or verified step makes that step missing again:
-  make it again over the newer commits.
-- Finished: `{passCommand} finish` records the pass in a commit of its own and
-  starts the next pass the queue holds, if any. It refuses until every step
-  before it holds, nothing waits, no finding is open, no break is applied, the
-  tree is clean and it is the tree verified, whatever the run's size: a run of
-  one file or with no findings is no exception. Never record the pass any
-  other way.
-- A refusal changes nothing and names what is missing: do that, then run the
-  command again.
+- Once every ledger file is ticked or left out, run `{passCommand} review`. It
+  prints the Review and Deslop prompts over the run's whole diff: do both,
+  commit and record their fixes as findings, then run `{passCommand} step
+  reviewed --through <HEAD>`. A later commit means reviewing again.
+- `{passCommand} verify` runs the project's whole Verification once, at HEAD,
+  without asking.
+- `{passCommand} finish` records the pass in a commit of its own and starts
+  the queue's next pass. A refusal changes nothing and names what is missing:
+  do that, then run it again.
 [host]
-- The pass's run has six steps, in this order: started, read, fixed,
-  reviewed, verified and finished. `{passCommand} status` shows which hold.
-- The host runs every step but your reading and your fixes: it started the
-  run; it records the read step once every file of the ledger is ticked or
-  left out and none waits; it records the fixed step once your turn ends with
-  every finding proven or dismissed; it sends the review of the run's changes
-  and records it, whose findings you add and prove like any other; it runs the
-  final check; and it finishes the run, recording the pass. Never ask for
-  those steps yourself.
-- A refusal changes nothing and names what is missing: do that, then run the
-  command again.
+- End your turn when no ledger file is unread or waiting and every finding is
+  recorded. The host then sends the review, whose fixes you commit and record
+  as findings, and runs the final check and the finish. A refusal changes
+  nothing and names what is missing: do that, then run the command again.
 [end]
 
 Report
 
-- Open with the steps that hold, as `{passCommand} status {pass}` shows them,
-  then the files read in full out of the ledger, for example "196 of 196
-  files read in full", and the checklist count, for example "24 of 24 items
-  ticked with evidence", then how many ticks rest on each kind of evidence:
-  tests, kept measurements or output, commits, and commands with the refusals
-  they saw.
-- A run since a commit counts its ranges instead, for example "41 of 41
-  changed ranges read with their context", and names any it only searched
-  against the whole app.
-- List every unticked item with its reason, and every commit of the run.
+- Take the pass's state only from `{passCommand} status {pass}`, never from
+  the ledger files; its last line says what waits for the person.
+- Open with the steps `{passCommand} status {pass}` shows, the files or
+  ranges read in full out of the ledger (for example "196 of 196 files read
+  in full"), and every finding: fixed, with its commit, or not fixed, with its
+  reason.
 - Say how the run was done: with several agents (how many, over which files),
-  or as one agent working through the ledger.
-- A pass whose contract keeps behaviour, such as Deslop, states that behaviour
-  is unchanged and how that was proven; any other pass states plainly what now
-  behaves differently.
+  or as one.
+- A pass that keeps behaviour, such as Deslop, says how that was proven; any
+  other says what now behaves differently.

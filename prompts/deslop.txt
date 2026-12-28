@@ -9,10 +9,9 @@ USER REQUEST takes precedence regardless of who authored those changes.
 The Deslop pass, "Deslop the whole app.", covers the whole app: the
 project's own source in every subsystem, never generated, vendored or
 dependency files.
-Establish ownership from task and edit history; the entire dirty diff is not
-automatically yours. If ownership is unclear, ask for scope. A dirty worktree
-is allowed: preserve unrelated edits and existing staging, and leave the
-cleanup as ordinary uncommitted work for review.
+Your own changes come from task and edit history, not the whole dirty diff;
+if ownership is unclear, ask for scope. Preserve unrelated edits and existing
+staging. Without a PASS LEDGER, leave the cleanup uncommitted for review.
 
 Apply the selected Stack cleanup guidance and applicable technology skills in
 addition to the Genesis Deslop contract. Stack guidance may improve

@@ -3,8 +3,6 @@ export const GENESIS_CONTRACTS = Object.freeze({
   projectInspection: 'genesis.project-inspection.v1',
   promptTasks: 'genesis.prompt-tasks.v1',
   passes: 'genesis.passes.v1',
-  passRuns: 'genesis.pass-runs.v1',
-  deepRuns: 'genesis.deep-runs.v2',
   templates: 'genesis.templates.v1',
   templateApplication: 'genesis.template-application.v1',
   collaboration: 'genesis.collaboration.v1',

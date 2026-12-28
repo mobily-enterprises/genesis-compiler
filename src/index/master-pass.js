@@ -1,6 +1,6 @@
 import { GenesisError } from './errors.js';
-import { MASTER_PASS, runRequest } from './passes.js';
-import { spokenList } from './utils.js';
+import { passCommandName, passHostName } from './pass-state.js';
+import { MASTER_PASS } from './passes.js';
 
 // A name as a request may give it: in any case, a hyphen and a space alike, with or without a last "pass".
 const nameKey = (name) => name.toLowerCase().replace(/[-\s]+/gu, ' ').trim().replace(/ pass$/u, '');
@@ -13,14 +13,13 @@ function passNames(pass) {
 const NAMED = new RegExp(`^${MASTER_PASS.title} \\(([^()]*)\\)(.*)$`, 'su');
 
 /**
- * The run and the passes a Master pass request asks for, or null when the request is not one of the runs Genesis
- * writes (`runs`). The request is one of them, optionally naming the passes in brackets after "Master pass", such as
- * `Master pass (security, data, deslop) the whole app.`; without names it runs every pass the project offers but those
- * that run only when named, which it returns as `left`. The passes run in the Master order, whatever order they were
- * named in. A name the project offers no pass for is refused, naming the passes it can run.
+ * The run and the passes a Master pass request asks for, or null when the request is not one of its `runs`. The request
+ * may name the passes in brackets after "Master pass", such as `Master pass (security, data, deslop) the whole app.`;
+ * without names it runs every pass but those that run only when named, which it returns as `left`. The passes run in
+ * the Master order, whatever order they were named in; a name Genesis has no pass for is refused.
  * @param {string} request the request's last paragraph, after any framing a host put before it
  * @param {{ request: string }[]} runs the Master pass's runs
- * @param {{ task: string, title: string }[]} offered the passes the project offers, in the Master order
+ * @param {{ task: string, title: string }[]} offered every pass, in the Master order
  */
 export function masterSelection(request, runs, offered) {
   const named = NAMED.exec(request);
@@ -45,62 +44,39 @@ export function masterSelection(request, runs, offered) {
 }
 
 /**
- * The prompt's MASTER PASS section: the run's scope, the passes to run in order, each with the request of its own
- * run, the passes it leaves out because they run only when a request names them, and where the Master ledger
- * lives. Each pass's line carries `--connected-root` for each of `connectedRoots`, the repositories the app is built
- * from that the Master prompt was given, so each pass's own run covers them too. The Master pass adds only this
- * sequence: each pass's own run says how that pass works, from that pass's own prompt, and is never copied here.
+ * The prompt's MASTER PASS section: the run's scope, the passes it runs in order, those it leaves out because they run
+ * only when named, and, unless a host runs the queue (GENESIS_PASS_HOST), the queue commands that run them. `connectedRoots`, the
+ * repositories the app is built from, go on each pass's prompt command, so each pass's run covers them too.
  */
-export function masterPassSection({ run, passes, left = [], named = [], ledger, since = new Map(), connectedRoots = [] }) {
-  const folder = ledger.replace(/\.md$/u, '');
+export function masterPassSection({ run, passes, left = [], named = [], connectedRoots = [] }) {
   const reordered = named.length && named.some((pass, index) => pass !== passes[index]);
   const scope = run.commit
-    ? `over the changes since commit ${run.commit}, the commit of its last completed run, judged against the whole app`
+    ? `over the changes since commit ${run.commit}, its last completed run, judged against the whole app: each pass runs over the changes since its own last completed run, or over the whole app when it has none`
     : 'over the whole app';
-  // Over the changes, each pass reads its own diff since the commit it was recorded at; a pass with no such commit (none
-  // recorded, or none in this history) has no completed run to count from, so it runs its whole run.
-  const sinceOf = (pass) => (run.commit ? since.get(pass.task) ?? null : null);
-  const whole = run.commit ? passes.filter((pass) => !sinceOf(pass)) : [];
-  const one = whole.length === 1;
+  const command = passCommandName();
+  const host = passHostName();
   const connected = connectedRoots.map((entry) => ` --connected-root ${shellWord(entry)}`).join('');
   return [
-    `This request is a ${MASTER_PASS.title} ${scope}. It runs these passes one after another, in this`,
-    'order, each as that pass\'s own run: generate its prompt with the Genesis `prompt` operation and the exact',
-    `request below, as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\` says, and follow it in full before the`,
-    'next pass starts.',
+    `This request is a ${MASTER_PASS.title} ${scope}. It runs these passes one after another, in this order:`,
     '',
-    ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${runRequest(pass, sinceOf(pass))}"${connected}\``),
+    ...passes.map((pass, index) => `${index + 1}. ${pass.title} (${pass.task})`),
     '',
-    ...(whole.length ? [
-      `${spokenList(whole.map(({ title }) => title))} ${one ? 'has' : 'have'} no completed run of ${one ? 'its' : 'their'} own in this history to`,
-      `count from, so ${one ? 'it runs' : 'each runs'} over the whole app, its whole run as listed, never only the ${MASTER_PASS.title}'s changes.`,
-      '',
-    ] : []),
     ...(reordered ? [
-      `The request named them in another order (${named.map(({ title }) => title).join(', ')}); they run in the order`,
-      'above, which keeps each pass starting from work the earlier lenses already checked. Tell the person so, with',
-      'that order, before the first pass starts.',
+      `The request named them in another order (${named.map(({ title }) => title).join(', ')}); tell the person they run`,
+      'in the order above before the first starts.',
       '',
     ] : []),
     ...(left.length ? [
       `It leaves out ${left.map(({ title }) => `the ${title}`).join(' and ')}, which ${left.length === 1 ? 'runs' : 'run'} only when a request names ${left.length === 1 ? 'it' : 'them'}.`,
       '',
     ] : []),
-    'Once a pass is done (committed, its checks passing, marked done in the Master ledger), the next pass starts:',
-    'there are no catch-ups, and no earlier pass runs again within this Master pass. Earlier passes see newer code',
-    'when the person runs the Master pass again later: each pass then reads only its diff since the commit it was',
-    'recorded at (a pass with none runs over the whole app), and whether to run it again is the person\'s call.',
-    '',
-    ...(passes.some(({ screenshots }) => screenshots) ? [
-      'No run of this Master pass deletes screenshots of the current commit; the Master pass deletes every screenshot at',
-      'its end with `shots prune --all`.',
+    ...(host ? [`${host}, the host, runs the queue.`] : [
+      'Queue them and start the first:',
       '',
-    ] : []),
-    `Keep the Master ledger at \`${ledger}\`: it is the person's overview of the run. Tell them where it is before the`,
-    'first pass starts, and keep it current at every step. Log every step with the Genesis',
-    `\`passes log ${MASTER_PASS.task}\` operation, which keeps the run's status beside it, at \`${folder}.json\`.`,
-    `Everything the Master pass and its helper agents write and read again stays in \`${folder}\`, and each pass's`,
-    'files in that pass\'s own folder: never `/tmp`, `$TMPDIR` or another folder.',
+      `\`${command} queue add ${passes.map(({ task }) => task).join(' ')} ${run.commit ? '--since-last' : '--whole'} --verify end\``,
+      `\`${command} queue next\``,
+    ]),
+    ...(connected ? ['', `Add \`${connected.trim()}\` to each pass's prompt command.`] : []),
   ].join('\n');
 }
 

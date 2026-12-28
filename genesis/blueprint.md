@@ -327,8 +327,8 @@ are never lighter. As prompt tasks, a bare Deslop or UI pass keeps
 to the agent's own changes, a bare review keeps to the relationship between
 Blueprint, code, Program and tests, the identity, quality, data, security, user
 experience, speed, test and UI masterclass tasks default to their pass, and any of them can be
-narrowed to a section or explicit commits; only a pass's own runs are the pass.
-A run over changes carries in full only the
+narrowed to a section or explicit commits; only a pass's own runs are the pass,
+and every pass is always available. A run over changes carries in full only the
 subsystems and Program explanations those changes touch and names every other
 one by its place, so its prompt stays the size of the change and loses nothing.
 Every pass report, whatever its scope, says what it read in full and what it

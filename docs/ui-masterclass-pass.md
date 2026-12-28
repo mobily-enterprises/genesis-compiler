@@ -11,7 +11,7 @@ long and costly, so it runs only when a person asks for it by name.
 
 - Its listing recommends it `on-request`, with the hint "only when a person
   asks for it by name: it is rare, long and costly". A host never suggests or
-  schedules it, or runs it after a plan; it offers it for a person to ask for.
+  schedules it; it offers it for a person to ask for.
 - A Master pass that names no passes leaves it out, and its `MASTER PASS`
   section says so; the listing gives it as the Master pass's `onlyWhenNamed`.
   A Master pass that names it, for example

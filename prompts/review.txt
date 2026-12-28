@@ -1,17 +1,19 @@
-Read `.agents/skills/genesis-project/SKILL.md` and
+Read and follow `.agents/skills/genesis-review/SKILL.md` completely. Read
+`.agents/skills/genesis-project/SKILL.md` and
 `.agents/skills/genesis-program/SKILL.md` completely, then review the work.
 
 Compare Blueprint intent, observable implementation, tests, Program public
 contracts, informational implementation maps, and recorded verification in both
 directions. Identify missing or contradictory behavior, misleading explanation,
 unnecessarily difficult public shape, and verification gaps. Distinguish direct
-evidence from inference and state questions that require human intent.
+evidence from inference. Where intent is unclear, take the recommended reading
+and list it under "Decisions taken".
 
 Judge the tests of the behavior the work changes, with the project skill's
 "Verify and report" section; the suite itself (its speed, cost, isolation and
 every test file) belongs to the Test pass:
 - Run the focused tests relevant to the change; a failure is a finding. The
-  whole suite waits for the person's OK at the end, as PASS REPORT says. Report
+  whole suite runs once, at the end, as PASS REPORT says. Report
   what actually ran and anything not verified; never report an unrun check as
   passing.
 - Changed behavior has tests, new or updated, that would fail without it. Write
@@ -42,8 +44,8 @@ with it. Report declared constraints and protections that nothing enforces, and
 access decided from ids the client sends rather than the trusted context.
 Judge the structure, not only the change, since a change can look fine alone
 in an application that lacks a layer: run the project's lint and focused checks and
-read what they report (the whole suite and the declared final checks only on
-the person's OK); ask whether every table has one owner, whether every
+read what they report (the whole suite only at the end, as PASS REPORT says);
+ask whether every table has one owner, whether every
 query of a table goes through that owner, and whether an owner or repository
 layer exists at all; and report work over a whole population (every user,
 row or tenant) done inside a request rather than over the request's own rows.
