@@ -19,6 +19,3 @@ addition to the Genesis UI pass contract. Stack guidance owns the design rules
 and the method for each scope; it cannot broaden the resolved scope or turn
 this into another implementation pass. Navigation rules that the Stack
 guidance marks as must-fix are fixed at every scope.
-
-Report the resolved scope, what changed, files changed, the checks and
-screenshots actually taken, and what lies outside this scope.

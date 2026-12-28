@@ -15,7 +15,3 @@ skills in addition to the Genesis identity pass contract. Stack guidance names
 where the theme, the colour module, the artwork, the logo, the loading screen
 and sign-in live in its technology; it cannot broaden the resolved scope or
 turn this into a feature change.
-
-Report the resolved scope, the look spec (style option, seed, content kinds
-and their motifs), what changed, files changed, the checks, contrast figures
-and screenshots actually taken, and what lies outside this scope.

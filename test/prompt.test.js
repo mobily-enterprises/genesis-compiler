@@ -626,7 +626,7 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.doesNotMatch(skill, /follow-up finding|left unchanged|leave it\s+unchanged/u);
   assert.match(result.prompt, /each defect fixed apart from\s+the cleanups with its test, and what lies outside this scope\./u);
   assert.doesNotMatch(result.prompt, /left for follow-up/u);
-  assert.match(skill, /Leave the cleanup as ordinary uncommitted work/u);
+  assert.match(skill, /With a `PASS RUN` section, commit as you go and record each fix as a\s+finding; without one, leave the changes uncommitted for review\./u);
   assert.match(skill, /Never amend or rewrite the selected commits/u);
   assert.match(skill, /Stack guidance enriches this contract/u);
   assert.match(skill, /prompt --task deslop/u);
@@ -680,7 +680,6 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
   assert.match(skill, /A defect, missing behavior,\s+contract mismatch or test gap you notice within the scope is fixed as a\s+separate fix with its own test, reported as a fix\./u);
   assert.match(skill, /\*\*Fix at the owner\.\*\*[^*]*?under\s+"Outside\s+this\s+scope"/u);
   assert.doesNotMatch(skill, /follow-up finding|left\s+unchanged/u);
-  assert.match(result.prompt, /what lies outside this scope\./u);
   assert.doesNotMatch(result.prompt, /left for\s+follow-up/u);
   assert.match(skill, /must-fix \(such as navigation\s+rules\) are fixed at every scope/u);
   assert.match(skill, /at the shared screenshot widths and themes the SCREENSHOTS section names/u);
@@ -995,7 +994,9 @@ const PASS_REPORT = [
   'Once the work is complete, run lint and the tests covering what it changed in one run. The whole suite runs once, at the end, as the pass\'s final check, without asking.',
   'Inside a Master pass only its last pass runs it, the Test pass\'s measurement included.',
   'The pass is recorded only by `genesis pass finish`.',
-  'Open with the ending reached, then the fixes, the "Decisions taken", the `later.md` items, and last a short "Outside this scope" list.',
+  // 28 Dec 2026 (review): the report's opening was said twice, differently, in PASS LEDGER and PASS REPORT; it is one list.
+  'Take the pass\'s state only from `genesis pass status`, never from the ledger files; its last line says what waits for the person.',
+  'Open with the ending reached and the steps `genesis pass status` shows, the files read in full out of the ledger, every finding (fixed with its commit, or not fixed with its reason), the "Decisions taken", the `later.md` items, how the run was split across agents, and last "Outside this scope".',
   'Call a run "whole app" or "complete" only when every item of its scope was covered.',
 ];
 
@@ -1041,7 +1042,7 @@ test('every pass run reads its ledger, fixes with a test that fails first, recor
   for (const { pass, whole, prompt } of await wholeRuns()) {
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source in every subsystem, whoever changed it and whenever, read file by file as PASS LEDGER says\\.`, 'u'));
     const ledger = flat(prompt.split('\nPASS LEDGER\n\n')[1].split('\nSCREENSHOTS\n')[0].split('\nPASS REPORT\n')[0]);
-    const order = ['The run', 'Reading', 'Several agents', 'Fixing', 'Ending', 'Report'].map((heading) => ledger.indexOf(` ${heading} - `));
+    const order = ['The run', 'Reading', 'Several agents', 'Fixing', 'Ending'].map((heading) => ledger.indexOf(` ${heading} - `));
     assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), `${pass.id}: ${order}`);
     for (const sentence of [
       `start the run: \`genesis pass start ${pass.id} --whole\` for a run over the whole app, or \`genesis pass start ${pass.id} --since <commit>\` for a run since the commit PASS RUN names, with \`--request "${whole.request}"\`.`,
@@ -1049,18 +1050,19 @@ test('every pass run reads its ledger, fixes with a test that fails first, recor
       'It is the only ledger: never keep another or edit the pass\'s state by hand.',
       'Read each ledger file in full, every line, as it is now, then tick it with `genesis pass tick <file>...`.',
       'Search never counts: grep, head, tail, a partial range, an outline, an index lookup or output cut short reads only part of a file.',
-      'List the ranges again with `inspect changes --since <commit>` right before reading a file, and read them in the code as it is now.',
+      'List the ranges again with `inspect changes --since <commit>` (with `--pass review` for the review) right before reading a file, and read them in the code as it is now.',
+      // 28 Dec 2026 (review): a leave-out waits for the person and holds the read step, so the AI cannot skip reading.
+      'Read every file on the ledger; `genesis pass add <file>...` puts one on it. A file you leave out with `genesis pass leave-out <file>... --reason "<why>"` waits for the person and holds the pass, so leave out only what truly is not the app\'s source.',
       'A tick is never undone: the run\'s own later commits are checked by its review. One reading never serves two passes: each reads under its own lens.',
       'Each helper writes its report, the files it read in full and what it found, to `<pass folder>/<helper>-report.md`, which you read.',
       'Fix what you find, committing as you go, in small commits whose messages say what changed and why. Stage only this run\'s changes.',
       'For each behaviour fix, write a test that fails first, see it fail, then fix.',
       'Record each finding when it is done, with exactly one of: `genesis pass finding "<what and why>" --commit <sha>`, fixed in that commit, or `genesis pass finding "<what>" --reason "<why not fixed>"`.',
       'each ticked only with evidence someone else can check (a test by file and name, a kept measurement, a commit, or a command and what it showed).',
-      'Once every ledger file is ticked or left out, run `genesis pass review`. It prints the Review and Deslop prompts over the run\'s whole diff: do both, commit and record their fixes as findings, then run `genesis pass step reviewed --through <HEAD>`.',
-      '`genesis pass verify` runs the project\'s whole Verification once, at HEAD, without asking.',
-      `Take the pass's state only from \`genesis pass status ${pass.id}\`, never from the ledger files; its last line says what waits for the person.`,
+      'Once every ledger file is ticked or left out, run `genesis pass review`. It prints the Review and Deslop prompts over the run\'s whole diff: do both as part of this run, never as runs of their own, commit and record their fixes as findings, then run `genesis pass step reviewed --through <HEAD>`.',
+      '`genesis pass verify` runs the project\'s whole Verification once, at HEAD. In a Master pass, every pass but the last runs `genesis pass step verified --checkpoint` instead.',
       '`genesis pass finish` records the pass in a commit of its own and starts the queue\'s next pass.',
-      `Open with the steps \`genesis pass status ${pass.id}\` shows, the files or ranges read in full out of the ledger (for example "196 of 196 files read in full"), and every finding: fixed, with its commit, or not fixed, with its reason.`,
+      'Report as PASS REPORT says.',
     ]) assert.ok(ledger.includes(sentence), `${pass.id} lacks: ${sentence}`);
     assert.doesNotMatch(prompt, REMOVED, pass.id);
   }

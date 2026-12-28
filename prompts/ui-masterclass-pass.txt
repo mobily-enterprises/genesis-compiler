@@ -18,9 +18,3 @@ it cannot broaden the resolved scope or change what the product does. Without
 it, take the design system the project already uses and that design system's
 official guidelines, as the skill says. Keep only behaviour, permissions, data
 and customer/user configuration; everything else on a screen may change.
-
-Report the resolved scope, the rubric and briefs, the screen inventory with
-each screen's tick (the round it reached zero and both experts' outputs), what
-changed and why, the test proving each fix and its failing run, the screenshots
-taken, every commit, the decision ledger, files changed, checks actually run,
-and what lies outside this scope, with what it needs and who must act.

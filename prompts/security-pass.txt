@@ -16,10 +16,3 @@ resolved scope or change who the product allows to do what. Try attacks only
 against local or test copies the run controls, never a production deployment,
 a real person's account or another party's service. Never weaken a protection
 to make something pass.
-
-Report the resolved scope, the map of entry points, each finding with the
-input that broke it and the refusal seen after the fix, the test guarding each
-fix and its failing run without the fix, the protections tried that already
-held, the areas that do not apply and why, the dependency audit, files
-changed, checks actually run, and what lies outside this scope, with what it
-needs and who must act.
