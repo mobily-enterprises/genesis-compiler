@@ -31,13 +31,11 @@ take the likeliest reading. Keep unrelated uncommitted work and the index as
 they are.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
-Without that section, leave the changes uncommitted for review.
+With a `PASS RUN` section, commit as you go and record each fix as a finding;
+without one, leave the changes uncommitted for review.
 
-Never stop to ask. At each choice, take your recommended option, list it
-under "Decisions taken" in the report, and go on; the person can overrule it
-afterwards. What only the person can do (a secret, a payment, an action on
-their own computer) goes in `later.md` in the pass's folder and holds nothing
-up. Report the pass's state only from the Genesis `pass status` operation.
+Never stop to ask: `PASS REPORT` says what to do instead. Report the pass's
+state only from the Genesis `pass status` operation.
 
 The review judges the work against what the software should do; this pass
 judges the suite.

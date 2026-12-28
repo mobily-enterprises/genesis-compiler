@@ -44,11 +44,8 @@ step covers that run's whole diff. Otherwise:
   changed. Work through it as `PASS LEDGER` says, its files shared along the
   Program's subsystem map.
 
-Never stop to ask. At each choice, take your recommended option, list it
-under "Decisions taken" in the report, and go on; the person can overrule it
-afterwards. What only the person can do (a secret, a payment, an action on
-their own computer) goes in `later.md` in the pass's folder and holds nothing
-up. Report the pass's state only from the Genesis `pass status` operation.
+Never stop to ask: `PASS REPORT` says what to do instead. Report the pass's
+state only from the Genesis `pass status` operation.
 
 A dirty worktree is allowed. Preserve the
 existing index and unrelated work; never stage, stash or discard to clean up.
@@ -97,8 +94,9 @@ scope or loosens the behavior-preserving rule.
 - Do not edit `.genesis/`, Git metadata, dependencies, generated output,
   retained migrations or external resources, and do not start a second
   architecture or unrelated rewrites.
-- Leave the cleanup as ordinary uncommitted work for review unless
-  `PASS LEDGER` says to commit. Never amend or rewrite the selected commits.
+- With a `PASS RUN` section, commit as you go and record each fix as a
+  finding; without one, leave the changes uncommitted for review. Never amend
+  or rewrite the selected commits.
 
 ## Report
 

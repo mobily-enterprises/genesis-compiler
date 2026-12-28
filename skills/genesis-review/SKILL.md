@@ -31,24 +31,17 @@ changes with their tests. When it is unclear, take the likeliest reading. Keep
 unrelated uncommitted work and the index as they are.
 
 Work through the scope as `PASS LEDGER` says; it holds the whole procedure.
-Without that section, leave the changes uncommitted for review.
+With a `PASS RUN` section, commit as you go and record each fix as a finding;
+without one, leave the changes uncommitted for review.
 
-Never stop to ask. At each choice, take your recommended option, list it
-under "Decisions taken" in the report, and go on; the person can overrule it
-afterwards. What only the person can do (a secret, a payment, an action on
-their own computer) goes in `later.md` in the pass's folder and holds nothing
-up. Report the pass's state only from the Genesis `pass status` operation.
+Never stop to ask: `PASS REPORT` says what to do instead. Report the pass's
+state only from the Genesis `pass status` operation.
 
 ## Fixing
 
-The prompt says what a review judges. It fixes what it finds within the
-scope: for each defect it writes the test that fails because of it, sees it
-fail, then fixes the code. A missing test for a protection that already holds
-is seen failing by breaking the code by hand, then reverting it.
-
-In a pass run, record each finding with
-`genesis pass finding "<what and why>" --commit <sha>` when fixed, or
-`genesis pass finding "<what>" --reason "<why not fixed>"` when not.
+A missing test for a protection that already holds is seen failing by
+breaking the code by hand, then reverting it. Record each finding as
+`PASS LEDGER` says.
 
 ## Boundaries
 
@@ -77,5 +70,6 @@ Add to the `PASS LEDGER` checklist:
 The ledger leaves out the project's test files, as the project declares
 them: the files the Genesis `inspect tests` operation lists from the Stack's
 `## Test locations`, never a guess from names. A test file is opened only to
-write or check a finding's or a changed behavior's test. When the project
-declares no test locations, the ledger keeps them and the report says so.
+write or check a finding's or a changed behavior's test, or a test the diff
+changes. When the project declares no test locations, the ledger keeps them
+and the report says so.
