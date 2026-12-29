@@ -8,6 +8,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { inspectChanges } from '../src/index.js';
+import { changedSince } from '../src/index/source-size.js';
 import { countedWork, plantTextconv, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
@@ -101,6 +102,28 @@ test('a pass run\'s reviewed span holds after a Save rewrote its base and its co
 
 // 29 Dec 2026 (operator): whs2's next Review would blame about 1,461 changed files. A review's blames run in a bounded
 // pool, one per changed file, so the Git processes follow the changed files and the time is known.
+// 29 Dec 2026 (vibe64-next): a commit moved every file (public/X -> X, about 4,700 paths, contents unchanged), and the
+// diff, read without renames, made each a new file: the share reached 100% and every pass fell back to the whole app.
+// A moved file is followed, and only its changed lines are read.
+test('a run since a commit follows moved files: a move alone reads nothing, a changed line in a moved file reads only that line', async (t) => {
+  const files = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`public/src/f${index}.js`, lines(40, `f${index}`)]));
+  const root = await testProject(t, { files });
+  const base = await commitAll(root);
+  await git(root, ['mv', 'public/src', 'src']);
+  const moved = path.join(root, 'src/f0.js');
+  await writeFile(moved, (await readFile(moved, 'utf8')).replace('f0 20\n', 'changed 20\n'));
+  await commitAll(root);
+  for (const pass of [null, 'review']) {
+    const changes = await inspectChanges({ projectRoot: root, since: base, pass });
+    assert.deepEqual(changes.files, [{ path: 'src/f0.js', ranges: [{ start: 10, end: 30 }], changedLines: 1 }], String(pass));
+    assert.deepEqual(changes.deleted, [], String(pass));
+    assert.equal(changes.changedLines, 1);
+    assert.equal(changes.fallback, false);
+  }
+  // The Master pass's size and the Program a run over changes carries follow the same files.
+  assert.deepEqual(await changedSince(root, base), ['src/f0.js']);
+});
+
 test('a Review since a commit blames each changed file once, whatever its count: 60 files and 300', async (t) => {
   const work = {};
   for (const count of [60, 300]) {

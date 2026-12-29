@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A run since a commit follows moved files: `inspect changes`, the Master
+  pass's size, the Program a run over changes carries and the PASS REVIEW
+  list now detect renames, with no limit on how many, so a file moved
+  unchanged is no change and a moved file reads only its changed lines.
 - Every pass fixes the serious findings and lists the rest: a fix-now finding
   (correctness, security, data loss or integrity, access, a crash or hang, or
   anything a person using the software would hit or notice) is fixed in the

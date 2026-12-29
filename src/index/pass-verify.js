@@ -40,8 +40,8 @@ export async function verifyPass({ pass = null, stackPackages = [], environment 
 
 // The PASS REVIEW section: the run's diff, file by file with its status, and its findings, for the review to check.
 async function honestyCheck(root, folder, run, from, through) {
-  const changes = (await runGitText(root, ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-renames', '--name-status', from, through]))
-    .split('\n').filter(Boolean).map((line) => `- ${line.replace('\t', ' ')}`);
+  const changes = (await runGitText(root, ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--find-renames', '-l0', '--name-status', from, through]))
+    .split('\n').filter(Boolean).map((line) => `- ${line.replace('\t', ' ').replace('\t', ' -> ')}`);
   const findings = (await readFindings(folder)).map(({ n, summary, state, commit, reason }) => (
     state === 'fixed' ? `${n}. Fixed in ${commit.slice(0, 7)}: ${summary}` : `${n}. Not fixed: ${summary} (${reason})`));
   return (await readInstalledAsset('pass-review')).trim()

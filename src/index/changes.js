@@ -204,8 +204,9 @@ export async function inspectProjectChanges({ projectRoot, rootMode = 'repositor
     projectSourceLines(root, stack),
     pass === 'review' ? inspectProjectTests({ projectRoot: root, rootMode: 'directory', stackPackages }) : null,
     // Unquoted paths, so a name outside ASCII matches the source it names; the files' own lines, run through no diff
-    // program or textconv filter the repository's attributes and config name.
-    runGit(root, ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--relative', commit, '--'],
+    // program or textconv filter the repository's attributes and config name. A moved file is followed, with no limit
+    // on how many: a move alone has no hunk, and a moved file's changed lines are its only ones, under its new path.
+    runGit(root, ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', '--find-renames', '-l0', '--no-ext-diff', '--no-textconv', '--relative', commit, '--'],
       { onStdout: (chunk) => parser.push(chunk) }),
     // `git diff <commit>` leaves out new files not yet committed; they are changes too, read whole.
     untrackedFiles(root),

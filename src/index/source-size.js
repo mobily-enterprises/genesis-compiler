@@ -197,6 +197,19 @@ export async function untrackedFiles(root) {
  * named from `root` (a nested project's own).
  */
 export async function changedSince(root, commit) {
-  const { stdout } = await runGit(root, ['diff', '--name-only', '--relative', '-z', commit, '--']);
-  return [...new Set([...stdout.toString('utf8').split('\0').filter(Boolean), ...await untrackedFiles(root)])];
+  // A file moved unchanged is no change; a moved file that changed is named by its new path, as inspect changes names it.
+  const { stdout } = await runGit(root, ['diff', '--name-status', '--find-renames', '-l0', '--relative', '-z', commit, '--']);
+  const fields = stdout.toString('utf8').split('\0').filter(Boolean);
+  const files = [];
+  for (let index = 0; index < fields.length;) {
+    const status = fields[index];
+    if (/^[RC]/u.test(status)) {
+      if (status !== 'R100') files.push(fields[index + 2]);
+      index += 3;
+    } else {
+      files.push(fields[index + 1]);
+      index += 2;
+    }
+  }
+  return [...new Set([...files, ...await untrackedFiles(root)])];
 }
