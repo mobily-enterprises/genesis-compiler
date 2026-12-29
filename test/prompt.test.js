@@ -993,11 +993,12 @@ const PASS_REPORT = [
   'A pass never stops to ask. When it has a choice, it takes its recommended option, lists it under "Decisions taken" in the report, and carries on; the person can overrule it afterwards.',
   // 28 Dec 2026 (owner): "Define 'later'. The user must be told as soon as the pass is over and be given the chance to
   // make a plan for it."
-  'Anything deferred, and only what you cannot do yourself (a secret, a payment, an action on the person\'s own computer), goes in `later.md` in Git\'s own directory (`git rev-parse --git-path genesis/later.md`), one line each, exactly: `- <what> — deferred because <why> — <file:line> (<pass> pass, <date>)`, the date as YYYY-MM-DD. It holds nothing up. Never defer silently.',
-  'A pass ends finished, with everything found within the scope fixed, or recorded as not fixed with its reason.',
+  'Anything deferred, a leftover or what you cannot do yourself (a secret, a payment, an action on the person\'s own computer), goes in `later.md` in Git\'s own directory (`git rev-parse --git-path genesis/later.md`), one line each, exactly: `- <what> — deferred because <why> — <file:line> (<pass> pass, <date>)`, the date as YYYY-MM-DD. It holds nothing up. Never defer silently.',
+  // 29 Dec 2026 (owner): a pass fixes what is serious and lists the rest as leftovers.
+  'A pass ends finished, with every fix-now finding within the scope fixed, and every leftover listed in the report and in `later.md`.',
   'A pass that runs out of room says what it has not covered yet and carries on in its next turn.',
   'explain every failure, and never call one pre-existing or environmental.',
-  'Fix what you find within the scope. Only what lies outside it stays as it is: in a run over changes, what those changes neither touch nor cause; another repository; a setting only the person can change.',
+  'Fix every fix-now finding within the scope. Only what lies outside it stays as it is: in a run over changes, what those changes neither touch nor cause; another repository; a setting only the person can change.',
   // 1.12.1 (owner): a pass finishes on its focused tests; the whole suite runs only when the person asks.
   'After the review, run lint and the tests covering what the pass changed in one run; once they pass, the pass finishes.',
   'Never run, offer or ask about the whole suite during a pass: it runs only when the person asks for it. The Test pass\'s own before and after whole runs are the one exception, and never inside a Master pass.',
@@ -1005,8 +1006,8 @@ const PASS_REPORT = [
   'State whether the whole Verification ran ("verified at <commit>") or the pass ran "focused tests only".',
   // 28 Dec 2026 (review): the report's opening was said twice, differently, in PASS LEDGER and PASS REPORT; it is one list.
   'Take the pass\'s state only from `genesis pass status`, never from the ledger files; its last line says what waits for the person.',
-  'Open with the ending reached and the steps `genesis pass status` shows, the files read in full out of the ledger, every finding (fixed with its commit, or not fixed with its reason), how the run was split across agents, and "Outside this scope".',
-  'End with two short lists: "Decisions taken", and "Later", the lines this pass added to `later.md`, word for word (or "Later: none").',
+  'Open with the ending reached and the steps `genesis pass status` shows, the files read in full out of the ledger, every finding (fixed with its commit, a leftover, or not fixed with its reason), how the run was split across agents, and "Outside this scope".',
+  'End with two short lists: "Decisions taken", and "Later", the lines this pass added to `later.md`, word for word, its leftovers among them (or "Later: none").',
   'Call a run "whole app" or "complete" only when every item of its scope was covered.',
 ];
 
@@ -1066,7 +1067,7 @@ test('every pass run reads its ledger, fixes with a test that fails first, recor
       'Read every file on the ledger; `genesis pass add <file>...` puts one on it. A file you leave out with `genesis pass leave-out <file>... --reason "<why>"` waits for the person and holds the pass, so leave out only what truly is not the app\'s source.',
       'A tick is never undone: the run\'s own later commits are checked by its review. One reading never serves two passes: each reads under its own lens.',
       'Each helper writes its report, the files it read in full and what it found, to `<pass folder>/<helper>-report.md`, which you read.',
-      'Fix what you find, committing as you go, in small commits whose messages say what changed and why. Stage only this run\'s changes.',
+      'Fix each fix-now finding, committing as you go, in small commits whose messages say what changed and why. Stage only this run\'s changes.',
       'For each behaviour fix, write a test that fails first, see it fail, then fix.',
       'Record each finding when it is done, with exactly one of: `genesis pass finding "<what and why>" --commit <sha>`, fixed in that commit, or `genesis pass finding "<what>" --reason "<why not fixed>"`.',
       'each ticked only with evidence someone else can check (a test by file and name, a kept measurement, a commit, or a command and what it showed).',
@@ -1077,6 +1078,32 @@ test('every pass run reads its ledger, fixes with a test that fails first, recor
     ]) assert.ok(ledger.includes(sentence), `${pass.id} lacks: ${sentence}`);
     assert.doesNotMatch(prompt, REMOVED, pass.id);
   }
+});
+
+// 29 Dec 2026 (owner), replacing 12 Dec's "every finding fixed": a pass fixes what is serious and lists the rest as
+// leftovers in its report and in `later.md`, which its next run reads first. The line is stated once, in PASS LEDGER,
+// and each pass skill gives examples of both sides so the passes judge alike.
+test('a pass fixes its fix-now findings, lists each leftover in later.md, and its next run reads its own lines first', async () => {
+  const runs = await wholeRuns();
+  for (const { pass, prompt, skill } of runs) {
+    const ledger = flat(prompt.split('\nPASS LEDGER\n\n')[1].split('\nSCREENSHOTS\n')[0].split('\nPASS REPORT\n')[0]);
+    for (const sentence of [
+      'Each finding is fix-now or a leftover. Fix-now: correctness, security, data loss or integrity, access, a crash or hang, or anything a person using the software would hit or notice. Leftover: minor wording, naming, style or small polish.',
+      'Record a leftover, never drop it: in the report, and as a line of `later.md` in the form PASS REPORT gives, its `<why>` beginning "leftover:", and with `genesis pass finding "<what>" --reason "leftover: <why>"`.',
+      'Before reading the ledger, read this pass\'s own lines of `later.md`, those tagged `(<pass> pass, <date>)` with its name: fix those within the scope, and keep the rest. A later run or the person may fix a leftover.',
+    ]) assert.ok(ledger.includes(sentence), `${pass.id} lacks: ${sentence}`);
+    assert.ok(ledger.indexOf('read this pass\'s own lines of `later.md`') < ledger.indexOf('Read each ledger file in full'), pass.id);
+    assert.doesNotMatch(flat(prompt), /everything found within the scope fixed|every finding (?:must be )?fixed/u, pass.id);
+    // Each skill shows both sides of the line, under one heading.
+    const section = skill.split(/\n## Fix now or leftover\n/u)[1]?.split(/\n## /u)[0] ?? '';
+    assert.ok((section.match(/^- Fix now: /gmu) ?? []).length >= 1, `${pass.id}: a fix-now example`);
+    assert.ok((section.match(/^- Leftover: /gmu) ?? []).length >= 1, `${pass.id}: a leftover example`);
+  }
+  const master = flat(await readFile(path.join(runs[0].root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
+  assert.ok(master.includes('Each pass fixes its fix-now findings and lists its leftovers, as `PASS LEDGER` says.'));
+  // The review refuses a serious finding put off as a leftover.
+  const review = flat(await readFile(new URL('../prompts/pass-review.txt', import.meta.url), 'utf8'));
+  assert.ok(review.includes('a fix-now finding recorded as a leftover;'), 'PASS REVIEW');
 });
 
 // 2026-11-30: a UI masterclass pass's skill kept its plan in a file in Git's own directory while its host said every
@@ -1984,9 +2011,11 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   // 28 Dec 2026: the owner's standing order, "go with the recommended answer, always".
   assert.match(result.prompt, /Where intent is unclear, take the recommended reading\s+and list it under "Decisions taken"\./u);
   assert.match(result.prompt, /recorded verification in both\s+directions/u);
-  // It fixes what it finds within the scope: each defect's failing test first, seen to fail, then the fix.
-  assert.match(result.prompt, /Fix what you find within the scope: for each defect, first write or update the\s+test that fails because of it and see it fail, then fix the code until it\s+passes, and correct explanation that misleads\./u);
-  assert.match(result.prompt, /the tests run and\s+written, and the fix for each finding\./u);
+  // It fixes each fix-now finding within the scope: each defect's failing test first, seen to fail, then the fix.
+  // 29 Dec 2026 (owner): the rest are leftovers, listed in the report and in `later.md`.
+  assert.match(result.prompt, /Fix each fix-now finding within the scope, as the skill's "Fix now or\s+leftover" shows the line: for each defect, first write or update the\s+test that fails because of it and see it fail, then fix the code until it\s+passes, and correct explanation that misleads\./u);
+  assert.match(result.prompt, /List each leftover in the report\s+and in `later\.md`\./u);
+  assert.match(result.prompt, /the tests run and\s+written, and the fix for each fix-now finding\./u);
   assert.match(result.prompt, /Fix missing, stale, or conflicting associations\./u);
   assert.doesNotMatch(result.prompt, /Edit only tests|smallest sensible correction|without editing them|when that is not possible, report/u);
   const skill = await readFile(path.join(root, '.agents/skills/genesis-review/SKILL.md'), 'utf8');

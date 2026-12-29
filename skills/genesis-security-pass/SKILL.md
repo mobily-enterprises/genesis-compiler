@@ -145,6 +145,16 @@ why (a command-line program has no cookies).
 Also send each existing protection one input it should refuse. A protection
 declared but not enforced is a finding.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: an unscoped query returning another tenant's rows.
+- Fix now: a session that stays valid after its password is changed.
+- Leftover: a refusal message that says "error" instead of naming what was
+  refused.
+
 ## Boundaries
 
 - **Never weaken a protection to make something pass.** When a protection

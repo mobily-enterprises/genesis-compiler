@@ -226,6 +226,16 @@ Never raise a limit, add retries, or shrink data or coverage to get faster.
 - Fix the cause where it belongs (the shared harness, runner configuration,
   scripts, guidance), and keep it guarded by a check where one can be.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: a test that passes whether or not the behaviour it names works.
+- Fix now: a test that reaches a real outside service, or hangs until its
+  limit.
+- Leftover: a test name that describes the code rather than the behaviour.
+
 ## Boundaries
 
 - **Never weaken anything to pass or to get faster.** When a better suite needs

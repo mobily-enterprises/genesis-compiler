@@ -120,6 +120,16 @@ For each wait:
    need.
 5. Run the checks the Stack guidance names.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: a page a person waits seconds for because each row runs its own
+  request.
+- Fix now: a background job that holds a lock, so saves hang while it runs.
+- Leftover: a few milliseconds a person cannot notice, on a path rarely run.
+
 ## Boundaries
 
 - **Never weaken anything to get faster.** No skipped test, dropped assertion,

@@ -86,6 +86,17 @@ Apply the selected Stack's Deslop guidance and the relevant official
 technology skills. Stack guidance enriches this contract; it never widens the
 scope or loosens the behavior-preserving rule.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: two copies of one rule that already disagree, so one screen accepts
+  what another refuses.
+- Fix now: a helper left half-removed that a still-reachable path calls and
+  crashes on.
+- Leftover: a local variable named after what it held before a refactor.
+
 ## Boundaries
 
 - Edit or delete implementation and test files when that is the clearest

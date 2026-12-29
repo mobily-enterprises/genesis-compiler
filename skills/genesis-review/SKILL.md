@@ -43,6 +43,17 @@ A missing test for a protection that already holds is seen failing by
 breaking the code by hand, then reverting it. Record each finding as
 `PASS LEDGER` says.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: an operation the Blueprint says refuses a closed order, but the
+  code saves it.
+- Fix now: a page whose query reads every tenant's rows to show one person's.
+- Leftover: a Program explanation whose wording lags a rename but still says
+  what happens.
+
 ## Boundaries
 
 - Run the focused tests for the scope. Report what actually ran and what was
