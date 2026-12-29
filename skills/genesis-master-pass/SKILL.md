@@ -45,7 +45,8 @@ person; report the state only from these. Under a host, the host
 runs the queue, the steps and the checks: never run them yourself.
 
 Each pass follows its own prompt and skill in full, and reads every file of
-its ledger again under its own lens. The passes run one at a time, each from
+its ledger again under its own lens. Each pass fixes its fix-now findings and
+lists its leftovers, as `PASS LEDGER` says. The passes run one at a time, each from
 the tree the last one committed.
 
 After its review, each pass runs lint and the tests covering its changes, then

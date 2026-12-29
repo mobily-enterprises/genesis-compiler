@@ -1,5 +1,7 @@
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
+import { inspectPassRecord, passRecordStart, rewrittenCommit } from './pass-record.js';
+import { MASTER_PASS } from './passes.js';
 import { runGit, runGitText } from './process.js';
 import { ownSource, projectSourceLines, sourceSize, stackPackageRoots, untrackedFiles } from './source-size.js';
 import { readStack } from './stack.js';
@@ -7,6 +9,8 @@ import { atTestLocation, inspectProjectTests } from './test-locations.js';
 
 /** The lines of context a changed range is read with on each side, beyond the lines the change itself touched. */
 export const CHANGE_CONTEXT_LINES = 10;
+/** How many blames a review's changes run at once. */
+const BLAME_POOL = 8;
 /** The share of the project's source lines at which a run since a commit covers the whole app instead. */
 export const CHANGE_FALLBACK_SHARE = 0.5;
 
@@ -35,6 +39,35 @@ function diffName(raw) {
   return name.replace(/^[ab]\//u, '');
 }
 
+// A consumer of a command's output, line by line, as it comes: a line whose first byte `skip` takes is dropped unread,
+// so only the lines kept are ever held, whatever the output's size.
+function lineStream(onLine, skip) {
+  let pending = [];
+  let skipping = false;
+  let atStart = true;
+  const flush = () => {
+    if (!skipping && pending.length) onLine(Buffer.concat(pending).toString('utf8'));
+    pending = [];
+    skipping = false;
+    atStart = true;
+  };
+  return {
+    push(chunk) {
+      let at = 0;
+      while (at < chunk.length) {
+        if (atStart) skipping = skip(chunk[at]);
+        atStart = false;
+        const end = chunk.indexOf(0x0a, at);
+        if (!skipping) pending.push(chunk.subarray(at, end === -1 ? chunk.length : end));
+        if (end === -1) return;
+        flush();
+        at = end + 1;
+      }
+    },
+    end: flush,
+  };
+}
+
 // Each file's new-side hunks in `git diff --unified=0`: where each starts and how many lines it adds, from the
 // `+start,count` of its header, and the files the diff removes. A file whose diff has no hunk (a mode change, a binary
 // file) has none. A `---`/`+++` line names a file only in a file's header, before its first hunk: in a hunk it is a
@@ -46,9 +79,6 @@ function diffHunks() {
   let source = null;
   let current = null;
   let header = false;
-  let pending = [];
-  let skipping = false;
-  let atStart = true;
   const line = (text) => {
     if (text.startsWith('diff --git ')) {
       current = null;
@@ -64,31 +94,75 @@ function diffHunks() {
       if (hunk && current) files.get(current).push({ start: Number(hunk[1]), count: hunk[2] === undefined ? 1 : Number(hunk[2]) });
     }
   };
-  const flush = () => {
-    if (!skipping && pending.length) line(Buffer.concat(pending).toString('utf8'));
-    pending = [];
-    skipping = false;
-    atStart = true;
-  };
+  // Inside a hunk, a line opening with a change mark (or "\\ No newline") is a changed line.
+  const stream = lineStream(line, (byte) => !header && [0x2b, 0x2d, 0x20, 0x5c].includes(byte));
   return {
-    push(chunk) {
-      let at = 0;
-      while (at < chunk.length) {
-        // Inside a hunk, a line opening with a change mark (or "\ No newline") is a changed line.
-        if (atStart) skipping = !header && [0x2b, 0x2d, 0x20, 0x5c].includes(chunk[at]);
-        atStart = false;
-        const end = chunk.indexOf(0x0a, at);
-        if (!skipping) pending.push(chunk.subarray(at, end === -1 ? chunk.length : end));
-        if (end === -1) return;
-        flush();
-        at = end + 1;
-      }
-    },
+    push: stream.push,
     end() {
-      flush();
+      stream.end();
       return { files, removed };
     },
   };
+}
+
+// The spans completed pass runs reviewed: each recorded pass's `base..commit`, its run's own Review and Deslop, with the
+// commits in it. The commit is the entry's while HEAD's history holds it, else, as a Save rewrites it, the commit that
+// carries the entry; the base, the commit a Save made of it or the version it grew from.
+async function reviewedSpans(root) {
+  const { record } = await inspectPassRecord(root);
+  const spans = [];
+  for (const [pass, entry] of Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (pass === MASTER_PASS.task || !entry.base) continue;
+    const start = await passRecordStart(root, pass, entry);
+    const commit = start && await runGitText(root, ['rev-parse', '--verify', '--quiet', `${start.commit}^{commit}`]);
+    const base = await rewrittenCommit(root, entry.base, { base: true });
+    if (!commit || !base) continue;
+    const commits = new Set((await runGitText(root, ['rev-list', `${base}..${commit}`])).split('\n').filter(Boolean));
+    if (commits.size) spans.push({ pass, base, commit, commits });
+  }
+  return spans;
+}
+
+// The commit that last changed each of a file's new-side hunk lines since `since`, from Git's blame of those lines
+// alone, read as it comes: no ignored-revisions file and no textconv program the repository names.
+async function lastChanges(root, since, file, hunks) {
+  const owners = new Map();
+  const ranges = hunks.filter(({ count }) => count > 0).flatMap(({ start, count }) => ['-L', `${start},${start + count - 1}`]);
+  if (!ranges.length) return owners;
+  const header = /^([0-9a-f]{40}|[0-9a-f]{64}) \d+ (\d+)/u;
+  const stream = lineStream((text) => {
+    const match = header.exec(text);
+    if (match) owners.set(Number(match[2]), match[1]);
+  }, (byte) => byte === 0x09);
+  await runGit(root, ['-c', 'blame.ignoreRevsFile=', 'blame', '--porcelain', '--no-textconv', ...ranges, `${since}..HEAD`, '--', file],
+    { onStdout: (chunk) => stream.push(chunk) });
+  stream.end();
+  return owners;
+}
+
+// A file's hunks without the lines a pass run already reviewed (last changed by a commit in its span), and, by pass,
+// the lines and ranges left out. A deletion-only hunk has no line to ask about, and is kept.
+function unreviewedHunks(hunks, owners, spans) {
+  const kept = [];
+  const left = new Map();
+  for (const { start, count } of hunks) {
+    if (count === 0) { kept.push({ start, count }); continue; }
+    let run = null;
+    let previous = null;
+    for (let line = start; line < start + count; line += 1) {
+      const span = spans.find(({ commits }) => commits.has(owners.get(line)));
+      if (!span) {
+        if (run && run.start + run.count === line) run.count += 1;
+        else kept.push(run = { start: line, count: 1 });
+      } else {
+        const tally = left.get(span.pass) ?? left.set(span.pass, { lines: 0, ranges: 0 }).get(span.pass);
+        tally.lines += 1;
+        if (previous !== span.pass || line === start) tally.ranges += 1;
+      }
+      previous = span ? span.pass : null;
+    }
+  }
+  return { kept, left };
 }
 
 // A file's ranges to read: each hunk's new-side lines (a deletion-only hunk, its anchor line), widened by the context
@@ -139,9 +213,34 @@ export async function inspectProjectChanges({ projectRoot, rootMode = 'repositor
   const left = new Set(tests?.files ?? []);
   const own = ownSource(stackPackageRoots(stack));
   const changed = parser.end();
+  // A review leaves out what completed pass runs already reviewed and nobody has changed since.
+  const spans = pass === 'review' ? await reviewedSpans(root) : [];
+  const reviewed = new Map();
   const files = [];
-  for (const [file, hunks] of changed.files) {
-    if (!sources.has(file) || left.has(file) || hunks.length === 0) continue;
+  const wanted = [...changed.files].filter(([file, all]) => sources.has(file) && !left.has(file) && all.length > 0);
+  // One blame per changed file, at most BLAME_POOL at once: the cost follows the changed files.
+  const owners = new Map();
+  if (spans.length) {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(BLAME_POOL, wanted.length) }, async () => {
+      while (next < wanted.length) {
+        const [file, all] = wanted[next++];
+        owners.set(file, await lastChanges(root, commit, file, all));
+      }
+    }));
+  }
+  for (const [file, all] of wanted) {
+    let hunks = all;
+    if (spans.length) {
+      const result = unreviewedHunks(all, owners.get(file), spans);
+      hunks = result.kept;
+      for (const [id, { lines, ranges }] of result.left) {
+        const tally = reviewed.get(id) ?? reviewed.set(id, { lines: 0, ranges: 0 }).get(id);
+        tally.lines += lines;
+        tally.ranges += ranges;
+      }
+      if (!hunks.length) continue;
+    }
     const changedLines = hunks.reduce((total, { count }) => total + Math.max(count, 1), 0);
     files.push({ path: file, ranges: fileRanges(hunks, sources.get(file)), changedLines });
   }
@@ -161,6 +260,9 @@ export async function inspectProjectChanges({ projectRoot, rootMode = 'repositor
     files,
     // A removed file is listed when it was the project's own source, as the files the run reads are; the review leaves
     // out a removed test file by its declared location, since it is no longer on disk.
+    // What was left out as already reviewed, by the pass run that reviewed it.
+    reviewed: spans.filter(({ pass: id }) => reviewed.has(id))
+      .map(({ pass: id, base, commit: done }) => ({ pass: id, base, commit: done, ...reviewed.get(id) })),
     deleted: changed.removed.filter((file) => own(file) && !atTestLocation(tests?.locations ?? [], file)).sort(),
     changedLines,
     sourceLines,

@@ -93,6 +93,16 @@ every one `shots changed` lists.
 Each behaviour fix gets a test that fails first, at the cheapest level, as the
 sanity checks guide's "Tests: time" says.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: a save that fails with no message, so the person thinks it worked.
+- Fix now: a list that jumps under the pointer as it loads, so a click lands
+  on the wrong row.
+- Leftover: an empty state's sentence that could be shorter.
+
 ## Boundaries
 
 - Change behaviour only to handle a state or an edge case and to explain a

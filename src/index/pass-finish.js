@@ -4,7 +4,7 @@ import path from 'node:path';
 import { passQueueNext } from './pass-queue.js';
 import { inspectPassRecord, passRecordStart, recordProjectPassDone } from './pass-record.js';
 import {
-  appendStep, cleanTree, doneFolder, openRun, passCommandName, passContext, passSteps, readQueue, refuse, writeQueue,
+  appendStep, cleanTree, doneFolder, openRun, passCommandName, passContext, passSteps, readQueue, refuse, runStartCommit, writeQueue,
 } from './pass-state.js';
 import { gitOrEmpty, runGitText } from './process.js';
 import { readRegularFile } from './utils.js';
@@ -92,7 +92,7 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
   const recorded = await ownRun(root, run);
   if (recorded) {
     doneCommit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
-    const done = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: [run.pass], at: doneCommit, verified: verified ? doneCommit : null, commitRecord: true, now });
+    const done = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: [run.pass], at: doneCommit, verified: verified ? doneCommit : null, base: await runStartCommit(root, run), commitRecord: true, now });
     recordCommit = done.committed;
     recordedAt = done.lastRun;
   }
@@ -106,7 +106,8 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
     const finished = queue.items.filter(({ state }) => state === 'finished');
     // A queue whose every pass finished and was recorded records the Master pass, at the last one's done commit; each
     // pass recorded itself at its own finish.
-    if (finished.length === queue.items.length && finished.every((item) => item.doneCommit)) {
+    const settled = queue.items.every(({ state }) => state === 'finished' || state === 'skipped');
+    if (finished.length && settled && finished.every((item) => item.doneCommit)) {
       await recordProjectPassDone({
         projectRoot: root, rootMode: 'directory', master: true, passes: finished.map((item) => item.pass),
         at: finished.at(-1).doneCommit, commitRecord: true, now,

@@ -79,6 +79,17 @@ at the shared screenshot widths and themes the SCREENSHOTS section names, each
 in the app's screen list, and open every one `shots changed` lists: after the
 pass for your changes, before and after for a section or the whole app.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: a control with no visible focus, or text below the design system's
+  contrast.
+- Fix now: a dialog whose actions fall off screen at a phone width.
+- Leftover: a spacing a few pixels off the design system's scale, unnoticed in
+  use.
+
 ## Boundaries
 
 - **Fix at the owner.** When the framework blocks an exact result, report the

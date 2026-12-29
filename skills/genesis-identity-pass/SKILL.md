@@ -146,6 +146,17 @@ given. Keep it small: one art component, one colour module, motifs as data.
 6. **Contrast.** Writing on any identity colour reaches at least 4.5:1 in every
    scheme, about 5.4:1 for white on art; measure it.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: a seed colour whose text fails contrast in dark, so people cannot
+  read it.
+- Fix now: a logo or artwork that overflows or covers controls at a narrow
+  width.
+- Leftover: one illustration's stroke a little heavier than the others'.
+
 ## Boundaries
 
 - Change how the software looks and add only the words an identity needs (a

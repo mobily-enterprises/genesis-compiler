@@ -83,4 +83,8 @@ only `tick`, `add`, `leave-out` and `finding`; prompts and refusals name
 
 A run stored as `genesis.pass.v1` is converted once when first read and
 rewritten as `genesis.pass.v2`. A record entry without a commit is refused
-with `PASS_RECORD_INVALID`.
+with `PASS_RECORD_INVALID`. `pass finish` records `base`, the run's start commit,
+beside `commit`, so a Review since a commit (`inspectProjectChanges` with
+`pass: 'review'`, in `src/index/changes.js`) leaves out the lines last changed
+by a commit of a pass run's `base..commit`, resolving both as a Save rewrites
+them.

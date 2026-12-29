@@ -80,6 +80,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'screenshotPath',
     'setCollaboration',
     'setEngineeringProfile',
+    'setPassApplicability',
     'setPassFiles',
     'setProcessStarter',
     'sourceExplanationGuidance',

@@ -45,6 +45,91 @@ test('inspect changes reads a diff larger than any output buffer, keeping only i
   assert.equal(changes.changedLines, 440_002);
 });
 
+// 29 Dec 2026 (owner): every pass ends with its own Review and Deslop of its whole diff, so a Review since it last ran
+// leaves out the lines a completed pass run already reviewed (its record's base..commit) and nobody changed since.
+test('a Review since a commit leaves out what a pass run already reviewed, and reads hand edits, also inside a pass\'s span', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': lines(60, 'a') } });
+  const base = await commitAll(root);
+  const edit = async (changes) => {
+    const text = (await readFile(path.join(root, 'src/a.js'), 'utf8')).split('\n');
+    for (const [line, value] of Object.entries(changes)) text[Number(line) - 1] = value;
+    await writeFile(path.join(root, 'src/a.js'), text.join('\n'));
+    return commitAll(root);
+  };
+  const dataBase = base;
+  const dataDone = await edit({ 10: 'data 10', 20: 'data 20' });
+  const deslopDone = await edit({ 30: 'deslop 30' });
+  await edit({ 50: 'by hand 50' });
+  await edit({ 10: 'by hand again 10' });
+  const entry = (commit, from) => ({ commit, lastRun: '2026-12-29T08:00:00Z', verified: null, base: from });
+  await writeFile(path.join(root, 'genesis/passes.json'), JSON.stringify({ 'data-pass': entry(dataDone, dataBase), deslop: entry(deslopDone, dataDone) }));
+
+  const all = await inspectChanges({ projectRoot: root, since: base });
+  assert.equal(all.changedLines, 4);
+  const review = await inspectChanges({ projectRoot: root, since: base, pass: 'review' });
+  assert.deepEqual(review.files, [{ path: 'src/a.js', ranges: [{ start: 1, end: 20 }, { start: 40, end: 60 }], changedLines: 2 }]);
+  assert.deepEqual(review.reviewed, [
+    { pass: 'data-pass', base: dataBase, commit: dataDone, ranges: 1, lines: 1 },
+    { pass: 'deslop', base: dataDone, commit: deslopDone, ranges: 1, lines: 1 },
+  ]);
+  assert.equal(review.changedLines, 2);
+  assert.equal(review.share, 2 / review.sourceLines);
+});
+
+// A Save rewrites a pass run's commits into one (same tree, new parent): its span is then the commit the Save made,
+// found as the commit that carries the entry, from the saved version the run grew from.
+test('a pass run\'s reviewed span holds after a Save rewrote its base and its commit', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': lines(60, 'a') } });
+  const saved = await commitAll(root);
+  const edit = async (line, value) => {
+    const text = (await readFile(path.join(root, 'src/a.js'), 'utf8')).split('\n');
+    text[line - 1] = value;
+    await writeFile(path.join(root, 'src/a.js'), text.join('\n'));
+    return commitAll(root);
+  };
+  const runBase = await edit(5, 'before the run 5');
+  const done = await edit(30, 'pass 30');
+  await writeFile(path.join(root, 'genesis/passes.json'), `${JSON.stringify({ deslop: { base: runBase, commit: done, lastRun: '2026-12-29T08:00:00Z', verified: null } }, null, 2)}\n`);
+  await commitAll(root);
+  const rewritten = (await git(root, ['commit-tree', 'HEAD^{tree}', '-p', saved, '-m', 'Save'])).stdout.trim();
+  await git(root, ['reset', '-q', '--soft', rewritten]);
+  await edit(50, 'by hand 50');
+  const review = await inspectChanges({ projectRoot: root, since: saved, pass: 'review' });
+  assert.deepEqual(review.files.map(({ ranges }) => ranges), [[{ start: 40, end: 60 }]]);
+  assert.deepEqual(review.reviewed.map(({ pass, base, commit, lines: left }) => [pass, base, commit, left]), [['deslop', saved, rewritten, 2]]);
+});
+
+// 29 Dec 2026 (operator): whs2's next Review would blame about 1,461 changed files. A review's blames run in a bounded
+// pool, one per changed file, so the Git processes follow the changed files and the time is known.
+test('a Review since a commit blames each changed file once, whatever its count: 60 files and 300', async (t) => {
+  const work = {};
+  for (const count of [60, 300]) {
+    const files = Object.fromEntries(Array.from({ length: count }, (_, index) => [`src/f${index}.js`, lines(30, `f${index}`)]));
+    const root = await testProject(t, { files });
+    const base = await commitAll(root);
+    // A pass run changes the first half; then a hand edit touches every file.
+    for (let index = 0; index < count / 2; index += 1) await writeFile(path.join(root, `src/f${index}.js`), lines(30, `f${index}`).replace(`f${index} 5\n`, 'pass 5\n'));
+    const done = await commitAll(root);
+    for (let index = 0; index < count; index += 1) {
+      const file = path.join(root, `src/f${index}.js`);
+      await writeFile(file, (await readFile(file, 'utf8')).replace(`f${index} 25\n`, 'hand 25\n'));
+    }
+    await commitAll(root);
+    await writeFile(path.join(root, 'genesis/passes.json'), JSON.stringify({ deslop: { commit: done, lastRun: '2026-12-29T08:00:00Z', verified: null, base } }));
+    const started = performance.now();
+    const counted = await countedWork(() => inspectChanges({ projectRoot: root, since: base, pass: 'review' }));
+    const ms = Math.round(performance.now() - started);
+    const blames = counted.processes.filter(({ command, args }) => command === 'git' && args.includes('blame')).length;
+    assert.equal(blames, count);
+    assert.deepEqual(counted.result.reviewed.map(({ pass, lines: left }) => [pass, left]), [['deslop', count / 2]]);
+    assert.equal(counted.result.changedLines, count);
+    work[count] = { blames, others: counted.git - blames, ms };
+  }
+  t.diagnostic(`inspect changes --pass review: ${JSON.stringify(work)}`);
+  // Everything but the blames costs the same at both sizes.
+  assert.equal(work[60].others, work[300].others, JSON.stringify(work));
+});
+
 test('inspect changes lists each changed range with its context, and falls back to the whole app at half the source', async (t) => {
   const root = await testProject(t, { files: {
     'src/big.js': lines(300, 'line'),

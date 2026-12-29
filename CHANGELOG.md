@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- A Review since a commit leaves out what a completed pass run already
+  reviewed and nobody changed since: `pass finish` now records `base`, the
+  run's start commit, and `inspect changes --pass review` skips each changed
+  line whose last change is a commit of a pass run's `base..commit`, listing
+  what it left out under `reviewed`; the share and fallback count only what is
+  left. Records written before this release hold no `base`, so a Review
+  right after it reads everything as before.
+- A person may mark a whole pass as not belonging to the project:
+  `genesis passes not-applicable <pass> --reason "<why>"` (undo with
+  `genesis passes applicable <pass>`) writes `{ notApplicable, decidedAt }` in
+  `genesis/passes.json`. `pass start` refuses it (`PASS_NOT_APPLICABLE`), the
+  queue skips it and names it, the listing shows it (`notApplicable`,
+  `master.notApplicable`), and the session guidance flags a marked Data pass
+  once the Stack declares a database, leaving the mark. Only a person sets it.
 - `genesis inspect changes` (and so `genesis pass start --since-last`) reads
   the diff as it comes, keeping only its file and hunk headers, so a diff larger
   than the 32 MiB output buffer (thousands of files, big data files) no longer

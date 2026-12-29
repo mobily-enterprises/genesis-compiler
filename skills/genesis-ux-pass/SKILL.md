@@ -133,6 +133,15 @@ widths and themes the SCREENSHOTS section names, each in the app's screen
 list, and open every one `shots changed` lists. Read every terminal transcript
 or recording you take.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: a main task that cannot be finished without knowing a hidden step.
+- Fix now: a delete with no undo or confirmation that loses a person's work.
+- Leftover: a menu item named a little less plainly than it could be.
+
 ## Boundaries
 
 - **The path changes, the product doesn't.** Change steps, words, defaults,

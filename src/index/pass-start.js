@@ -2,6 +2,7 @@ import { lstat, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { inspectProjectChanges } from './changes.js';
+import { inspectPassRecord } from './pass-record.js';
 import {
   PASS_SCHEMA, appendLedger, appendStep, cleanTree, headCommit, historyCommit, passById, passCommandName, passContext,
   readRun, refuse, refuseLinkedRun, runFolder, writeJson,
@@ -107,6 +108,10 @@ export async function startPass({
     refuse('PASS_SCOPE_INVALID', scope === 'since' ? 'A run since a commit names it with --since <commit>.' : `A ${scope} run takes no --since.`);
   }
   const { root, stateRoot } = await passContext({ projectRoot, rootMode, stateDir });
+  const marked = (await inspectPassRecord(root)).record[pass];
+  if (marked?.notApplicable) {
+    refuse('PASS_NOT_APPLICABLE', `The ${pass} pass is marked not applicable to this project (${marked.notApplicable}, decided ${marked.decidedAt}); a person undoes it with \`genesis passes applicable ${pass}\`.`, { reason: marked.notApplicable });
+  }
   // Start removes and writes the run's folder inside the pass's folder: one that is a link would have it remove and
   // write wherever the link points.
   await refuseLinkedRun(stateRoot, pass);
@@ -150,5 +155,6 @@ export async function startPass({
     ledger: { total: rows.length, leftOut: rows.filter(({ state }) => state === 'left-out').map(({ path: file, info }) => ({ path: file, reason: info })) },
     prompt: `genesis prompt --task ${pass} ${quoted(run.request)}`,
     ...(changes?.fallback ? { fallback: true } : {}),
+    ...(changes?.reviewed.length ? { reviewed: changes.reviewed } : {}),
   };
 }

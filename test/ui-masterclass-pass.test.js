@@ -184,7 +184,7 @@ test("the UI masterclass pass's skill is the portable method, whole: authority, 
     "Problems that belong to a shared part reviewed elsewhere, known framework limitations, agreed deferrals and problems in one item's own configuration go under their own uncounted headings.",
     'Experts must open EVERY screenshot, retry any that fails, and list any they still could not open (a round with unopened screenshots is incomplete).',
     'split large or generated screens across several expert pairs',
-    'A screen gets its tick only when BOTH fresh experts find ZERO problems. Fix every finding between rounds, then run a brand-new pair. Repeat until zero.',
+    'A screen gets its tick only when BOTH fresh experts find ZERO problems. Fix every fix-now finding between rounds and list each leftover as `PASS LEDGER` says, uncounted in later rounds, then run a brand-new pair. Repeat until zero.',
     // Visual quality as well as compliance: rule-compliant screens of text on one grey surface passed round after round.
     'The experts judge visual quality as well as compliance. A screen that follows every rule but looks flat, lifeless or text-only is a finding: one neutral surface everywhere, no icons, no colour role carrying hierarchy, identity or state, no focal point, or plainer than a well-made app on the same design system.',
     "The Stack's UI guidance says how its design system carries these",

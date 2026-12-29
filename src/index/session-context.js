@@ -5,6 +5,7 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering, readEngineeringBaseline } from './engineering.js';
 import { asDiagnostic, diagnosticText } from './errors.js';
 import { inspectionRoot } from './git.js';
+import { inspectPassRecord } from './pass-record.js';
 import { inspectProjectAtRoot } from './project-inspection.js';
 import { readStack } from './stack.js';
 import { listStackCatalogPieces } from './stack-catalog.js';
@@ -41,6 +42,23 @@ async function optionalCollaboration(projectRoot) {
       ].join('\n'),
     };
   }
+}
+
+
+// What each pass needs from the Stack, said explicitly: a pass a person marked not applicable is flagged, never
+// unmarked, once the Stack gains it. Only the Data pass has such a need.
+const PASS_NEEDS = Object.freeze({
+  'data-pass': { what: 'a database', has: (stack) => stack.resources.filter(({ resource }) => ['postgresql', 'mysql', 'sqlite'].includes(resource.kind)).map(({ resource }) => resource.id) },
+});
+
+async function passApplicabilityFlags(root, stack) {
+  if (!stack) return [];
+  const record = await inspectPassRecord(root).then(({ record: entries }) => entries, () => ({}));
+  return Object.entries(PASS_NEEDS).flatMap(([pass, need]) => {
+    const reason = record[pass]?.notApplicable;
+    const found = reason ? need.has(stack) : [];
+    return found.length ? [`- ${pass} is marked not applicable (${reason}), but the Stack now declares ${need.what} (${found.join(', ')}); a person runs \`genesis passes applicable ${pass}\` if it applies.`] : [];
+  });
 }
 
 /**
@@ -125,6 +143,7 @@ export async function projectSessionContext({
     ...skills.diagnostics.map((diagnostic) => `- Agent Skill maintenance: ${diagnosticText(diagnostic)}`),
     ...(skills.diagnostics.length > 0 ? ['- Skill inspection is read-only. Synchronization is an explicit source change; follow the current task authorization and host write boundary before running it.'] : []),
     ...integrations.map((diagnostic) => `- Agent integration maintenance: ${diagnosticText(diagnostic)}`),
+    ...(await passApplicabilityFlags(root, stack)),
     '- After locating source, run `genesis context <path...>`; before adding a helper or public operation, run `genesis index <name-or-path...>` and reuse an existing owner.',
     '- If genesis/subsystems.md is missing or empty in an existing explained application, author it from source, schema and existing Program before implementation. This is ordinary explanatory adoption, not a startup blocker; do not run tests or application commands merely to create the map.',
     '- Read genesis/subsystems.md for declared subsystem responsibilities, Program membership, and data ownership/use. Maintain it in the same implementation turn when those facts change; reuse existing boundaries, verify source/schema, and require one Source Directory per subsystem and assign each Program module once; Program folder names do not assign ownership.',

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
+import { inspectPassRecord } from './pass-record.js';
 import { startPass } from './pass-start.js';
 import {
   PASS_QUEUE_SCHEMA, masterOrdered, passById, passCommandName, passContext, readQueue, readRun, refuse, writeQueue,
@@ -68,8 +69,18 @@ export async function passQueueNext({ stackPackages = [], start = startPass, ...
   const { root, stateRoot } = await passContext(options);
   const queue = await readQueue(stateRoot);
   await refuseOpenRun(stateRoot, queue, 'before the next starts');
+  // A pass a person marked not applicable is skipped, and named.
+  const { record } = await inspectPassRecord(root);
+  const skipped = [];
+  for (const queued of queue?.items.filter(({ state }) => state === 'queued') ?? []) {
+    const reason = record[queued.pass]?.notApplicable;
+    if (!reason) break;
+    Object.assign(queued, { state: 'skipped', reason });
+    skipped.push({ pass: queued.pass, reason });
+  }
+  if (skipped.length) await writeQueue(stateRoot, queue);
   const item = queue?.items.find(({ state }) => state === 'queued');
-  if (!item) return { next: null };
+  if (!item) return { next: null, ...(skipped.length ? { skipped } : {}) };
   const begin = (scope) => start({ projectRoot: root, rootMode: 'directory', stateDir: stateRoot, stackPackages, pass: item.pass, scope, queueId: queue.id });
   const started = await begin(queue.scope).catch((error) => {
     if (queue.scope === 'since-last' && error?.code === 'PASS_NO_RECORD') return begin('whole');
@@ -77,7 +88,7 @@ export async function passQueueNext({ stackPackages = [], start = startPass, ...
   });
   Object.assign(item, { state: 'running', runId: started.run.runId });
   await writeQueue(stateRoot, queue);
-  return started;
+  return skipped.length ? { ...started, skipped } : started;
 }
 
 /** Removes the queue; refused while a running item's run is open. */

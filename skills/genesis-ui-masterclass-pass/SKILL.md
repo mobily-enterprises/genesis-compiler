@@ -124,7 +124,8 @@ customer/user configuration. Put this rule in the rubric and both briefs.
   carries these. Put this rule in the rubric, as a check of its own, and in
   both briefs.
 - A screen gets its tick only when BOTH fresh experts find ZERO problems. Fix
-  every finding between rounds, then run a brand-new pair. Repeat until zero.
+  every fix-now finding between rounds and list each leftover as `PASS LEDGER`
+  says, uncounted in later rounds, then run a brand-new pair. Repeat until zero.
 
 Where the host cannot start fresh agents, the pass cannot give its tick: say so
 in the report, and put it in `later.md`.
@@ -241,6 +242,17 @@ The Stack guidance gives the design system's own values for each of these.
   `AGENTS.md`), as one short section naming this pass, this skill and where
   its checklist is, saying the rules hold while the pass runs. The closing step
   removes them.
+
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: a screen whose primary action is hidden below the fold at 390 px.
+- Fix now: a dark theme where a status colour no longer tells the states
+  apart.
+- Leftover: a helper text's wording that could follow the design system's
+  voice more closely.
 
 ## Boundaries
 

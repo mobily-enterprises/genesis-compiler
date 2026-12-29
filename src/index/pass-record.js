@@ -29,12 +29,21 @@ function invalidRecord(problem) {
 const passList = (value) => Array.isArray(value) && value.length > 0 && new Set(value).size === value.length
   && value.every((id) => PASS_IDS.includes(id));
 
+// A pass a person marked as not belonging to the project: the reason and when it was decided, and nothing else.
+const notApplicableEntry = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+  && Object.keys(value).length === 2 && typeof value.notApplicable === 'string' && value.notApplicable.trim() !== ''
+  && typeof value.decidedAt === 'string' && UTC_TIME.test(value.decidedAt) && !Number.isNaN(Date.parse(value.decidedAt));
+
 // An entry's keys: a pass's, `verified` being the commit the whole Verification passed at or null (an entry recorded
-// by 1.12.0 has none: it never says); the Master pass's, with the passes it ran.
+// by 1.12.0 has none: it never says), and `base`, the commit its run started from, which `pass finish` records (so the
+// run's own review covered base..commit), or its not-applicable mark; the Master pass's, with the passes it ran.
 function validEntry(id, value) {
-  const keys = id === MASTER_PASS.task ? [['commit', 'lastRun', 'passes']] : [['commit', 'lastRun'], ['commit', 'lastRun', 'verified']];
+  if (id !== MASTER_PASS.task && Object.hasOwn(value ?? {}, 'notApplicable')) return notApplicableEntry(value);
+  const keys = id === MASTER_PASS.task ? [['commit', 'lastRun', 'passes']]
+    : [['commit', 'lastRun'], ['commit', 'lastRun', 'verified'], ['commit', 'lastRun', 'verified', 'base']];
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     && keys.some((set) => Object.keys(value).length === set.length && set.every((key) => Object.hasOwn(value, key)))
+    && (!Object.hasOwn(value, 'base') || (typeof value.base === 'string' && COMMIT_ID.test(value.base)))
     && (!Object.hasOwn(value, 'verified') || value.verified === null || (typeof value.verified === 'string' && COMMIT_ID.test(value.verified)))
     && typeof value.commit === 'string' && COMMIT_ID.test(value.commit)
     && typeof value.lastRun === 'string' && UTC_TIME.test(value.lastRun) && !Number.isNaN(Date.parse(value.lastRun))
@@ -74,13 +83,33 @@ export async function inspectPassRecord(root) {
 }
 
 /**
+ * Marks `pass` as not belonging to the project, with the person's `reason`, or, with `reason` null, removes the mark.
+ * Only a person decides it. The record file is written and left for the caller to commit.
+ * @returns {Promise<{ pass: string, notApplicable: { reason: string, decidedAt: string } | null, changedFiles: string[] }>}
+ */
+export async function setPassApplicability({ projectRoot, rootMode = 'repository', pass, reason = null, now = new Date() } = {}) {
+  if (!PASS_IDS.includes(pass)) fail('PASS_RECORD_PASSES_INVALID', `Name one pass, one of ${PASS_IDS.join(', ')}.`);
+  const why = typeof reason === 'string' ? reason.trim() : reason;
+  if (why === '') fail('PASS_RECORD_REASON_REQUIRED', `Say why ${pass} does not belong to this project: --reason "<why>".`);
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Pass record' });
+  const { record } = await inspectPassRecord(root);
+  const mark = why === null ? null : { notApplicable: why, decidedAt: now.toISOString().replace(/\.\d{3}Z$/u, 'Z') };
+  if (!mark && !record[pass]?.notApplicable) return { pass, notApplicable: null, changedFiles: [] };
+  const next = { ...record };
+  if (mark) next[pass] = mark;
+  else delete next[pass];
+  await writeFileAtomic(path.join(root, PASS_RECORD_PATH), stableJson(next));
+  return { pass, notApplicable: mark && { reason: mark.notApplicable, decidedAt: mark.decidedAt }, changedFiles: [PASS_RECORD_PATH] };
+}
+
+/**
  * Records `passes` finished now, at `at` (a commit a Save rewrote stands for the commit the Save made of it), else
  * HEAD; with `master`, records only the Master pass that ran them, each of which its own finish recorded. With
  * `commitRecord` Genesis commits the record file, and only it, as the person would.
  * @returns the passes recorded, their time, `commit`, `committed` (the commit Genesis made, or null) and the files
  * changed
  */
-export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, verified = null, commitRecord = false, now = new Date(), rootMode = 'repository' } = {}) {
+export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, verified = null, base = null, commitRecord = false, now = new Date(), rootMode = 'repository' } = {}) {
   if (!passList(passes)) {
     fail('PASS_RECORD_PASSES_INVALID', `Name each pass to record once, one or more of ${PASS_IDS.join(', ')}.`);
   }
@@ -94,7 +123,7 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   const { record } = await inspectPassRecord(root);
   const lastRun = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const ran = master ? MASTER_PASS.order.filter((id) => passes.includes(id)) : passes;
-  const entries = master ? { [MASTER_PASS.task]: { commit, lastRun, passes: ran } } : Object.fromEntries(ran.map((id) => [id, { commit, lastRun, verified }]));
+  const entries = master ? { [MASTER_PASS.task]: { commit, lastRun, passes: ran } } : Object.fromEntries(ran.map((id) => [id, { commit, lastRun, verified, ...(base ? { base } : {}) }]));
   await writeFileAtomic(path.join(root, PASS_RECORD_PATH), stableJson({ ...record, ...entries }));
   const recorded = Object.keys(entries);
   const changedFiles = [PASS_RECORD_PATH];
@@ -186,7 +215,7 @@ export async function passRecordStarts(root, entries) {
   const distinct = [...new Set(entries.map(([, entry]) => entry?.commit).filter(Boolean))];
   const found = new Map(await Promise.all(distinct.map(async (commit) => [commit, await commitSince(root, commit)])));
   return new Map(await Promise.all(entries.map(async ([id, entry]) => {
-    if (!entry) return [id, null];
+    if (!entry?.commit) return [id, null];
     if (found.get(entry.commit)) return [id, found.get(entry.commit)];
     const carrier = await carrierCommit(root, PASS_RECORD_PATH, id, entry, read);
     return [id, carrier ? await commitSince(root, carrier) : null];

@@ -346,6 +346,16 @@ whole app. `--pass review` leaves out the declared test files. A run's own
 commits move lines, so it lists a file's ranges again right before reading
 them.
 
+A Review's changes (`--pass review`) leave out what a completed pass run
+already reviewed and nobody has changed since: each pass record that `pass
+finish` wrote holds `base`, the commit its run started from, so its own Review
+and Deslop covered `base..commit`. A changed line whose last change (Git's
+blame) is a commit of such a span is left out; any other is read, a hand edit
+inside a pass's span included. `reviewed` lists, by pass run (`pass`, `base`,
+`commit`), the lines and ranges left out; the share and the fallback count only
+what is left to read. Records written before Genesis held `base` leave nothing
+out. One blame per changed file, at most eight at once.
+
 ## Screenshots
 
 The passes that prove their work with screenshots (quality, user experience,
@@ -390,6 +400,19 @@ The next run since starts at that commit, or, when a Save rewrote it out of
 `genesis passes done <pass...> [--at <commit>] [--commit]` records by hand, at
 `--at`, else HEAD; `--commit` commits the record file alone. A malformed record
 is refused with `PASS_RECORD_INVALID`; every entry names its commit.
+
+A person may mark a whole pass as not belonging to the project: `genesis passes
+not-applicable <pass> --reason "<why>"` writes `"<pass>": { "notApplicable":
+"<why>", "decidedAt": "<UTC time>" }` in place of its done entry, and `genesis
+passes applicable <pass>` removes it. An agent may suggest it in a report, never
+run it. `pass start` refuses a marked pass with `PASS_NOT_APPLICABLE`, naming
+the reason and the undo; `pass queue next` skips it as `skipped`, naming it, and
+a queue whose every other pass finished still records the Master pass. The
+listing gives each pass `notApplicable` (`{ reason, decidedAt }` or null),
+offers a marked pass no runs, and lists it in `master.notApplicable`, not
+`master.passes`. When the Stack later declares what a marked pass needs (a
+database, for the Data pass), the session guidance flags it and leaves the mark.
+Partial applicability stays inside the pass.
 
 ## Each pass
 

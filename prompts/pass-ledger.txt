@@ -25,6 +25,9 @@ The run
 
 Reading
 
+- Before reading the ledger, read this pass's own lines of `later.md`, those
+  tagged `(<pass> pass, <date>)` with its name: fix those within the scope,
+  and keep the rest. A later run or the person may fix a leftover.
 - Read each ledger file in full, every line, as it is now, then tick it with
   `{passCommand} tick <file>...`. Reads whose line ranges join up to the last
   line count, and so does a command whose output is exactly the file, such as
@@ -60,13 +63,20 @@ Several agents
 
 Fixing
 
-- Fix what you find, committing as you go, in small commits whose messages
-  say what changed and why. Stage only this run's changes. Every change keeps
+- Each finding is fix-now or a leftover. Fix-now: correctness, security, data
+  loss or integrity, access, a crash or hang, or anything a person using the
+  software would hit or notice. Leftover: minor wording, naming, style or
+  small polish. Your skill's "Fix now or leftover" gives examples.
+- Fix each fix-now finding, committing as you go, in small commits whose
+  messages say what changed and why. Stage only this run's changes. Every change keeps
   the engineering approach's refactor rule.
 - For each behaviour fix, write a test that fails first, see it fail, then fix.
 - Record each finding when it is done, with exactly one of:
   `{passCommand} finding "<what and why>" --commit <sha>`, fixed in that
   commit, or `{passCommand} finding "<what>" --reason "<why not fixed>"`.
+- Record a leftover, never drop it: in the report, and as a line of
+  `later.md` in the form PASS REPORT gives, its `<why>` beginning "leftover:",
+  and with `{passCommand} finding "<what>" --reason "leftover: <why>"`.
 - Keep the checklist named above: the items your skill adds for this pass,
   each ticked only with evidence someone else can check (a test by file and
   name, a kept measurement, a commit, or a command and what it showed).

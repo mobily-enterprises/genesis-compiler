@@ -38,6 +38,8 @@ const USAGE = `Usage:
   genesis stack add <piece...>
   genesis skills sync
   genesis passes done <pass...> [--at <commit>] [--commit]
+  genesis passes not-applicable <pass> --reason <why> | applicable <pass>
+                             A person marks a pass as not belonging to the project, or undoes it
   genesis pass start <pass> (--whole | --since <commit> | --since-last) [--request <text>]
   genesis pass status [<pass>]
   genesis pass tick <file...> [--by agent|person|host:<name>] [--pass <pass>]
@@ -109,6 +111,7 @@ Options:
   --since <commit>       The commit a run counts from (inspect changes only)
   --at <commit>          The commit a pass was done at (passes done only; default HEAD)
   --commit               Commit the record files alone (passes done only)
+  --reason <why>         Why a pass does not belong to the project (passes not-applicable only)
   --state-dir <dir>      The pass state folder (pass only; default
                          $GENESIS_PASS_STATE_DIR, else genesis/passes in Git's
                          own directory); pass commands take the options above
@@ -292,6 +295,7 @@ function parseCommand(argv) {
         all: { type: 'boolean', default: false },
         stale: { type: 'boolean', default: false },
         at: { type: 'string' },
+        reason: { type: 'string' },
         commit: { type: 'boolean', default: false },
         'call-web': { type: 'boolean', default: false },
         'connected-root': { type: 'string', multiple: true, default: [] },
@@ -320,6 +324,7 @@ function parseCommand(argv) {
     all: parsed.values.all,
     stale: parsed.values.stale,
     at: parsed.values.at,
+    reason: parsed.values.reason,
     commit: parsed.values.commit,
     callWeb: parsed.values['call-web'],
     connectedRoots: parsed.values['connected-root'],
@@ -390,6 +395,9 @@ function parseCommand(argv) {
   }
   if (options.connectedRoots.some((entry) => !path.isAbsolute(entry))) {
     fail('CLI_ARGUMENT_INVALID', 'Use --connected-root <absolute path>, the root of a repository the app is built from.');
+  }
+  if (options.reason !== undefined && command !== 'passes') {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --reason applies only to passes not-applicable.');
   }
   if ((options.at !== undefined || options.commit) && !(command === 'passes' && operands[0] === 'done')) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Options --at and --commit apply only to passes done.');
@@ -468,8 +476,12 @@ function parseCommand(argv) {
       fail('CLI_SHOTS_PRUNE_OWNER_REQUIRED', 'Command shots prune requires one of --stale, --pass <id> or --all.');
     }
   } else if (command === 'passes') {
-    if (operands[0] !== 'done' || operands.length < 2) {
-      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass...>.');
+    const marking = ['not-applicable', 'applicable'].includes(operands[0]);
+    if (marking ? operands.length !== 2 : operands[0] !== 'done' || operands.length < 2) {
+      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass...>, not-applicable <pass> --reason <why>, or applicable <pass>.');
+    }
+    if ((operands[0] === 'not-applicable') !== (options.reason !== undefined)) {
+      fail(operands[0] === 'not-applicable' ? 'CLI_PASS_OPTION_REQUIRED' : 'CLI_OPTION_NOT_APPLICABLE', 'Option --reason goes with passes not-applicable, and only with it.');
     }
   } else if (command === 'codex') {
     if (operands.length !== 1 || operands[0] !== 'install') {
@@ -700,6 +712,10 @@ function writeResult(command, result) {
     }
     return;
   }
+  if (command === 'passes' && result.pass) {
+    line(process.stdout, result.notApplicable ? `${result.pass}: not applicable (${result.notApplicable.reason})` : `${result.pass}: applicable`);
+    return;
+  }
   if (command === 'passes') {
     const committed = result.committed ? `, committed as ${result.committed}` : '';
     line(process.stdout, `${result.recorded.join(', ')}: recorded ${result.lastRun} at ${result.commit} in ${result.changedFiles.join(', ')}${committed}`);
@@ -776,6 +792,9 @@ function writeResult(command, result) {
   if (command === 'inspect' && result.inspection === 'changes') {
     for (const file of result.files) for (const { start, end } of file.ranges) line(process.stdout, `${file.path}:${start}-${end}`);
     line(process.stdout, `share: ${(result.share * 100).toFixed(1)}% of ${result.sourceLines.toLocaleString('en-US')} source lines (whole app at ${result.threshold * 100}%${result.fallback ? ': this run covers the whole app' : ''})`);
+    for (const { pass, base, commit, lines, ranges } of result.reviewed) {
+      line(process.stdout, `left out as already reviewed: ${lines} lines in ${ranges} ranges, by the ${pass} run ${base.slice(0, 7)}..${commit.slice(0, 7)}`);
+    }
     return;
   }
   if (command === 'inspect' && result.inspection === 'tests') {

@@ -10,6 +10,7 @@ Refuse, and fix or send back, each of these:
   it checked is gone on purpose and the diff shows why;
 - a behaviour fix with no test that fails without it;
 - a finding recorded as fixed whose commit does not fix it;
+- a fix-now finding recorded as a leftover;
 - something left undone with no finding, or deferred with no `later.md` line
   in the form `- <what> — deferred because <why> — <file:line> ({pass} pass, <date>)`.
 

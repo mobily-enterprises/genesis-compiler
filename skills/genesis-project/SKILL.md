@@ -181,7 +181,10 @@ through Genesis `verify`, only with the person's explicit OK, asked once the
 work is complete and its focused checks pass, saying what will run and roughly
 how long. A pass never runs, offers or asks about it: after its review it runs
 lint and the tests covering its changes, then finishes; the whole Verification
-(`pass verify`) runs only when the person asks. Follow the
+(`pass verify`) runs only when the person asks. Whether a whole pass belongs to
+the project is the person's call: an agent may suggest, in its report, that a
+pass does not apply and why, but never runs `genesis passes not-applicable` or
+`genesis passes applicable` itself. Follow the
 project's verification policy too, and run them only after the selected
 technology's workspace substrate exists. Finishing an
 item or resuming a session does not itself require a broad verification run.

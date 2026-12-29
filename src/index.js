@@ -13,7 +13,7 @@ import {
 import { GENESIS_CONTRACTS } from './index/contracts.js';
 import { contextForProjectPaths } from './index/context.js';
 import { generateProjectPrompt, inspectProjectPasses, inspectProjectPromptTasks } from './index/prompt.js';
-export { recordProjectPassDone as recordPassDone } from './index/pass-record.js';
+export { recordProjectPassDone as recordPassDone, setPassApplicability } from './index/pass-record.js';
 import {
   inspectProjectEngineering,
   listEngineeringProfileCatalog,

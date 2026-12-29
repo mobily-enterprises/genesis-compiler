@@ -72,7 +72,7 @@ test('finish refuses until every marker holds, at any size, then records the pas
   const record = JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'));
   // 27 Dec 2026: every record names its done commit, the HEAD the pass was verified on, not only the time.
   assert.equal(finished.doneCommit, head);
-  assert.deepEqual(record.deslop, { commit: head, lastRun: finished.recordedAt, verified: null });
+  assert.deepEqual(record.deslop, { commit: head, lastRun: finished.recordedAt, verified: null, base: run.startCommit });
   assert.deepEqual(await readdir(path.join(stateDir, 'deslop/done')), [run.runId]);
   const last = (await stepsOf(path.join(stateDir, 'deslop/done', run.runId))).at(-1);
   assert.equal(last.step, 'finished');
@@ -114,7 +114,7 @@ test('a pass verified at its done commit is recorded as verified there; a verifi
   const head = await git(root, ['rev-parse', 'HEAD']);
   const finished = await finishPass(at);
   assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Deslop at ${head.slice(0, 7)} (verified at ${head.slice(0, 7)})`);
-  assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')).deslop, { commit: head, lastRun: finished.recordedAt, verified: head });
+  assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')).deslop, { commit: head, lastRun: finished.recordedAt, verified: head, base: head });
 
   // Verified, then a later commit reviewed again: the verification no longer covers the finished code.
   const again = await openRunOf(stateDir, root, { pass: 'ui-pass' });

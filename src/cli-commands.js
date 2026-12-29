@@ -41,6 +41,7 @@ import {
   passQueueNext,
   passQueueClear,
   recordPassDone,
+  setPassApplicability,
   inspectProject,
   inspectSkills,
   installCodex,
@@ -152,6 +153,9 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     if (operands[0] === 'viewed') return markViewed({ projectRoot, rootMode, names: operands.slice(1) });
     if (operands[0] === 'handover') return handoverScreenshots({ projectRoot, rootMode, pass });
     return pruneScreenshots({ projectRoot, rootMode, stale: options.stale, pass, all: options.all });
+  }
+  if (command === 'passes' && operands[0] !== 'done') {
+    return setPassApplicability({ projectRoot, rootMode, pass: operands[1], reason: operands[0] === 'applicable' ? null : options.reason ?? '' });
   }
   if (command === 'passes') {
     return recordPassDone({ projectRoot, rootMode, passes: operands.slice(1), at: options.at ?? null, commitRecord: options.commit });

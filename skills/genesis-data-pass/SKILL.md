@@ -82,6 +82,17 @@ captured statements. These counts are the report's before and after.
    ceiling; each constraint keeps the test that trips it; each owner keeps a
    test that other owners' rows stay unseen and unchanged.
 
+## Fix now or leftover
+
+A fix-now finding is serious and a leftover is minor polish, as `PASS LEDGER`
+draws the line. For this pass:
+
+- Fix now: a list that loads each row's owner with its own query, so the page
+  slows as the rows grow.
+- Fix now: a uniqueness the code assumes but no constraint enforces, so two
+  saves at once write duplicates.
+- Leftover: a column or index name that no longer says what it holds.
+
 ## Boundaries
 
 - Change how data is read, written, constrained and indexed, never what it
