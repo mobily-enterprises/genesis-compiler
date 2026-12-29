@@ -311,7 +311,7 @@ files alone does not refresh its existing context.
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks, and `--connected-root <absolute path>` (repeatable) for each repository the app is built from beside the project, which a pass's whole run and every pass of a Master pass then cover. |
 | `genesis verify` | Executes only the ordered finite commands in `## Verification`, reports each one's wall time, and records exact evidence. |
 | `genesis check` | Performs a read-only structural check of project format, Blueprint, Stack, skills, Program, resources, and verification evidence. |
-| `genesis migrate` | Advances recognized older Genesis project files deterministically and refreshes managed skills, hooks, and indexes. It converts an older pass record, which every reader refuses with `PASS_RECORD_CONVERSION_REQUIRED` until then. |
+| `genesis migrate` | Advances recognized older Genesis project files deterministically and refreshes managed skills, hooks, and indexes. |
 
 Project-scoped options follow the command, for example
 `genesis check --project-root /path/to/project`. `parsers` and `codex install`

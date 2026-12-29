@@ -1,4 +1,3 @@
-import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { fail } from './errors.js';
@@ -15,8 +14,6 @@ import { readRegularFile, stableJson, writeFileAtomic } from './utils.js';
 // since the last Save into one (same tree, new parent and id), so that commit may leave HEAD's history while what it
 // marked is still there: the pass then counts from the commit in HEAD's history that carries its entry.
 export const PASS_RECORD_PATH = 'genesis/passes.json';
-// Where Genesis before 1.12.0 recorded the passes added after 1.10.21; convertPassRecord merges it once.
-const ADDED_PATH = 'genesis/passes-added.json';
 
 const PASS_IDS = PASSES.map(({ task }) => task);
 const RECORDED_IDS = [...PASS_IDS, MASTER_PASS.task];
@@ -68,11 +65,7 @@ async function readRecordFile(root, file) {
  * @returns {Promise<{ record: object }>}
  */
 export async function inspectPassRecord(root) {
-  const [record, added] = await Promise.all([PASS_RECORD_PATH, ADDED_PATH].map((file) => readRecordFile(root, file)));
-  // The record as Genesis before 1.12.0 wrote it is converted once, never read: no entry is dropped on a guess.
-  if (Object.keys(added).length || Object.values(record).some((value) => typeof value === 'string' || (value && !Object.hasOwn(value, 'commit')))) {
-    fail('PASS_RECORD_CONVERSION_REQUIRED', `The pass record is in the shape Genesis wrote before 1.12.0; run \`genesis migrate\` once to convert it (${PASS_RECORD_PATH} and ${ADDED_PATH}).`, { path: PASS_RECORD_PATH });
-  }
+  const record = await readRecordFile(root, PASS_RECORD_PATH);
   for (const [id, value] of Object.entries(record)) {
     if (!RECORDED_IDS.includes(id)) invalidRecord(`records ${JSON.stringify(id)}, which is not a pass`);
     if (!validEntry(id, value)) invalidRecord(`records ${JSON.stringify(value)} for ${id}`);
@@ -81,41 +74,9 @@ export async function inspectPassRecord(root) {
 }
 
 /**
- * Converts, once, the record as Genesis before 1.12.0 wrote it: `genesis/passes-added.json` merged into
- * `genesis/passes.json` and removed, and each entry holding no commit (a bare time, or a time alone) given the commit in
- * HEAD's history that carries it, or dropped when none does. Leaves the files for the caller to commit.
- * @returns {Promise<{ changedFiles: string[] }>}
- */
-export async function convertPassRecord(root) {
-  const files = [PASS_RECORD_PATH, ADDED_PATH];
-  const [first, added] = await Promise.all(files.map((file) => readRecordFile(root, file)));
-  const read = (file) => gitOrEmpty(root, ['show', `HEAD:${file}`]);
-  const converted = {};
-  let changed = Object.keys(added).length > 0;
-  for (const [file, entries] of [[PASS_RECORD_PATH, first], [ADDED_PATH, added]]) {
-    for (const [id, value] of Object.entries(entries)) {
-      const time = typeof value === 'string' ? value : value?.lastRun;
-      if (value?.commit) {
-        converted[id] = value;
-        continue;
-      }
-      changed = true;
-      const commit = await carrierCommit(root, file, id, value, read);
-      if (commit) converted[id] = { ...(typeof value === 'object' ? value : {}), commit, lastRun: time };
-    }
-  }
-  if (!changed) return { changedFiles: [] };
-  await writeFileAtomic(path.join(root, PASS_RECORD_PATH), stableJson(converted));
-  await rm(path.join(root, ADDED_PATH), { force: true });
-  // The removal is a change to commit only where HEAD holds the file.
-  return { changedFiles: await read(ADDED_PATH) ? files : [PASS_RECORD_PATH] };
-}
-
-/**
  * Records `passes` finished now, at `at` (a commit a Save rewrote stands for the commit the Save made of it), else
- * HEAD; with `master`, records only the Master pass that ran them, each of which its own finish recorded. Once every
- * refusal is past, the record is converted; with `commitRecord` Genesis commits the record files, and only them, as
- * the person would.
+ * HEAD; with `master`, records only the Master pass that ran them, each of which its own finish recorded. With
+ * `commitRecord` Genesis commits the record file, and only it, as the person would.
  * @returns the passes recorded, their time, `commit`, `committed` (the commit Genesis made, or null) and the files
  * changed
  */
@@ -130,14 +91,13 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   }
   const commit = at === null ? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']) : await atCommit(root, at);
   if (!commit) fail('PASS_RECORD_COMMIT_INVALID', 'A pass is recorded at a commit, and this repository has none yet; commit the work first.');
-  const converted = await convertPassRecord(root);
   const { record } = await inspectPassRecord(root);
   const lastRun = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const ran = master ? MASTER_PASS.order.filter((id) => passes.includes(id)) : passes;
   const entries = master ? { [MASTER_PASS.task]: { commit, lastRun, passes: ran } } : Object.fromEntries(ran.map((id) => [id, { commit, lastRun, verified }]));
   await writeFileAtomic(path.join(root, PASS_RECORD_PATH), stableJson({ ...record, ...entries }));
   const recorded = Object.keys(entries);
-  const changedFiles = [...new Set([PASS_RECORD_PATH, ...converted.changedFiles])];
+  const changedFiles = [PASS_RECORD_PATH];
   const committed = commitRecord ? await commitPassRecord(root, recorded, commit, master ? undefined : verified, changedFiles) : null;
   return { status: 'recorded', recorded, lastRun, commit, committed, changedFiles };
 }

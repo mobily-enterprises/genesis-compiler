@@ -1222,9 +1222,9 @@ test('the listing gives each pass\'s last run from genesis/passes.json and refus
     await writeFile(recordPath, source);
     await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_INVALID' }, source);
   }
-  // A record as Genesis wrote it before 1.12.0 names its one-time conversion.
+  // An entry without a commit is a record of another shape: every entry names its commit.
   await writeFile(recordPath, '{"deslop": "2026-12-01T08:00:00Z"}');
-  await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_CONVERSION_REQUIRED' });
+  await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_INVALID' });
 });
 
 // 2026-12-12: a deep Review started from the saved commit, and a test pass after it in the same session; the session's

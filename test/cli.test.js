@@ -224,15 +224,6 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
     assert.equal(elsewhere.code, 1, option[0]);
     assert.match(elsewhere.stderr, /CLI_OPTION_NOT_APPLICABLE: Options --at and --commit apply only to passes done\./u, option[0]);
   }
-  // A record left in genesis/passes-added.json is merged into genesis/passes.json, which alone remains.
-  const second = (await git('rev-parse', 'HEAD')).stdout.trim();
-  await writeFile(path.join(root, 'genesis/passes-added.json'), `{ "review": { "commit": "${first}", "lastRun": "2026-12-12T02:55:20Z" } }\n`);
-  const merged = JSON.parse((await succeeds(['passes', 'done', 'ux-pass', '--project-root', root, '--json'])).stdout);
-  assert.deepEqual(merged.changedFiles, ['genesis/passes.json']);
-  await assert.rejects(readFile(path.join(root, 'genesis/passes-added.json')), { code: 'ENOENT' });
-  const record = JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8'));
-  assert.deepEqual(record.review, { commit: first, lastRun: '2026-12-12T02:55:20Z' });
-  assert.deepEqual(record['ux-pass'], { commit: second, lastRun: merged.lastRun, verified: null });
   assert.doesNotMatch((await succeeds(['inspect', 'passes', '--project-root', root])).stdout, /^PASS_RECORD_|^ {2}unavailable:/mu);
   // The Master pass is recorded by its runs, never by hand, and each pass is named once.
   for (const passes of [['master-pass', 'deslop'], ['deslop', 'deslop']]) {

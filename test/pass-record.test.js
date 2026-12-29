@@ -5,8 +5,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { migrate, recordPassDone } from '../src/index.js';
-import { convertPassRecord, inspectPassRecord, passRecordStarts } from '../src/index/pass-record.js';
+import { recordPassDone } from '../src/index.js';
+import { inspectPassRecord, passRecordStarts } from '../src/index/pass-record.js';
 import { MASTER_PASS } from '../src/index/passes.js';
 import { countedWork, plantTextconv, runCliInProcess, testProject } from './helpers.js';
 import { save } from './pass-helpers.js';
@@ -87,7 +87,8 @@ test('passes done refuses an --at outside HEAD\'s history, a pass named twice or
 
 test('a record of another shape, or of an id that is not a pass, is refused naming the file and the fix', async (t) => {
   const { root, head } = await committedProject(t);
-  for (const record of [{ deslop: { commit: head } }, { deslop: { commit: head, lastRun: '2026-12-01T08:00:00Z', verified: 'yes' } }, { work: { commit: head, lastRun: '2026-12-01T08:00:00Z' } },
+  // An entry without a commit, as releases before 1.12.0 wrote one, is refused: every entry names its commit.
+  for (const record of [{ deslop: '2026-12-01T08:00:00Z' }, { deslop: { lastRun: '2026-12-01T08:00:00Z' } }, { deslop: { commit: head } }, { deslop: { commit: head, lastRun: '2026-12-01T08:00:00Z', verified: 'yes' } }, { work: { commit: head, lastRun: '2026-12-01T08:00:00Z' } },
     { 'master-pass': { commit: head, lastRun: '2026-12-01T08:00:00Z' } }, []]) {
     await writeFile(path.join(root, 'genesis/passes.json'), JSON.stringify(record));
     await assert.rejects(inspectPassRecord(root), (error) => error.code === 'PASS_RECORD_INVALID' && error.message.includes('genesis/passes.json'), JSON.stringify(record));
@@ -127,78 +128,6 @@ test('the commit that carries an entry is found with no textconv program the rep
   const saved = await save(root, first);
   assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, saved), commitsSince: 0 });
   await assert.rejects(access(marker), { code: 'ENOENT' });
-});
-
-// 27 Dec 2026: Genesis 1.12.0 keeps the record in one file, every entry naming its commit; genesis/passes-added.json and
-// entries holding only a time, as earlier releases wrote them, are converted once.
-test('the record as earlier releases wrote it is converted once: one file, every entry given the commit that carries it', async (t) => {
-  const { root, first, head } = await committedProject(t);
-  await writeFile(path.join(root, 'genesis/passes.json'), `${JSON.stringify({ deslop: '2026-12-01T08:00:00Z', 'ux-pass': { commit: first, lastRun: '2026-12-02T08:00:00Z' } }, null, 2)}\n`);
-  await writeFile(path.join(root, 'genesis/passes-added.json'), `${JSON.stringify({ review: { lastRun: '2026-12-03T08:00:00Z' }, 'master-pass': { lastRun: '2026-12-03T08:00:00Z', passes: ['review'] } }, null, 2)}\n`);
-  const carrier = await commitAll(root, 'Records as 1.11 wrote them');
-  // An entry no commit carries yet has no commit to take.
-  const record = await readJson(root, 'genesis/passes.json');
-  await writeFile(path.join(root, 'genesis/passes.json'), JSON.stringify({ ...record, 'speed-pass': { lastRun: '2026-12-04T08:00:00Z' } }));
-
-  assert.deepEqual(await convertPassRecord(root), { changedFiles: ['genesis/passes.json', 'genesis/passes-added.json'] });
-  assert.deepEqual(await readJson(root, 'genesis/passes.json'), {
-    deslop: { commit: carrier, lastRun: '2026-12-01T08:00:00Z' },
-    'master-pass': { commit: carrier, lastRun: '2026-12-03T08:00:00Z', passes: ['review'] },
-    review: { commit: carrier, lastRun: '2026-12-03T08:00:00Z' },
-    'ux-pass': { commit: first, lastRun: '2026-12-02T08:00:00Z' },
-  });
-  await assert.rejects(readFile(path.join(root, 'genesis/passes-added.json')), { code: 'ENOENT' });
-  assert.deepEqual(await convertPassRecord(root), { changedFiles: [] }, 'once');
-  assert.notEqual(head, carrier);
-});
-
-test('recording converts the record first and commits the conversion with it; genesis migrate converts it too', async (t) => {
-  const { root, head } = await committedProject(t);
-  await writeFile(path.join(root, 'genesis/passes-added.json'), `${JSON.stringify({ review: '2026-12-03T08:00:00Z' }, null, 2)}\n`);
-  const carrier = await commitAll(root, 'A record as 1.10 wrote it');
-  const result = await done(root, ['test-pass', '--commit'], OWN_GIT);
-  assert.deepEqual(result.changedFiles, ['genesis/passes.json', 'genesis/passes-added.json']);
-  assert.equal(await git(root, ['show', '--name-status', '--format=', 'HEAD']), 'D\tgenesis/passes-added.json\nA\tgenesis/passes.json');
-  assert.deepEqual(Object.keys(await readJson(root, 'genesis/passes.json')), ['review', 'test-pass']);
-  assert.equal((await readJson(root, 'genesis/passes.json')).review.commit, carrier);
-
-  const other = await committedProject(t);
-  await writeFile(path.join(other.root, 'genesis/passes-added.json'), `${JSON.stringify({ review: '2026-12-03T08:00:00Z' }, null, 2)}\n`);
-  await commitAll(other.root, 'A record as 1.10 wrote it');
-  const migrated = await migrate({ projectRoot: other.root });
-  assert.ok(migrated.changedFiles.includes('genesis/passes-added.json'), migrated.changedFiles.join(', '));
-  assert.ok((await readJson(other.root, 'genesis/passes.json')).review.commit);
-  assert.notEqual(head, carrier);
-});
-
-// 28 Dec 2026 (review): a record as earlier releases wrote it was refused by every reader with "fix or remove the
-// entry", steering an agent to delete the pass history, and passes-added.json was silently ignored. A reader names the
-// one-time conversion instead.
-test('a record not yet converted is refused by every reader, naming genesis migrate, never removing it', async (t) => {
-  const { root, head } = await committedProject(t);
-  for (const [file, record] of [
-    ['genesis/passes.json', { deslop: '2026-12-01T08:00:00Z' }],
-    ['genesis/passes.json', { deslop: { lastRun: '2026-12-01T08:00:00Z' } }],
-    ['genesis/passes-added.json', { review: { commit: head, lastRun: '2026-12-01T08:00:00Z' } }],
-  ]) {
-    await writeFile(path.join(root, file), JSON.stringify(record));
-    await assert.rejects(inspectPassRecord(root), (error) => error.code === 'PASS_RECORD_CONVERSION_REQUIRED'
-      && error.message.includes('genesis migrate') && !/remove/u.test(error.message), JSON.stringify(record));
-    await git(root, ['clean', '-qfd', 'genesis']);
-    await git(root, ['checkout', '--', '.']);
-  }
-});
-
-// 28 Dec 2026 (review): a refused `passes done` had already converted the record and deleted passes-added.json.
-test('a refused passes done leaves the record exactly as it was', async (t) => {
-  const { root } = await committedProject(t);
-  const old = `${JSON.stringify({ review: '2026-12-03T08:00:00Z' }, null, 2)}\n`;
-  await writeFile(path.join(root, 'genesis/passes-added.json'), old);
-  await commitAll(root, 'A record as 1.10 wrote it');
-  const refused = await runCliInProcess(['passes', 'done', 'deslop', '--at', 'no-such-commit', '--project-root', root]);
-  assert.equal(refused.code, 1);
-  assert.equal(await readFile(path.join(root, 'genesis/passes-added.json'), 'utf8'), old);
-  await assert.rejects(readFile(path.join(root, 'genesis/passes.json')), { code: 'ENOENT' });
 });
 
 test('passes done --commit commits only the record, as one commit naming the passes and the commit they count from', async (t) => {

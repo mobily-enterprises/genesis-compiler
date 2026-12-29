@@ -389,14 +389,7 @@ The next run since starts at that commit, or, when a Save rewrote it out of
 `HEAD`'s history, at the commit in `HEAD`'s history that carries the entry.
 `genesis passes done <pass...> [--at <commit>] [--commit]` records by hand, at
 `--at`, else HEAD; `--commit` commits the record file alone. A malformed record
-is refused with `PASS_RECORD_INVALID`.
-
-An older record (`genesis/passes-added.json` present, or an entry with no
-commit) is refused by every reader with `PASS_RECORD_CONVERSION_REQUIRED`:
-run `genesis migrate` once. `genesis migrate`, and any record written, converts
-it: `genesis/passes-added.json` is merged into `genesis/passes.json` and
-deleted, and an entry with no commit gets the commit that carries it, or is
-dropped when none does.
+is refused with `PASS_RECORD_INVALID`; every entry names its commit.
 
 ## Each pass
 

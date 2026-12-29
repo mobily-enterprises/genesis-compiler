@@ -188,13 +188,7 @@ finish` (see `genesis/program/passes/run.md`).
 "Pass finished: <titles> at <commit>", with no repository hook, fsmonitor or
 signing program and no Git location variable of the environment (`GIT_DIR`,
 `GIT_INDEX_FILE`, ...). Listing and recording refuse a malformed entry with
-`PASS_RECORD_INVALID`. Every reader refuses an unconverted older record
-(`genesis/passes-added.json` present, or an entry with no commit) with
-`PASS_RECORD_CONVERSION_REQUIRED`, asking to run `genesis migrate` once;
-`genesis migrate`, and any record written, converts it:
-`genesis/passes-added.json` is merged into `genesis/passes.json` and deleted,
-and an entry with no commit gets the commit that carries it, or is dropped when
-none does.
+`PASS_RECORD_INVALID`, an entry without a commit among them.
 A pass marked `onlyWhenNamed`, the identity or the UI masterclass pass, runs
 only when a person names it: its `recommend.when` is `on-request`, and a Master
 pass that names no passes leaves it out (`masterSelection()` returns it as

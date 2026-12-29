@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The one-time conversion of the pass record written before 1.12.0 is gone,
+  now that every project is converted: no `PASS_RECORD_CONVERSION_REQUIRED`,
+  and `genesis migrate` no longer merges `genesis/passes-added.json` or fills
+  entries without a commit. Such an entry is refused as `PASS_RECORD_INVALID`.
+
 ## 1.12.3
 
 - Claude hooks an older Genesis wrote with more session parts than this one

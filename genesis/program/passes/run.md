@@ -82,10 +82,5 @@ only `tick`, `add`, `leave-out` and `finding`; prompts and refusals name
 `genesis pass`, or the command a host gives in `GENESIS_PASS_COMMAND`.
 
 A run stored as `genesis.pass.v1` is converted once when first read and
-rewritten as `genesis.pass.v2`. Every reader refuses an unconverted older
-record (`genesis/passes-added.json` present, or an entry with no commit) with
-`PASS_RECORD_CONVERSION_REQUIRED`, asking to run `genesis migrate` once.
-`convertPassRecord()` converts it, from `genesis migrate` and whenever a record
-is written: it merges
-`genesis/passes-added.json` into `genesis/passes.json`, deletes it, and gives
-an entry with no commit the commit that carries it, or drops it when none does.
+rewritten as `genesis.pass.v2`. A record entry without a commit is refused
+with `PASS_RECORD_INVALID`.
