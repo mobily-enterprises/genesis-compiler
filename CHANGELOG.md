@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Every pass fixes the serious findings and lists the rest: a fix-now finding
+  (correctness, security, data loss or integrity, access, a crash or hang, or
+  anything a person using the software would hit or notice) is fixed in the
+  pass; a leftover (minor wording, naming, style, small polish) is recorded in
+  the report and in `later.md` (`deferred because leftover: …`), which the next
+  run of that pass reads first. PASS LEDGER states the line, each pass skill
+  gives its own examples, and PASS REVIEW refuses a fix-now finding recorded
+  as a leftover. This replaces the 12 Dec rule that every finding is fixed.
 - A Review since a commit leaves out what a completed pass run already
   reviewed and nobody changed since: `pass finish` now records `base`, the
   run's start commit, and `inspect changes --pass review` skips each changed

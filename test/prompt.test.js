@@ -906,7 +906,7 @@ test('passes list each pass with its metadata and whether the selected Stack gui
   assert.equal(listed.contract, 'genesis.passes.v1');
   assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass', 'ui-masterclass-pass']);
   for (const pass of listed.passes) {
-    assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'screenshots', 'lastRun', 'runs']);
+    assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'screenshots', 'lastRun', 'notApplicable', 'runs']);
     // 21 Dec 2026: the passes that take screenshots say so, for the shared screenshot rules and a Master pass's group.
     assert.equal(pass.screenshots, ['quality-pass', 'ux-pass', 'identity-pass', 'ui-masterclass-pass', 'ui-pass'].includes(pass.id), pass.id);
     assert.equal(pass.skill, `genesis-${pass.id}`);
@@ -1535,7 +1535,7 @@ test('genesis prompt takes connected roots, and a Master pass gives them to each
 test('the passes listing offers the Master pass with the passes it runs in its order, and its runs', async (t) => {
   const root = await testProject(t, { stack: [] });
   const master = await masterOf(root);
-  assert.deepEqual(Object.keys(master), ['id', 'title', 'description', 'request', 'skill', 'lastRun', 'lastPasses', 'passes', 'onlyWhenNamed', 'runs']);
+  assert.deepEqual(Object.keys(master), ['id', 'title', 'description', 'request', 'skill', 'lastRun', 'lastPasses', 'passes', 'notApplicable', 'onlyWhenNamed', 'runs']);
   assert.equal(master.id, 'master-pass');
   assert.equal(master.title, 'Master pass');
   // 24 Dec 2026 (review): it said it runs every pass, though without names it leaves out those that run only when named.
