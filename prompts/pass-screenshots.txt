@@ -7,14 +7,19 @@ same set: {widths} pixels wide, each in {themes}.
 Taking a screenshot is cheap and done by a command; looking at one is what
 costs, so you open only those that changed. Run these Genesis operations with
 `--pass <this pass's id>` where they take it, and the project's camera command
-(it takes `{url}` `{width}` `{theme}` `{output}`):
+(it takes `{url}` `{width}` `{theme}` `{output}`). The camera must refuse to
+take a picture of a sign-in page, failing instead: a browser that lost its
+sign-in otherwise photographs the Sign in page for every screen.
 
 1. Keep the app's one screen list current with `shots screens add <name>
    <path> [--state <s>] [--role <r>]`, one entry for every screen and state
    your lens covers; every screenshot pass shares it.
 2. `shots take --pass <id> -- <camera command>` takes every screen of the
    list at every width and theme at the current commit, with nothing
-   uncommitted. Then `shots changed --pass <id>`: open every screenshot it
+   uncommitted, three at once (`--parallel <n>`). It keeps the pictures this
+   pass already took at this commit (`--again` retakes them), tries a failed
+   picture once more, then goes on with the others and ends by naming what
+   failed; run it again to take only what is missing. Then `shots changed --pass <id>`: open every screenshot it
    lists and record each with `shots viewed <name>`; the ones it does not
    list are identical to the same screenshot at the previous commit, or were
    already opened at this commit, and Genesis records them as checked with

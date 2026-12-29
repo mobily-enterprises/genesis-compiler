@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
@@ -15,8 +15,8 @@ import { readRegularFile, refuseLinkedFolders, writeFileAtomic } from './utils.j
 // the pictures (index.json): which pass took each, its fingerprint, when it was viewed, and whether it is identical to
 // the same picture at the previous commit, so a pass opens only the pictures that changed.
 
-function fail(code, message) {
-  throw new GenesisError(code, message);
+function fail(code, message, details) {
+  throw new GenesisError(code, message, details);
 }
 
 /** The widths and themes every pass that takes screenshots shoots, declared once and named in its prompt. */
@@ -216,63 +216,98 @@ export async function listScreens({ projectRoot, rootMode = 'repository' } = {})
 }
 
 /**
- * Takes every screen of the list at every width and theme, in that order and one after another, at HEAD with nothing
- * uncommitted, by running `camera` (an argv array) with `{url}`, `{width}`, `{theme}` and `{output}` replaced in each
- * argument. Each picture is recorded in the index for `pass` with its fingerprint, not yet viewed or compared; a
- * picture taken again replaces its entry. A camera that fails, or writes no picture, stops the take.
- * @returns {Promise<{ commit: string, taken: string[] }>}
+ * Takes every screen of the list at every width and theme at HEAD with nothing uncommitted, by running `camera` (an
+ * argv array) with `{url}`, `{width}`, `{theme}` and `{output}` replaced in each argument, `parallel` pictures at once.
+ * A picture `pass` already took at this commit, its file still there, is kept unless `again`. Each picture taken is
+ * recorded in the index for `pass` with its fingerprint, not yet viewed or compared. A picture the camera fails, or
+ * writes none for, is tried once more, then left while the others go on; the take then fails with SHOTS_CAMERA_FAILED,
+ * naming each, so the next run takes only what is missing. The camera must refuse to take a sign-in page.
+ * @returns {Promise<{ commit: string, taken: string[], kept: string[], failed: [] }>}
  */
-export async function takeScreenshots({ projectRoot, rootMode = 'repository', pass, camera } = {}) {
+export async function takeScreenshots({ projectRoot, rootMode = 'repository', pass, camera, again = false, parallel = 3 } = {}) {
   passId(pass);
   if (!Array.isArray(camera) || !camera.length || camera.some((arg) => typeof arg !== 'string') || !camera[0]) {
     fail('SHOTS_INVALID', 'The camera is a command: a program and its arguments, with {url}, {width}, {theme} and {output}.');
   }
+  if (!Number.isInteger(parallel) || parallel < 1) fail('SHOTS_INVALID', `--parallel is a whole number of pictures at once, 1 or more, not ${JSON.stringify(parallel)}.`);
   const { root, folder, commit, clean } = await screenshotState(projectRoot, rootMode);
   refuseDirty(clean);
   const screens = await readScreens(folder);
   if (!screens.length) fail('SHOTS_NO_SCREENS', 'The screen list is empty: add each screen with genesis shots screens add <name> <path>.');
   await mkdir(folder, { recursive: true });
   const shots = await readIndex(folder);
-  const taken = [];
-  try {
-    for (const screen of screens) {
-      for (const width of SHOT_WIDTHS) {
-        for (const theme of SHOT_THEMES) {
-          const name = shotName(commit, [screen.name, screen.state, width, theme, screen.role]);
-          const output = path.join(folder, name);
-          // An earlier picture at the same path must not pass for the camera's; what is known of it is kept only when
-          // the new picture is identical.
-          const earlier = shots[name];
-          delete shots[name];
-          await rm(output, { force: true });
-          const values = { url: screen.path, width: String(width), theme, output };
-          const [command, ...args] = camera.map((arg) => arg.replace(/\{(url|width|theme|output)\}/gu, (_, key) => values[key]));
-          let failure = null;
-          let stderr;
-          try {
-            stderr = (await runProcess(command, args, { cwd: root, timeoutMs: 60_000, code: 'SHOTS_CAMERA_FAILED' })).stderr.toString('utf8');
-          } catch (error) {
-            failure = error.message;
-            stderr = error.details?.stderr ?? '';
-          }
-          const bytes = failure ? null : await readFile(output).catch(() => null);
-          if (!bytes) {
-            await rm(output, { force: true });
-            const said = stderr.trim() ? `\n${stderr.trim().slice(-4_000)}` : '';
-            fail('SHOTS_CAMERA_FAILED', `The camera took no picture for ${name}: ${failure ?? 'it wrote nothing at {output}.'}${said}`);
-          }
-          const sha256 = createHash('sha256').update(bytes).digest('hex');
-          const same = earlier?.sha256 === sha256;
-          shots[name] = { pass, commit, screen: screen.name, state: screen.state, width, theme, role: screen.role,
-            sha256, takenAt: now(), viewed: same ? earlier.viewed : null, unchanged: same ? earlier.unchanged : null };
-          taken.push(name);
-        }
-      }
+  const wanted = screens.flatMap((screen) => SHOT_WIDTHS.flatMap((width) => SHOT_THEMES.map((theme) => (
+    { screen, width, theme, name: shotName(commit, [screen.name, screen.state, width, theme, screen.role]) }))));
+  // A picture this pass already took at this commit, its file still there, is kept: a run picks up where one stopped.
+  const kept = [];
+  const todo = [];
+  for (const shot of wanted) {
+    const entry = shots[shot.name];
+    const there = !again && entry?.pass === pass && entry.commit === commit
+      && await stat(path.join(folder, shot.name)).then((info) => info.isFile(), () => false);
+    (there ? kept : todo).push(shot);
+  }
+  // One picture: the camera's, or the reason it took none. An earlier picture at the same path must not pass for the
+  // camera's; what is known of it is kept only when the new picture is identical.
+  const shoot = async ({ screen, width, theme, name }) => {
+    const output = path.join(folder, name);
+    await rm(output, { force: true });
+    const values = { url: screen.path, width: String(width), theme, output };
+    const [command, ...args] = camera.map((arg) => arg.replace(/\{(url|width|theme|output)\}/gu, (_, key) => values[key]));
+    let failure = null;
+    let stderr;
+    try {
+      stderr = (await runProcess(command, args, { cwd: root, timeoutMs: 60_000, code: 'SHOTS_CAMERA_FAILED' })).stderr.toString('utf8');
+    } catch (error) {
+      failure = error.message;
+      stderr = error.details?.stderr ?? '';
     }
+    const bytes = failure ? null : await readFile(output).catch(() => null);
+    if (bytes) return { bytes };
+    await rm(output, { force: true });
+    const said = stderr.trim() ? ` ${stderr.trim().slice(-500)}` : '';
+    return { reason: `${failure ?? 'it wrote nothing at {output}.'}${said}` };
+  };
+  const taken = [];
+  const failed = [];
+  let next = 0;
+  try {
+    // A few at once, each picture tried twice before it is left, so one failure costs that picture alone.
+    await Promise.all(Array.from({ length: Math.min(parallel, todo.length) }, async () => {
+      while (next < todo.length) {
+        const shot = todo[next++];
+        const earlier = shots[shot.name];
+        delete shots[shot.name];
+        let result = await shoot(shot);
+        if (!result.bytes) result = await shoot(shot);
+        if (!result.bytes) {
+          failed.push({ name: shot.name, reason: result.reason });
+          continue;
+        }
+        const sha256 = createHash('sha256').update(result.bytes).digest('hex');
+        const same = earlier?.sha256 === sha256;
+        shots[shot.name] = { pass, commit, screen: shot.screen.name, state: shot.screen.state, width: shot.width, theme: shot.theme,
+          role: shot.screen.role, sha256, takenAt: now(), viewed: same ? earlier.viewed : null, unchanged: same ? earlier.unchanged : null };
+        taken.push(shot.name);
+      }
+    }));
   } finally {
+    // The index holds this take's pictures in the list's order, however the parallel takes finished.
+    for (const { name } of wanted) {
+      if (!Object.hasOwn(shots, name)) continue;
+      const entry = shots[name];
+      delete shots[name];
+      shots[name] = entry;
+    }
     await writeIndex(folder, shots);
   }
-  return { commit, taken };
+  const order = (names) => wanted.map(({ name }) => name).filter((name) => names.includes(name));
+  const failures = order(failed.map(({ name }) => name)).map((name) => failed.find((entry) => entry.name === name));
+  if (failures.length) {
+    fail('SHOTS_CAMERA_FAILED', `${failures.length} of ${wanted.length} pictures failed, each tried twice; the others were taken, and the next run takes only what is missing:\n${failures.map(({ name, reason }) => `- ${name}: ${reason}`).join('\n')}`,
+      { taken: order(taken), kept: kept.map(({ name }) => name), failed: failures });
+  }
+  return { commit, taken: order(taken), kept: kept.map(({ name }) => name), failed: [] };
 }
 
 // The parts that make two pictures the same shot at different commits.

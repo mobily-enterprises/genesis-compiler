@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `genesis shots take` resumes, keeping the pictures the pass already took at
+  this commit (`--again` retakes them); retries a failed picture once, then
+  goes on with the others and fails at the end naming what is missing; and
+  takes three pictures at once (`--parallel <n>`). The camera must refuse a
+  sign-in page.
 - A run since a commit follows moved files: `inspect changes`, the Master
   pass's size, the Program a run over changes carries and the PASS REVIEW
   list now detect renames, with no limit on how many, so a file moved

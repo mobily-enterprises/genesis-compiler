@@ -148,7 +148,9 @@ async function execute({ command, operands, options }, { signal, hostContext = n
       return addScreen({ projectRoot, rootMode, name, path: screenPath, state: options.state, role: options.role });
     }
     const { pass } = options;
-    if (operands[0] === 'take') return takeScreenshots({ projectRoot, rootMode, pass, camera: operands.slice(1) });
+    if (operands[0] === 'take') {
+      return takeScreenshots({ projectRoot, rootMode, pass, camera: operands.slice(1), again: options.again, ...(options.parallel ? { parallel: Number(options.parallel) } : {}) });
+    }
     if (operands[0] === 'changed') return changedScreenshots({ projectRoot, rootMode, pass });
     if (operands[0] === 'viewed') return markViewed({ projectRoot, rootMode, names: operands.slice(1) });
     if (operands[0] === 'handover') return handoverScreenshots({ projectRoot, rootMode, pass });

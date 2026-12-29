@@ -1722,7 +1722,8 @@ test('every pass that takes screenshots carries the shared screenshot rules, and
       // 22 Dec 2026 (second simulation): pruning first deleted the previous commit's screenshots, so nothing could
       // ever be unchanged. A run prunes the stale ones only after comparing.
       'After comparing (step 2) at the start, `shots prune --stale`, which deletes only screenshots of other commits, now compared and worthless to everyone.',
-      '`shots take --pass <id> -- <camera command>` takes every screen of the list at every width and theme at the current commit, with nothing uncommitted.',
+      '`shots take --pass <id> -- <camera command>` takes every screen of the list at every width and theme at the current commit, with nothing uncommitted, three at once (`--parallel <n>`).',
+    'The camera must refuse to take a picture of a sign-in page, failing instead',
       'Then `shots changed --pass <id>`: open every screenshot it lists and record each with `shots viewed <name>`;',
       'At handover, after your last commit, run step 2 again, then `shots handover --pass <id>`.',
       'At the start, also open every other screenshot your lens needs, recording each the same way: an earlier pass looked at it with another lens.',

@@ -367,9 +367,14 @@ every screen by command and opens only those that changed:
 
 - `genesis shots screens add <name> <path> [--state <s>] [--role <r>]` and
   `shots screens list` keep the app's one screen list.
-- `genesis shots take --pass <id> -- <camera command>` takes every screen at
-  HEAD with the project's or host's camera (given `{url}`, `{width}`,
-  `{theme}`, `{output}`), recording each one's sha256.
+- `genesis shots take --pass <id> [--again] [--parallel <n>] -- <camera
+  command>` takes every screen at HEAD with the project's or host's camera
+  (given `{url}`, `{width}`, `{theme}`, `{output}`), recording each one's
+  sha256, three at once by default. It keeps a picture the pass already took at
+  this commit whose file is there (`--again` retakes it). A failed picture is
+  tried once more, then left while the others go on; the take then fails with
+  `SHOTS_CAMERA_FAILED`, naming each, and the next run takes only what is
+  missing. The camera must refuse a sign-in page, failing instead of taking it.
 - `genesis shots changed --pass <id>` lists those that differ from the
   previous commit; `genesis shots viewed <name...>` records one was opened.
 - `genesis shots handover --pass <id>` refuses while the tree is dirty, the

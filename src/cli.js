@@ -57,7 +57,7 @@ const USAGE = `Usage:
   genesis shots list [--json] | prune --stale | --pass <id> | --all
   genesis shots screens add <name> <path> [--state <s>] [--role <r>] | screens list
                              The app's one screen list, shared by every pass
-  genesis shots take --pass <id> -- <camera command...>
+  genesis shots take --pass <id> [--again] [--parallel <n>] -- <camera command...>
                              Take every screen at every width and theme; the
                              camera gets {url} {width} {theme} {output}
   genesis shots changed --pass <id> | viewed <name...> | handover --pass <id>
@@ -103,6 +103,8 @@ Options:
   --all                  Select every parser (parsers install/verify only), or
                          remove every screenshot (shots prune only)
   --stale                Remove screenshots of other commits (shots prune only)
+  --again                Retake pictures this pass already has at this commit (shots take only)
+  --parallel <n>         Pictures taken at once (shots take only; default 3)
   --pass <id>            The pass (inspect changes; shots take, changed,
                          handover and prune)
   --screen, --state, --width, --theme, --role <value>
@@ -294,6 +296,8 @@ function parseCommand(argv) {
         'claude-part': { type: 'string' },
         all: { type: 'boolean', default: false },
         stale: { type: 'boolean', default: false },
+        again: { type: 'boolean', default: false },
+        parallel: { type: 'string' },
         at: { type: 'string' },
         reason: { type: 'string' },
         commit: { type: 'boolean', default: false },
@@ -323,6 +327,8 @@ function parseCommand(argv) {
     claudePart: parsed.values['claude-part'],
     all: parsed.values.all,
     stale: parsed.values.stale,
+    again: parsed.values.again,
+    parallel: parsed.values.parallel,
     at: parsed.values.at,
     reason: parsed.values.reason,
     commit: parsed.values.commit,
@@ -363,6 +369,8 @@ function parseCommand(argv) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Option --pass applies only to inspect changes and shots take, changed, handover and prune.');
   }
   if (options.stale && shotsAction !== 'prune') fail('CLI_OPTION_NOT_APPLICABLE', 'Option --stale applies only to shots prune.');
+  if ((options.again || options.parallel !== undefined) && shotsAction !== 'take') fail('CLI_OPTION_NOT_APPLICABLE', 'Options --again and --parallel apply only to shots take.');
+  if (options.parallel !== undefined && !/^[1-9][0-9]*$/u.test(options.parallel)) fail('CLI_ARGUMENT_INVALID', `Option --parallel takes a whole number of pictures at once, 1 or more, not ${JSON.stringify(options.parallel)}.`);
   if (changesInspection && !options.since) fail('CLI_ARGUMENT_INVALID', 'Command inspect changes requires --since <commit>.');
   // parsers and codex install work on no project: a Stack package or root mode could mean nothing there. A host may pass
   // --project-root to every command, so it is taken there and ignored.
@@ -694,7 +702,7 @@ function writeResult(command, result) {
       for (const screen of result.screens) line(process.stdout, `${screen.name} ${screen.path} (state ${screen.state}, role ${screen.role})`);
     } else if (result.taken) {
       for (const name of result.taken) line(process.stdout, name);
-      line(process.stdout, `${result.taken.length} taken at ${result.commit}`);
+      line(process.stdout, `${result.taken.length} taken at ${result.commit}${result.kept.length ? `, ${result.kept.length} already taken there kept` : ''}`);
     } else if (result.ok) {
       line(process.stdout, `Ready to hand over at ${result.commit}: ${result.changed} changed, ${result.unchanged} unchanged, ${result.viewed} viewed`);
     } else if (Array.isArray(result.changed)) {

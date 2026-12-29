@@ -131,7 +131,7 @@ test('shots take photographs every listed screen at every width and theme with t
   await assert.rejects(take({ pass: 'no-such-pass' }), { code: 'SHOTS_INVALID', message: /no-such-pass/u });
 
   const expected = [...shotsOf(head, 'home'), ...shotsOf(head, 'settings', 'admin')];
-  assert.deepEqual(await take(), { commit: head, taken: expected });
+  assert.deepEqual(await take(), { commit: head, taken: expected, kept: [], failed: [] });
   const index = await readIndex(root);
   assert.deepEqual(Object.keys(index).sort(), [...expected].sort());
   for (const name of expected) {
@@ -147,13 +147,13 @@ test('shots take photographs every listed screen at every width and theme with t
 
   // A camera that writes no picture stops the take, naming the shot and saying why.
   const silent = [process.execPath, '-e', 'process.stderr.write("no browser here")', '{output}'];
-  await assert.rejects(take({ camera: silent }), { code: 'SHOTS_CAMERA_FAILED', message: new RegExp(`${expected[0]}.*no browser here`, 'su') });
+  await assert.rejects(take({ camera: silent, again: true }), { code: 'SHOTS_CAMERA_FAILED', message: new RegExp(`${expected[0]}.*no browser here`, 'su') });
   // The earlier picture at that path, and what the index knew of it, are gone: nothing passes for the camera's.
   assert.equal((await readIndex(root))[expected[0]], undefined);
   await assert.rejects(readFile(path.join(shotsFolder(root), expected[0])), { code: 'ENOENT' });
   // A camera that fails says what it printed.
   const failing = [process.execPath, '-e', 'process.stderr.write("lens cap on"); process.exit(3)', '{output}'];
-  await assert.rejects(take({ camera: failing }), { code: 'SHOTS_CAMERA_FAILED', message: new RegExp(`${expected[0]}.*lens cap on`, 'su') });
+  await assert.rejects(take({ camera: failing, again: true }), { code: 'SHOTS_CAMERA_FAILED', message: new RegExp(`${expected[0]}.*lens cap on`, 'su') });
 
   // The command line: screens add and list, and take with the camera after --.
   const added = await runCliInProcess(['shots', 'screens', 'add', 'about', '/about', '--state', 'empty', '--project-root', root]);
@@ -168,6 +168,71 @@ test('shots take photographs every listed screen at every width and theme with t
   assert.equal((await readIndex(root))[expected[0]].pass, 'ux-pass');
   assert.match((await runCliInProcess(['shots', 'take', '--pass', 'ux-pass', '--project-root', root])).stderr, /CLI_SHOTS_ACTION_REQUIRED/u);
   assert.match((await runCliInProcess(['shots', 'list', '--pass', 'ux-pass', '--project-root', root])).stderr, /CLI_OPTION_NOT_APPLICABLE/u);
+});
+
+// 30 Dec 2026 (whs2 UX pass): shots take cost about 3.5 hours: every run retook every picture, one camera timeout threw
+// away the rest, and pictures were taken one at a time.
+test('shots take resumes: a picture this pass already has at this commit is kept, and --again retakes it', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  const head = await commitAll(root);
+  const take = (options = {}) => takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: camera(root), ...options });
+  await take();
+  const first = await readIndex(root);
+  // One picture is lost from disk: only it is taken again.
+  const lost = shotsOf(head, 'home')[2];
+  await rm(path.join(shotsFolder(root), lost));
+  const counting = [process.execPath, '-e', `require('node:fs').appendFileSync(${JSON.stringify(path.join(root, '.git/camera-runs'))}, 'x'); ${camera(root)[2]}`, ...camera(root).slice(3)];
+  assert.deepEqual(await take({ camera: counting }), { commit: head, taken: [lost], kept: shotsOf(head, 'home').filter((name) => name !== lost), failed: [] });
+  assert.equal(await readFile(path.join(root, '.git/camera-runs'), 'utf8'), 'x');
+  assert.equal((await readIndex(root))[shotsOf(head, 'home')[0]].takenAt, first[shotsOf(head, 'home')[0]].takenAt);
+  const again = await take({ camera: counting, again: true });
+  assert.deepEqual(again.taken, shotsOf(head, 'home'));
+  assert.equal((await readFile(path.join(root, '.git/camera-runs'), 'utf8')).length, 7);
+});
+
+test('a picture that fails is taken once more, then left: the others still land, and the run names it and fails', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  const head = await commitAll(root);
+  const tries = path.join(root, '.git/tries');
+  // The camera fails every 768-wide dark picture; it counts its tries.
+  const flaky = [process.execPath, '-e', `const [url, width, theme, output] = process.argv.slice(1);
+require('node:fs').appendFileSync(${JSON.stringify(tries)}, width + theme + '\\n');
+if (width === '768' && theme === 'dark') { process.stderr.write('timed out'); process.exit(1); }
+require('node:fs').writeFileSync(output, url + width + theme);`, '{url}', '{width}', '{theme}', '{output}'];
+  const bad = `${head}__home__default__768__dark__guest.png`;
+  const error = await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: flaky }).catch((caught) => caught);
+  assert.equal(error.code, 'SHOTS_CAMERA_FAILED');
+  assert.match(error.message, new RegExp(`1 of 6 pictures failed.*${bad}.*timed out`, 'su'));
+  assert.deepEqual(error.details.failed.map(({ name }) => name), [bad]);
+  assert.deepEqual(Object.keys(await readIndex(root)).sort(), shotsOf(head, 'home').filter((name) => name !== bad).sort());
+  assert.equal((await readFile(tries, 'utf8')).split('\n').filter((line) => line === '768dark').length, 2);
+  const cli = await runCliInProcess(['shots', 'take', '--pass', 'ux-pass', '--project-root', root, '--', ...flaky]);
+  assert.equal(cli.code, 1);
+  assert.match(cli.stderr, /SHOTS_CAMERA_FAILED: 1 of 6 pictures failed/u);
+});
+
+test('shots take takes several pictures at once, three by default, and as many as --parallel says', async (t) => {
+  const root = await testProject(t, { files: { 'content.txt': CONTENT } });
+  await addScreen({ projectRoot: root, name: 'home', path: '/home' });
+  await addScreen({ projectRoot: root, name: 'settings', path: '/settings' });
+  await commitAll(root);
+  const marks = path.join(root, '.git/marks');
+  // The camera notes when it starts and ends; the most running at once is how many overlapped.
+  const slow = [process.execPath, '-e', `const fs = require('node:fs'); const [output] = process.argv.slice(1);
+fs.appendFileSync(${JSON.stringify(marks)}, '+\\n'); setTimeout(() => { fs.writeFileSync(output, output); fs.appendFileSync(${JSON.stringify(marks)}, '-\\n'); }, 150);`, '{output}'];
+  const most = async () => {
+    let running = 0; let peak = 0;
+    for (const mark of (await readFile(marks, 'utf8')).split('\n').filter(Boolean)) { running += mark === '+' ? 1 : -1; peak = Math.max(peak, running); }
+    await rm(marks);
+    return peak;
+  };
+  assert.equal((await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: slow })).taken.length, 12);
+  assert.equal(await most(), 3);
+  await takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: slow, again: true, parallel: 1 });
+  assert.equal(await most(), 1);
+  await assert.rejects(takeScreenshots({ projectRoot: root, pass: 'ux-pass', camera: slow, parallel: 0 }), { code: 'SHOTS_INVALID' });
 });
 
 // 21 Dec 2026: passes looked at every screenshot again although most showed exactly what the last commit's did. A
