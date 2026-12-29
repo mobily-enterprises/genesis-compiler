@@ -22,6 +22,29 @@ const lines = (count, label) => Array.from({ length: count }, (_, index) => `${l
 // 18 Dec 2026: a pass rerun since its own commit read every file the changes touched, so after a broad pass it cost a
 // whole-app run. It now reads the changed ranges Genesis lists, each with its context, and covers the whole app only
 // when the changes reach half the project's source lines.
+// 29 Dec 2026 (whs2): 3,455 changed files and big data JSON files since the last Review made one `git diff` exceed
+// the 32 MiB output buffer, so `inspect changes` and `pass start --since-last` failed with "git exceeded its diagnostic
+// output limit". The diff is read as it comes, keeping only its file and hunk headers.
+test('inspect changes reads a diff larger than any output buffer, keeping only its headers', async (t) => {
+  const root = await testProject(t, { files: { 'src/a.js': lines(40, 'a') } });
+  const base = await commitAll(root);
+  // A generated data file of about 40 MiB, one long line among many, and an ordinary source edit.
+  const row = `${'x'.repeat(90)}\n`;
+  await mkdir(path.join(root, 'data'), { recursive: true });
+  await writeFile(path.join(root, 'data/huge.json'), `${'y'.repeat(2 * 1024 * 1024)}\n${row.repeat(440_000)}`);
+  const a = (await readFile(path.join(root, 'src/a.js'), 'utf8')).split('\n');
+  a[19] = 'changed 20';
+  await writeFile(path.join(root, 'src/a.js'), a.join('\n'));
+  await commitAll(root);
+  const changes = await inspectChanges({ projectRoot: root, since: base });
+  assert.deepEqual(changes.files.map(({ path: file, ranges, changedLines }) => [file, ranges, changedLines]), [
+    ['data/huge.json', [{ start: 1, end: 440_001 }], 440_001],
+    ['src/a.js', [{ start: 10, end: 30 }], 1],
+  ]);
+  assert.equal(changes.share, changes.changedLines / changes.sourceLines);
+  assert.equal(changes.changedLines, 440_002);
+});
+
 test('inspect changes lists each changed range with its context, and falls back to the whole app at half the source', async (t) => {
   const root = await testProject(t, { files: {
     'src/big.js': lines(300, 'line'),

@@ -38,29 +38,57 @@ function diffName(raw) {
 // Each file's new-side hunks in `git diff --unified=0`: where each starts and how many lines it adds, from the
 // `+start,count` of its header, and the files the diff removes. A file whose diff has no hunk (a mode change, a binary
 // file) has none. A `---`/`+++` line names a file only in a file's header, before its first hunk: in a hunk it is a
-// changed line, such as an added "++ more" or a removed "-- note".
-function diffHunks(text) {
+// changed line, such as an added "++ more" or a removed "-- note". The diff is read as it comes, chunk by chunk: a
+// changed line is skipped to its end unread, so only the headers are ever held, whatever the diff's size.
+function diffHunks() {
   const files = new Map();
   const removed = [];
   let source = null;
   let current = null;
   let header = false;
-  for (const line of text.split('\n')) {
-    if (line.startsWith('diff --git ')) {
+  let pending = [];
+  let skipping = false;
+  let atStart = true;
+  const line = (text) => {
+    if (text.startsWith('diff --git ')) {
       current = null;
       header = true;
-    } else if (header && line.startsWith('--- ')) source = line === '--- /dev/null' ? '/dev/null' : diffName(line.slice(4));
-    else if (header && line.startsWith('+++ ')) {
-      current = line === '+++ /dev/null' ? null : diffName(line.slice(4));
+    } else if (header && text.startsWith('--- ')) source = text === '--- /dev/null' ? '/dev/null' : diffName(text.slice(4));
+    else if (header && text.startsWith('+++ ')) {
+      current = text === '+++ /dev/null' ? null : diffName(text.slice(4));
       if (current) files.set(current, []);
       else if (source !== '/dev/null') removed.push(source);
-    } else if (line.startsWith('@@ ')) {
+    } else if (text.startsWith('@@ ')) {
       header = false;
-      const hunk = HUNK.exec(line);
+      const hunk = HUNK.exec(text);
       if (hunk && current) files.get(current).push({ start: Number(hunk[1]), count: hunk[2] === undefined ? 1 : Number(hunk[2]) });
     }
-  }
-  return { files, removed };
+  };
+  const flush = () => {
+    if (!skipping && pending.length) line(Buffer.concat(pending).toString('utf8'));
+    pending = [];
+    skipping = false;
+    atStart = true;
+  };
+  return {
+    push(chunk) {
+      let at = 0;
+      while (at < chunk.length) {
+        // Inside a hunk, a line opening with a change mark (or "\ No newline") is a changed line.
+        if (atStart) skipping = !header && [0x2b, 0x2d, 0x20, 0x5c].includes(chunk[at]);
+        atStart = false;
+        const end = chunk.indexOf(0x0a, at);
+        if (!skipping) pending.push(chunk.subarray(at, end === -1 ? chunk.length : end));
+        if (end === -1) return;
+        flush();
+        at = end + 1;
+      }
+    },
+    end() {
+      flush();
+      return { files, removed };
+    },
+  };
 }
 
 // A file's ranges to read: each hunk's new-side lines (a deletion-only hunk, its anchor line), widened by the context
@@ -84,8 +112,8 @@ function fileRanges(hunks, lineCount) {
  * The project's own source the changes since `since` touch, as a pass's run since that commit reads it: each changed
  * file's ranges (the changed lines with their context), the lines changed, their share of the project's source lines,
  * and whether that share reaches the threshold at which the run covers the whole app instead. Only the project's own
- * source counts, as a pass's whole-app run counts it; the review also leaves out its declared test files. One Git diff
- * and one walk of the source, whatever the size of the history.
+ * source counts, as a pass's whole-app run counts it; the review also leaves out its declared test files. One Git diff,
+ * read as it comes and never held whole, and one walk of the source, whatever the size of the history.
  */
 export async function inspectProjectChanges({ projectRoot, rootMode = 'repository', since, pass = null, stackPackages = [] } = {}) {
   const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Changes' });
@@ -97,18 +125,20 @@ export async function inspectProjectChanges({ projectRoot, rootMode = 'repositor
     throw new GenesisError('CHANGES_COMMIT_INVALID', `${JSON.stringify(since)} is not a commit in HEAD's history; name one by its hash.`);
   }
   const stack = await readStack(root, { stackPackages });
-  const [sources, tests, diff, untracked] = await Promise.all([
+  const parser = diffHunks();
+  const [sources, tests, , untracked] = await Promise.all([
     projectSourceLines(root, stack),
     pass === 'review' ? inspectProjectTests({ projectRoot: root, rootMode: 'directory', stackPackages }) : null,
     // Unquoted paths, so a name outside ASCII matches the source it names; the files' own lines, run through no diff
     // program or textconv filter the repository's attributes and config name.
-    runGit(root, ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--relative', commit, '--']),
+    runGit(root, ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--relative', commit, '--'],
+      { onStdout: (chunk) => parser.push(chunk) }),
     // `git diff <commit>` leaves out new files not yet committed; they are changes too, read whole.
     untrackedFiles(root),
   ]);
   const left = new Set(tests?.files ?? []);
   const own = ownSource(stackPackageRoots(stack));
-  const changed = diffHunks(diff.stdout.toString('utf8'));
+  const changed = parser.end();
   const files = [];
   for (const [file, hunks] of changed.files) {
     if (!sources.has(file) || left.has(file) || hunks.length === 0) continue;

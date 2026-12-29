@@ -113,6 +113,7 @@ function executeFile(command, args, {
   env,
   maxBuffer,
   input,
+  onStdout,
   signal,
   terminationGraceMs = DEFAULT_TERMINATION_GRACE_MS,
   timeoutMs,
@@ -160,7 +161,11 @@ function executeFile(command, args, {
         ));
       }
     };
-    child.on('stdout', (chunk) => collect(stdoutChunks, chunk, 'stdout'));
+    // A caller that reads standard output as it comes takes each chunk itself: nothing of it is kept or bounded here.
+    child.on('stdout', (chunk) => {
+      if (!onStdout) return collect(stdoutChunks, chunk, 'stdout');
+      try { onStdout(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)); } catch (error) { terminate(error); }
+    });
     child.on('stderr', (chunk) => collect(stderrChunks, chunk, 'stderr'));
     child.on('error', (error) => {
       spawnError ??= error;
@@ -258,6 +263,7 @@ export async function runProcess(command, args, {
   maxBytes = 32 * 1024 * 1024,
   code = 'PROCESS_EXEC_FAILED',
   input,
+  onStdout,
   signal,
   terminationGraceMs,
   timeoutMs,
@@ -268,6 +274,7 @@ export async function runProcess(command, args, {
       env,
       maxBuffer: maxBytes,
       input,
+      onStdout,
       signal,
       terminationGraceMs,
       timeoutMs,
@@ -315,6 +322,7 @@ export async function runGit(cwd, args, options = {}) {
     }),
     maxBytes: options.maxBytes,
     input: options.input,
+    onStdout: options.onStdout,
     timeoutMs: options.timeoutMs,
     signal: options.signal,
     code: options.code || 'GIT_EXEC_FAILED',

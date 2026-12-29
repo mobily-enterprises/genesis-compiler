@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `genesis inspect changes` (and so `genesis pass start --since-last`) reads
+  the diff as it comes, keeping only its file and hunk headers, so a diff larger
+  than the 32 MiB output buffer (thousands of files, big data files) no longer
+  fails with "git exceeded its diagnostic output limit".
 - The one-time conversion of the pass record written before 1.12.0 is gone,
   now that every project is converted: no `PASS_RECORD_CONVERSION_REQUIRED`,
   and `genesis migrate` no longer merges `genesis/passes-added.json` or fills
