@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.3
 
 - `genesis shots take` resumes, keeping the pictures the pass already took at
   this commit (`--again` retakes them); retries a failed picture once, then
@@ -41,8 +41,6 @@
   now that every project is converted: no `PASS_RECORD_CONVERSION_REQUIRED`,
   and `genesis migrate` no longer merges `genesis/passes-added.json` or fills
   entries without a commit. Such an entry is refused as `PASS_RECORD_INVALID`.
-
-## 1.12.3
 
 - Claude hooks an older Genesis wrote with more session parts than this one
   emits (`genesis hook session --claude-part 5` to `12`) no longer linger:
