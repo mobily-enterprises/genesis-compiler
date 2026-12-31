@@ -191,7 +191,7 @@ async function atCommit(root, at) {
  * commit or HEAD's history shares none of its history. The walk covers only the commits since they part.
  */
 export async function rewrittenCommit(root, value, { base = false } = {}) {
-  const commit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${value}^{commit}`]);
+  const commit = await fullCommit(root, value);
   const parted = commit && await gitOrEmpty(root, ['merge-base', commit, 'HEAD']);
   if (!parted) return null;
   if (parted === commit) return commit;
