@@ -74,7 +74,10 @@ queue item and starts the next one, answering `doneCommit`, `recordCommit`,
 `recordedAt`, `recorded` and `next`. When every queued pass finished and was
 recorded, each by its own finish, it records the Master pass entry
 `{ commit, lastRun, passes }` at the last pass's done commit. A queue never
-verifies.
+verifies. Before writing anything, `finish` refuses `PASS_WORK_UNLANDED`, with
+`details.unlanded` (`{ ref, commits }`, at most 20), while a local branch or a
+detached worktree HEAD holds commits since the run's `startedAt` that HEAD
+lacks.
 `start` refuses `PASS_RUN_OPEN`, `PASS_UNKNOWN`, `PASS_NO_RECORD`,
 `PASS_COMMIT_INVALID`, `PASS_SCOPE_INVALID` and `PASS_DIRTY`; `queue add`
 takes `[--request "<text>"]`. Under `GENESIS_PASS_HOST` the agent runs

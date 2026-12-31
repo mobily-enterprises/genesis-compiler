@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `genesis pass finish` refuses with `PASS_WORK_UNLANDED`, writing nothing,
+  while a local branch or worktree holds commits made since the run started
+  that HEAD lacks, naming each, so a pass no longer finishes with its work
+  left on branches.
+
 ## 1.12.3
 
 - `genesis shots take` resumes, keeping the pictures the pass already took at
