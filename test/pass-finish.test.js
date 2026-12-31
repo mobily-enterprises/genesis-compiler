@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -269,3 +269,22 @@ test('finish refuses while a branch holds commits made since the run started tha
   await throughReviewed(folder, root);
   assert.equal((await finishPass(at)).recorded, true);
 });
+
+test('finish refuses while a detached worktree holds commits made since the run started that HEAD lacks', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { folder } = await openRunOf(stateDir, root);
+  const outside = await mkdtemp(path.join(os.tmpdir(), 'genesis-worktree-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  const tree = path.join(outside, 'helper');
+  await git(root, ['worktree', 'add', '-q', '--detach', tree, 'HEAD']);
+  await writeFile(path.join(tree, 'src/c.js'), 'export const c = 3;\n');
+  await commitAll(tree, 'A helper\'s unlanded work');
+  await throughReviewed(folder, root);
+
+  const unlanded = await finishPass(at).catch((error) => error);
+  assert.equal(unlanded.code, 'PASS_WORK_UNLANDED');
+  assert.deepEqual(unlanded.details.unlanded, [{ ref: await realpath(tree), commits: 1 }]);
+  await git(root, ['worktree', 'remove', '--force', tree]);
+  assert.equal((await finishPass(at)).recorded, true);
+});
+
