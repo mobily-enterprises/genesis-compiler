@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -268,6 +269,42 @@ test('finish refuses while a branch holds commits made since the run started tha
   await git(root, ['merge', '-q', '--no-edit', 'side']);
   await throughReviewed(folder, root);
   assert.equal((await finishPass(at)).recorded, true);
+});
+
+// 31 Dec 2026 (review): finish counted the commits of every local branch, one Git call each, so a project with 40
+// branches paid 40 calls. Branches HEAD already holds are left out in the query: the calls follow the unmerged ones.
+test('finish counts commits only on branches HEAD lacks: the Git calls do not grow with merged branches', { skip: process.platform === 'win32' && 'the recording git is a shell script' }, async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { folder } = await openRunOf(stateDir, root);
+  await git(root, ['switch', '-q', '-c', 'side']);
+  await commitAll(root, 'Unlanded work');
+  await git(root, ['switch', '-q', '-']);
+  await throughReviewed(folder, root);
+
+  const bin = await mkdtemp(path.join(os.tmpdir(), 'genesis-finish-bin-'));
+  t.after(() => rm(bin, { recursive: true, force: true }));
+  const trace = path.join(bin, 'trace');
+  const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+  const realGit = await new Promise((resolve, reject) => execFile('sh', ['-c', 'command -v git'], (error, stdout) => (error ? reject(error) : resolve(stdout.trim()))));
+  await writeFile(path.join(bin, 'git'), `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(trace)}\nexec ${quote(realGit)} "$@"\n`);
+  await chmod(path.join(bin, 'git'), 0o755);
+  const head = await git(root, ['rev-parse', 'HEAD']);
+  const counts = async (merged) => {
+    const updates = Array.from({ length: merged }, (_, n) => `create refs/heads/merged-${merged}-${n} ${head}\n`).join('');
+    await new Promise((resolve, reject) => execFile('git', ['update-ref', '--stdin'], { cwd: root }, (error) => (error ? reject(error) : resolve())).stdin.end(updates));
+    await writeFile(trace, '');
+    const saved = process.env.PATH;
+    process.env.PATH = `${bin}${path.delimiter}${saved}`;
+    try {
+      assert.equal((await finishPass(at).catch((error) => error)).code, 'PASS_WORK_UNLANDED');
+    } finally {
+      process.env.PATH = saved;
+    }
+    return (await readFile(trace, 'utf8')).split('\n').filter((line) => / rev-list --count /u.test(line)).length;
+  };
+  const few = await counts(2);
+  assert.equal(few, 1);
+  assert.equal(await counts(30), few);
 });
 
 test('finish refuses while a detached worktree holds commits made since the run started that HEAD lacks', async (t) => {

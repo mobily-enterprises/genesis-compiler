@@ -66,10 +66,10 @@ async function markQueueItem(stateRoot, run, mark) {
 }
 
 // The branches and detached worktree HEADs holding commits made since the run started that HEAD lacks, at most 20:
-// work the run made and never landed. Commits from before the run never count.
+// work the run made and never landed. Commits from before the run never count, and branches HEAD holds are left out.
 async function unlandedWork(root, run) {
   const refs = new Map();
-  for (const line of (await runGitText(root, ['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads'])).split('\n')) {
+  for (const line of (await runGitText(root, ['for-each-ref', '--no-merged=HEAD', '--format=%(refname:short) %(objectname)', 'refs/heads'])).split('\n')) {
     const [ref, sha] = line.split(' ');
     if (sha) refs.set(ref, sha);
   }
