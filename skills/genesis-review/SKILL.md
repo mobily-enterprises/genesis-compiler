@@ -18,10 +18,11 @@ Follow the configured Collaboration approach for user-facing updates.
 If the task already holds `GENESIS CONTEXT` whose task is `review`, follow
 it. Otherwise run the Genesis `prompt --task review` operation once: with no
 request for a bare `Review`, `Review the whole app.` for the whole app, or the
-user's exact request for a section, commits or the current work. When the user
-asks for the changes since the last completed review, pass that run's request
-from `genesis inspect passes --json` exactly. Follow the printed prompt in this
-same turn.
+user's exact request for a section, commits or the current work. For the
+changes since the last completed review, instead start the run with the Genesis
+`pass start review --since-last` operation, which finds where the last review
+finished, and run the prompt operation it prints. Follow the printed prompt in
+this same turn.
 
 The scope is the one `PASS RUN` states; a prompt printed by a pass's review
 step covers that run's whole diff, and its `PASS REVIEW` section says what to
