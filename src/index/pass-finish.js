@@ -4,7 +4,7 @@ import path from 'node:path';
 import { passQueueNext } from './pass-queue.js';
 import { inspectPassRecord, passRecordStart, recordProjectPassDone } from './pass-record.js';
 import {
-  appendStep, cleanTree, doneFolder, openRun, passCommandName, passContext, passSteps, readQueue, refuse, runStartCommit, writeQueue,
+  appendStep, cleanTree, doneFolder, fullCommit, headCommit, openRun, passCommandName, passContext, passSteps, readQueue, refuse, runStartCommit, writeQueue,
 } from './pass-state.js';
 import { gitOrEmpty, runGitText } from './process.js';
 import { readRegularFile } from './utils.js';
@@ -13,7 +13,6 @@ import { readRegularFile } from './utils.js';
 // the run is its own, and moves the run to `done/`; abandon moves it there with a reason and records nothing. Either
 // marks the run's queue item, and a finish starts the queue's next pass.
 
-const fullCommit = (root, commit) => gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
 
 // Whether the run is the pass's own run, the one its record counts: over the whole app, or since the commit the pass's
 // last record counts from, as its entry names it or, after a Save rewrote that, as it is found now. A run since another
@@ -117,7 +116,7 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
   let recordedAt = null;
   const recorded = await ownRun(root, run);
   if (recorded) {
-    doneCommit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+    doneCommit = await headCommit(root);
     const done = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: [run.pass], at: doneCommit, verified: verified ? doneCommit : null, base: await runStartCommit(root, run), commitRecord: true, now });
     recordCommit = done.committed;
     recordedAt = done.lastRun;

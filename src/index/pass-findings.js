@@ -1,4 +1,5 @@
-import { appendFinding, openRun, passContext, readFindings, refuse, runStartCommit } from './pass-state.js';
+import { inHeadHistory } from './pass-record.js';
+import { appendFinding, fullCommit, openRun, passContext, readFindings, refuse, runStartCommit } from './pass-state.js';
 import { gitOrEmpty } from './process.js';
 
 // A pass's findings, kept as a record: each one fixed in a commit the run made, or not fixed, with the reason. The
@@ -26,10 +27,10 @@ export async function recordPassFinding({ pass = null, summary, commit = null, r
     await appendFinding(folder, finding);
     return { finding };
   }
-  const full = /^[0-9a-f]{4,64}$/u.test(commit) ? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]) : '';
+  const full = /^[0-9a-f]{4,64}$/u.test(commit) ? await fullCommit(root, commit) : '';
   const start = await runStartCommit(root, run);
   // A fix the run made: in HEAD's history, and not in the history the run started from.
-  const made = full && await gitOrEmpty(root, ['merge-base', full, 'HEAD']) === full
+  const made = await inHeadHistory(root, full)
     && await gitOrEmpty(root, ['merge-base', full, start]) !== full;
   if (!made) refuse('PASS_FINDING_INVALID', `--commit ${JSON.stringify(commit)} is not a commit in HEAD's history made since the run started.`);
   const finding = { n, summary: text, state: 'fixed', commit: full };
