@@ -72,14 +72,13 @@ async function wholeInventory(root, pass, stackPackages) {
 const shortCommit = async (root, commit) => (await runGit(root, ['rev-parse', '--short', commit])).stdout.toString('utf8').trim();
 
 // The commit a run since one starts from, with its default request: the commit named, or the pass's last completed
-// run's from the pass record.
-async function sinceStart(root, pass, scope, since) {
+// run's from its record entry.
+async function sinceStart(root, pass, scope, since, entry) {
   if (scope === 'since') {
     const commit = await historyCommit(root, since, '--since');
     return { commit, request: runRequest(pass, await shortCommit(root, commit)) };
   }
-  const { record } = await inspectPassRecord(root);
-  const start = await passRecordStart(root, pass.task, record[pass.task] ?? null);
+  const start = await passRecordStart(root, pass.task, entry ?? null);
   if (!start) refuse('PASS_NO_RECORD', `The ${pass.task} pass has no completed run in HEAD's history to start from; start it with \`${passCommandName()} start ${pass.task} --whole\`.`);
   return { commit: await historyCommit(root, start.commit, 'The last completed run\'s commit'), request: runRequest(pass, start.commit) };
 }
@@ -119,7 +118,7 @@ export async function startPass({
   }
   if (!await cleanTree(root)) refuse('PASS_DIRTY', 'Tracked files hold uncommitted changes; commit them, or set them aside, before a pass starts.');
 
-  const start = scope === 'whole' ? null : await sinceStart(root, definition, scope, since);
+  const start = scope === 'whole' ? null : await sinceStart(root, definition, scope, since, marked);
   const changes = start && await inspectProjectChanges({
     projectRoot: root, rootMode: 'directory', since: start.commit, pass: pass === 'review' ? 'review' : null, stackPackages,
   });
