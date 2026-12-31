@@ -1649,7 +1649,6 @@ test('a recorded Master pass offers a run since it, which queues each pass since
   assert.ok(chosen.includes('`genesis pass queue add data-pass --since-last`'));
 });
 
-
 // 23 Dec 2026: whole runs of the suite inside a Master pass, the Test pass's measurement among them, took longer than
 // the passes and told nothing new. 1.12.1 (owner): no pass runs it; it runs only when the person asks.
 test('inside a Master pass no pass starts a whole run of the suite', async (t) => {
