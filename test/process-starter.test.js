@@ -193,11 +193,13 @@ setInterval(() => {}, 1000);
   assert.equal(starter.handles.length, 1);
 });
 
+// 31 Dec 2026: on a loaded host the command took longer than a 50 ms grace to exit on SIGTERM, so SIGKILL followed and
+// the test failed with [ 'SIGTERM', 'SIGKILL' ]. The grace now outlasts any exit; the run still ends as the command does.
 test('a command that leads no process group is ended through its handle', async (t) => {
   const root = await scratch(t);
   const starter = useStarter(t, hostStarter([], { leadsGroup: false }));
   await assert.rejects(
-    runProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: root, terminationGraceMs: 50, timeoutMs: 200 }),
+    runProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: root, terminationGraceMs: 30_000, timeoutMs: 200 }),
     (error) => error.code === 'PROCESS_TIMEOUT',
   );
   assert.deepEqual(starter.handles[0].kills, ['SIGTERM']);
