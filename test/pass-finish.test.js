@@ -241,3 +241,31 @@ test('two runs of a pass with the same id each keep their own done folder', asyn
   const reasons = await Promise.all(done.map(async (name) => (await stepsOf(path.join(stateDir, 'deslop/done', name))).at(-1).evidence.reason));
   assert.deepEqual(reasons, ['first', 'second']);
 });
+
+// 31 Dec 2026: Vibe64 finished a Deslop pass with 14 groups unlanded on branches. Finish holds the run while a branch
+// or worktree holds commits made since the run started that HEAD lacks, naming them; older commits never count.
+test('finish refuses while a branch holds commits made since the run started that HEAD lacks', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  await git(root, ['branch', 'old']);
+  await git(root, ['switch', '-q', 'old']);
+  await git(root, ['commit', '-q', '--allow-empty', '-m', 'Before the run'], { GIT_COMMITTER_DATE: '2026-12-25T00:00:00Z' });
+  await git(root, ['switch', '-q', '-']);
+  const { folder } = await openRunOf(stateDir, root);
+  await git(root, ['switch', '-q', '-c', 'side']);
+  await writeFile(path.join(root, 'src/b.js'), 'export const b = 2;\n');
+  await commitAll(root, 'Unlanded work');
+  await git(root, ['switch', '-q', '-']);
+  await throughReviewed(folder, root);
+
+  const unlanded = await finishPass(at).catch((error) => error);
+  assert.equal(unlanded.code, 'PASS_WORK_UNLANDED');
+  assert.equal(unlanded.refused, true);
+  assert.match(unlanded.message, /side holds 1 commits/u);
+  assert.deepEqual(unlanded.details.unlanded, [{ ref: 'side', commits: 1 }]);
+  assert.equal((await passStatus(at)).run.pass, 'deslop');
+  await assert.rejects(readFile(path.join(root, 'genesis/passes.json')), { code: 'ENOENT' });
+
+  await git(root, ['merge', '-q', '--no-edit', 'side']);
+  await throughReviewed(folder, root);
+  assert.equal((await finishPass(at)).recorded, true);
+});

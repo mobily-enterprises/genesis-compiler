@@ -9,7 +9,8 @@ import { testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 
-export const git = async (root, args) => (await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root })).stdout.trim();
+// Git in `root`, with `env` added to the environment (a commit's GIT_COMMITTER_DATE, say).
+export const git = async (root, args, env = {}) => (await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root, env: { ...process.env, ...env } })).stdout.trim();
 
 export async function commitAll(root, message) {
   await git(root, ['add', '-A']);
