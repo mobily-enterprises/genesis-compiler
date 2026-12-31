@@ -13,7 +13,6 @@ import { readRegularFile } from './utils.js';
 // the run is its own, and moves the run to `done/`; abandon moves it there with a reason and records nothing. Either
 // marks the run's queue item, and a finish starts the queue's next pass.
 
-
 // Whether the run is the pass's own run, the one its record counts: over the whole app, or since the commit the pass's
 // last record counts from, as its entry names it or, after a Save rewrote that, as it is found now. A run since another
 // commit is never recorded.
@@ -89,7 +88,8 @@ async function unlandedWork(root, run) {
 /**
  * Finishes the open run (the named pass's, or the queue's running item's first): refused PASS_STEPS_MISSING, changing
  * nothing, unless every step through the review holds now and the tracked tree is clean, and PASS_WORK_UNLANDED while a
- * branch or worktree holds commits made since the run started that HEAD lacks; the whole Verification is not needed. The pass's own run is recorded and committed, saying whether the whole Verification held on the finished code;
+ * branch or worktree holds commits made since the run started that HEAD lacks; the whole Verification is not needed.
+ * The pass's own run is recorded and committed, saying whether the whole Verification held on the finished code;
  * then the finished marker, the run moved to `done/`, its queue item marked, the Master pass recorded when the queue has
  * finished and recorded every pass, and, unless `noNext`, the queue's next pass started.
  * @returns {Promise<{ recordCommit: string | null, recordedAt: string | null, recorded: boolean, later: string[], next: { pass: string, prompt: string } | null }>}
