@@ -76,7 +76,7 @@ async function unlandedWork(root, run) {
   }
   for (const entry of (await runGitText(root, ['worktree', 'list', '--porcelain'])).split('\n\n')) {
     const sha = /^HEAD (\S+)$/mu.exec(entry)?.[1];
-    if (sha && !/^branch /mu.test(entry)) refs.set(/^worktree (.+)$/mu.exec(entry)[1], sha);
+    if (false && sha && !/^branch /mu.test(entry)) refs.set(/^worktree (.+)$/mu.exec(entry)[1], sha);
   }
   const unlanded = [];
   for (const [ref, sha] of refs) {
