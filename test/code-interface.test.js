@@ -52,23 +52,38 @@ test('public interfaces retain complete Unicode-safe declarations across every e
   });
 });
 
+// Indexes `name` holding `source(1)` and then `source(4)`, the same text four times as long, and answers the longer
+// run's result. Indexing in linear time takes at most about four times as long; the rescans these tests guard against
+// took sixteen. Each size is timed against the other, not a fixed limit, so a loaded machine, which slows both, cannot
+// fail the test, and a tiny file indexed first keeps the worker's start out of the first timing.
+async function indexedInLinearTime(t, name, source, options = {}) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-linear-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const index = async (file, text) => {
+    await writeFile(path.join(root, file), text);
+    const started = performance.now();
+    const result = await extractCodeIndexes({ indexers: ['javascript'], files: [{ path: file, hash: sha256(text), mode: 0o100644 }], projectRoot: root, ...options });
+    return { ms: performance.now() - started, result };
+  };
+  await index(`warm${path.extname(name)}`, '');
+  const small = await index(name, source(1));
+  const large = await index(name, source(4));
+  assert.ok(large.ms < small.ms * 8, `indexed in ${Math.round(small.ms)} ms, and at four times the size in ${Math.round(large.ms)} ms`);
+  const [file] = large.result.contributions.flatMap(contribution => contribution.files);
+  return file;
+}
+
 // A source file is project text up to 4 MiB, so the lists that name its exports and a Vue file's script blocks are
 // found in time that grows with it: `export{`, `module.exports={` or `<script ` repeated without closing took over 10 s
 // each at a few hundred KB, as regular expressions that rescanned the rest of the file from every opening, and at the
 // size cap stalled the worker past its timeout. The lists and blocks before them are still read.
 for (const [name, source, expected] of [
-  ['a.js', `function load() {}\nfunction hidden() {}\nexport { load };\n${'export{'.repeat(45_000)}`, [['load', 'public'], ['hidden', 'internal']]],
-  ['b.js', `function load() {}\nfunction hidden() {}\nmodule.exports = { load };\n${'module.exports={'.repeat(28_000)}`, [['load', 'public'], ['hidden', 'internal']]],
-  ['c.vue', `<template><p/></template>\n<script>\nexport function save() {}\n</script>\n${'<script '.repeat(40_000)}`, [['save', 'public']]],
+  ['a.js', k => `function load() {}\nfunction hidden() {}\nexport { load };\n${'export{'.repeat(11_250 * k)}`, [['load', 'public'], ['hidden', 'internal']]],
+  ['b.js', k => `function load() {}\nfunction hidden() {}\nmodule.exports = { load };\n${'module.exports={'.repeat(7_000 * k)}`, [['load', 'public'], ['hidden', 'internal']]],
+  ['c.vue', k => `<template><p/></template>\n<script>\nexport function save() {}\n</script>\n${'<script '.repeat(10_000 * k)}`, [['save', 'public']]],
 ]) {
   test(`${name} with lists or script tags that never close is indexed in linear time`, async t => {
-    const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-unclosed-'));
-    t.after(() => rm(root, { recursive: true, force: true }));
-    await writeFile(path.join(root, name), source);
-    const started = Date.now();
-    const result = await extractCodeIndexes({ indexers: ['javascript'], files: [{ path: name, hash: sha256(source), mode: 0o100644 }], projectRoot: root });
-    assert.ok(Date.now() - started < 8000, `indexed in ${Date.now() - started} ms`);
-    const [file] = result.contributions.flatMap(contribution => contribution.files);
+    const file = await indexedInLinearTime(t, name, source);
     assert.deepEqual(file.functions.map(entry => [entry.name, entry.visibility]), expected);
   });
 }
@@ -77,29 +92,15 @@ for (const [name, source, expected] of [
 // the file for every block took 8 to 18 s for 300 empty blocks after 1.5 million line breaks and a 1.5 MB line, and
 // at the size cap stalled the worker past its timeout; the positions are the same counted once.
 test('a .vue file with many script blocks after long text is indexed in linear time', async t => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-script-blocks-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const lastLine = `${'x'.repeat(1_500_000)}</p></template>${'<script></script>'.repeat(300)}<script>`;
-  const source = `<template><p>${'\n'.repeat(1_500_000)}${lastLine}export function save() {}</script>\n`;
-  await writeFile(path.join(root, 'c.vue'), source);
-  const started = Date.now();
-  const result = await extractCodeIndexes({ indexers: ['javascript'], files: [{ path: 'c.vue', hash: sha256(source), mode: 0o100644 }], projectRoot: root });
-  assert.ok(Date.now() - started < 2000, `indexed in ${Date.now() - started} ms`);
-  const [file] = result.contributions.flatMap(contribution => contribution.files);
-  assert.deepEqual(file.functions.map(entry => [entry.name, entry.line, entry.column]), [['save', 1_500_001, lastLine.length + 'export '.length + 1]]);
+  const lastLine = k => `${'x'.repeat(375_000 * k)}</p></template>${'<script></script>'.repeat(75 * k)}<script>`;
+  const file = await indexedInLinearTime(t, 'c.vue', k => `<template><p>${'\n'.repeat(375_000 * k)}${lastLine(k)}export function save() {}</script>\n`);
+  assert.deepEqual(file.functions.map(entry => [entry.name, entry.line, entry.column]), [['save', 1_500_001, lastLine(4).length + 'export '.length + 1]]);
 });
 
 // A Java, Kotlin, Rust or PHP import names a braced list from its first `{` to the next `}`. A regular expression
 // rescanned the rest of the import from every `{` that never closes: 120,000 of them in a comment inside one import
 // took 16 to 20 s, and at the size cap stalled the worker past its timeout. The name after the comment is still bound.
 test('an import holding braces that never close is read in linear time', async t => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-import-braces-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const source = `use /* ${'{'.repeat(120_000)} */ a::b;\npub fn f() { b(); }\n`;
-  await writeFile(path.join(root, 'a.rs'), source);
-  const started = Date.now();
-  const result = await extractCodeIndexes({ indexers: ['rust'], files: [{ path: 'a.rs', hash: sha256(source), mode: 0o100644 }], projectRoot: root, callSites: ['a.rs'] });
-  assert.ok(Date.now() - started < 2000, `indexed in ${Date.now() - started} ms`);
-  const [file] = result.contributions.flatMap(contribution => contribution.files);
+  const file = await indexedInLinearTime(t, 'a.rs', k => `use /* ${'{'.repeat(30_000 * k)} */ a::b;\npub fn f() { b(); }\n`, { indexers: ['rust'], callSites: ['a.rs'] });
   assert.deepEqual(file.callSites.bindings, [{ at: { line: 1, column: 1 }, local: 'b', imported: 'b' }]);
 });

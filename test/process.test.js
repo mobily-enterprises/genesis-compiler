@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { gitOrEmpty, runGitText, runProcess } from '../src/index/process.js';
-import { initGitRepository } from './helpers.js';
+import { initGitRepository, processAlive } from './helpers.js';
 
 async function waitFor(check, timeoutMs = 2_000) {
   const started = Date.now();
@@ -14,16 +14,6 @@ async function waitFor(check, timeoutMs = 2_000) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   assert.fail('Timed out waiting for process state.');
-}
-
-function processExists(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (error?.code === 'ESRCH') return false;
-    throw error;
-  }
 }
 
 test('processes without input receive EOF instead of inheriting an open pipe', async (t) => {
@@ -74,7 +64,7 @@ setInterval(() => {}, 1000);
     (error) => error?.code === 'PROCESS_TIMEOUT',
   );
   const pids = JSON.parse(await readFile(pidsPath, 'utf8'));
-  await waitFor(() => pids.every((pid) => !processExists(pid)));
+  await waitFor(() => pids.every((pid) => !processAlive(pid)));
 });
 
 test('AbortSignal cancels a finite command', async (t) => {

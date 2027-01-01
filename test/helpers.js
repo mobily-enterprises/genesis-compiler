@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ChildProcess, execFile, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import fsPromises, { chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
@@ -62,6 +62,21 @@ export async function initGitRepository(root) {
     return path.join(template, '.git');
   })();
   await cp(await emptyRepository, path.join(root, '.git'), { recursive: true, verbatimSymlinks: true });
+}
+
+/**
+ * Whether a process still runs. One that has ended but that nothing has reaped yet, a zombie, does not: a container
+ * whose first process reaps no orphans keeps a killed descendant as one, which signal 0 still finds. Only Linux has
+ * /proc; there a stat that is gone means the process just ended.
+ */
+export function processAlive(pid) {
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error?.code === 'ESRCH') return false;
+    throw error;
+  }
+  try { return !/^\d+ \(.*\) Z /su.test(readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return process.platform !== 'linux'; }
 }
 
 /** A host's starter as setProcessStarter describes it, recording each call: Node's spawn behind Genesis's handle. */

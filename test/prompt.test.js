@@ -1649,13 +1649,6 @@ test('a recorded Master pass offers a run since it, which queues each pass since
   assert.ok(chosen.includes('`genesis pass queue add data-pass --since-last`'));
 });
 
-// 24 Dec 2026 (review): the Master skill never said how to run named passes over the changes since the last Master
-// pass, so one half of such a request was dropped; the listing's `selectedRequest` is that request.
-test('the Master pass skill runs named passes over the changes since the last Master pass with selectedRequest', async () => {
-  const skill = (await readFile(new URL('../skills/genesis-master-pass/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
-  assert.ok(skill.includes('For named passes over those changes, pass that run\'s `selectedRequest` with `{passes}` replaced by their names, separated by commas.'));
-});
-
 // 23 Dec 2026: whole runs of the suite inside a Master pass, the Test pass's measurement among them, took longer than
 // the passes and told nothing new. 1.12.1 (owner): no pass runs it; it runs only when the person asks.
 test('inside a Master pass no pass starts a whole run of the suite', async (t) => {
@@ -1977,10 +1970,18 @@ test('describe prompt can create the complete Blueprint and Program from an unde
 
 // 24 Dec 2026 (review): the review skill offered a run over the changes since its last run but never said how to ask
 // for it, so a direct ask became a narrowed request: never the pass's run, with no PASS RUN or PASS LEDGER.
-test('the review skill says how to ask for its run since the last completed review', async () => {
-  const skill = (await readFile(new URL('../skills/genesis-review/SKILL.md', import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
-  assert.match(skill, /the whole app, the changes since its last run, a section/u);
-  assert.ok(skill.includes('When the user asks for the changes since the last completed review, pass that run\'s request from `genesis inspect passes --json` exactly.'));
+// 31 Dec 2026: the review and Master skills had the agent copy the last run's commit or request out of
+// `inspect passes --json`; `pass start --since-last` and `pass queue add --since-last` find it themselves.
+test('the review and Master pass skills run since the last completed run with --since-last', async () => {
+  const read = async (name) => (await readFile(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8')).replace(/\s+/gu, ' ');
+  const review = await read('genesis-review');
+  const master = await read('genesis-master-pass');
+  assert.match(review, /the whole app, the changes since its last run, a section/u);
+  assert.match(review, /the Genesis `pass start review --since-last` operation/u);
+  assert.match(master, /`pass queue add <passes> --since-last`[^.]*`pass queue next`/u);
+  for (const skill of [review, master]) {
+    assert.doesNotMatch(skill, /inspect passes[^.]*(request|commit)|(request|commit)[^.]*inspect passes/u);
+  }
 });
 
 test('Blueprint prompt requires and preserves explicit user intent', async (t) => {

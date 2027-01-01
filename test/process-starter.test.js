@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import * as genesis from '../src/index.js';
 import { runProcess } from '../src/index/process.js';
-import { hostStarter, runCliInProcess, testProject, writeSubsystemMap } from './helpers.js';
+import { hostStarter, processAlive, runCliInProcess, testProject, writeSubsystemMap } from './helpers.js';
 
 const childProcess = createRequire(import.meta.url)('node:child_process');
 const STARTERS = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'];
@@ -185,19 +185,18 @@ setInterval(() => {}, 1000);
     (error) => error.code === 'PROCESS_TIMEOUT',
   );
   const pids = JSON.parse(await readFile(pidsPath, 'utf8'));
-  const alive = (pid) => {
-    try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'ESRCH') return false; throw error; }
-  };
-  for (let waited = 0; pids.some(alive) && waited < 2_000; waited += 20) await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(pids.filter(alive), []);
+  for (let waited = 0; pids.some(processAlive) && waited < 2_000; waited += 20) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(pids.filter(processAlive), []);
   assert.equal(starter.handles.length, 1);
 });
 
+// 31 Dec 2026: on a loaded host the command took longer than a 50 ms grace to exit on SIGTERM, so SIGKILL followed and
+// the test failed with [ 'SIGTERM', 'SIGKILL' ]. The grace now outlasts any exit; the run still ends as the command does.
 test('a command that leads no process group is ended through its handle', async (t) => {
   const root = await scratch(t);
   const starter = useStarter(t, hostStarter([], { leadsGroup: false }));
   await assert.rejects(
-    runProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: root, terminationGraceMs: 50, timeoutMs: 200 }),
+    runProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: root, terminationGraceMs: 30_000, timeoutMs: 200 }),
     (error) => error.code === 'PROCESS_TIMEOUT',
   );
   assert.deepEqual(starter.handles[0].kills, ['SIGTERM']);

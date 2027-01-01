@@ -118,7 +118,7 @@ export async function recordProjectPassDone({ projectRoot, passes = [], master =
   if (format.status !== 'current') {
     fail('PASS_RECORD_PROJECT_REQUIRED', `Passes are recorded in a current Genesis project; this one is ${format.status} (next action: ${format.action}).`);
   }
-  const commit = at === null ? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']) : await atCommit(root, at);
+  const commit = at === null ? await headCommit(root) : await atCommit(root, at);
   if (!commit) fail('PASS_RECORD_COMMIT_INVALID', 'A pass is recorded at a commit, and this repository has none yet; commit the work first.');
   const { record } = await inspectPassRecord(root);
   const lastRun = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
@@ -191,7 +191,7 @@ async function atCommit(root, at) {
  * commit or HEAD's history shares none of its history. The walk covers only the commits since they part.
  */
 export async function rewrittenCommit(root, value, { base = false } = {}) {
-  const commit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${value}^{commit}`]);
+  const commit = await fullCommit(root, value);
   const parted = commit && await gitOrEmpty(root, ['merge-base', commit, 'HEAD']);
   if (!parted) return null;
   if (parted === commit) return commit;
@@ -239,8 +239,14 @@ async function carrierCommit(root, file, id, entry, read) {
 // Whether HEAD's history holds a commit, by its full id: the merge base of a commit with HEAD is that commit exactly
 // when it does.
 export async function inHeadHistory(root, commit) {
-  return await gitOrEmpty(root, ['merge-base', commit, 'HEAD']) === commit;
+  return Boolean(commit) && await gitOrEmpty(root, ['merge-base', commit, 'HEAD']) === commit;
 }
+
+/** The full id of the commit `value` names, or ''. */
+export const fullCommit = (root, value) => gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${value}^{commit}`]);
+
+/** HEAD's full id, or '' before the first commit. */
+export const headCommit = (root) => fullCommit(root, 'HEAD');
 
 // A commit's short id and the commits on HEAD since it, while HEAD's history holds it; otherwise null.
 async function commitSince(root, commit) {

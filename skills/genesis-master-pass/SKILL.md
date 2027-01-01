@@ -23,10 +23,10 @@ once, and follow the printed prompt in this same turn:
   passes).
 - Named passes: `Master pass (<names>) the whole app.`, the names separated by
   commas; a pass's id or title works, with or without "pass".
-- The changes since the last completed Master pass: that run's request from
-  `genesis inspect passes --json` exactly. For named passes over those changes,
-  pass that run's `selectedRequest` with `{passes}` replaced by their names,
-  separated by commas.
+- The changes since the last completed Master pass: either request above, then
+  queue the passes with the Genesis `pass queue add <passes> --since-last`
+  operation, then start the first with `pass queue next`. Each pass finds where
+  it last finished itself, or runs over the whole app when it never has.
 
 Genesis refuses a name it has no pass for and lists the ones it has: run the
 request again without that name, and list it under "Decisions taken".

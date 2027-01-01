@@ -449,7 +449,8 @@ itself when to offer one; it offers the runs Genesis lists, sending each run's
 request as written. A pass runs as its own procedure, with Genesis alone: it
 keeps one state of its own (its files and which are read, its findings and the
 steps done), takes its steps in a fixed order (started, read, reviewed, finished), and
-cannot finish until every step is done, whatever its size; finishing needs no
+cannot finish until every step is done, whatever its size, nor while work it
+made on another branch or worktree has not landed; finishing needs no
 verification. Its last step records it, in the project's committed pass
 record, saying whether the whole Verification held on the finished code or
 focused tests only, in a commit of its own; a queue runs passes one after another in the Master order, and a host

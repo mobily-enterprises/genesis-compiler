@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -241,3 +242,86 @@ test('two runs of a pass with the same id each keep their own done folder', asyn
   const reasons = await Promise.all(done.map(async (name) => (await stepsOf(path.join(stateDir, 'deslop/done', name))).at(-1).evidence.reason));
   assert.deepEqual(reasons, ['first', 'second']);
 });
+
+// 31 Dec 2026: Vibe64 finished a Deslop pass with 14 groups unlanded on branches. Finish holds the run while a branch
+// or worktree holds commits made since the run started that HEAD lacks, naming them; older commits never count.
+test('finish refuses while a branch holds commits made since the run started that HEAD lacks', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  await git(root, ['branch', 'old']);
+  await git(root, ['switch', '-q', 'old']);
+  await git(root, ['commit', '-q', '--allow-empty', '-m', 'Before the run'], { GIT_COMMITTER_DATE: '2026-12-25T00:00:00Z' });
+  await git(root, ['switch', '-q', '-']);
+  const { folder } = await openRunOf(stateDir, root);
+  await git(root, ['switch', '-q', '-c', 'side']);
+  await writeFile(path.join(root, 'src/b.js'), 'export const b = 2;\n');
+  await commitAll(root, 'Unlanded work');
+  await git(root, ['switch', '-q', '-']);
+  await throughReviewed(folder, root);
+
+  const unlanded = await finishPass(at).catch((error) => error);
+  assert.equal(unlanded.code, 'PASS_WORK_UNLANDED');
+  assert.equal(unlanded.refused, true);
+  assert.match(unlanded.message, /side holds 1 commits/u);
+  assert.deepEqual(unlanded.details.unlanded, [{ ref: 'side', commits: 1 }]);
+  assert.equal((await passStatus(at)).run.pass, 'deslop');
+  await assert.rejects(readFile(path.join(root, 'genesis/passes.json')), { code: 'ENOENT' });
+
+  await git(root, ['merge', '-q', '--no-edit', 'side']);
+  await throughReviewed(folder, root);
+  assert.equal((await finishPass(at)).recorded, true);
+});
+
+// 31 Dec 2026 (review): finish counted the commits of every local branch, one Git call each, so a project with 40
+// branches paid 40 calls. Branches HEAD already holds are left out in the query: the calls follow the unmerged ones.
+test('finish counts commits only on branches HEAD lacks: the Git calls do not grow with merged branches', { skip: process.platform === 'win32' && 'the recording git is a shell script' }, async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { folder } = await openRunOf(stateDir, root);
+  await git(root, ['switch', '-q', '-c', 'side']);
+  await commitAll(root, 'Unlanded work');
+  await git(root, ['switch', '-q', '-']);
+  await throughReviewed(folder, root);
+
+  const bin = await mkdtemp(path.join(os.tmpdir(), 'genesis-finish-bin-'));
+  t.after(() => rm(bin, { recursive: true, force: true }));
+  const trace = path.join(bin, 'trace');
+  const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+  const realGit = await new Promise((resolve, reject) => execFile('sh', ['-c', 'command -v git'], (error, stdout) => (error ? reject(error) : resolve(stdout.trim()))));
+  await writeFile(path.join(bin, 'git'), `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(trace)}\nexec ${quote(realGit)} "$@"\n`);
+  await chmod(path.join(bin, 'git'), 0o755);
+  const head = await git(root, ['rev-parse', 'HEAD']);
+  const counts = async (merged) => {
+    const updates = Array.from({ length: merged }, (_, n) => `create refs/heads/merged-${merged}-${n} ${head}\n`).join('');
+    await new Promise((resolve, reject) => execFile('git', ['update-ref', '--stdin'], { cwd: root }, (error) => (error ? reject(error) : resolve())).stdin.end(updates));
+    await writeFile(trace, '');
+    const saved = process.env.PATH;
+    process.env.PATH = `${bin}${path.delimiter}${saved}`;
+    try {
+      assert.equal((await finishPass(at).catch((error) => error)).code, 'PASS_WORK_UNLANDED');
+    } finally {
+      process.env.PATH = saved;
+    }
+    return (await readFile(trace, 'utf8')).split('\n').filter((line) => / rev-list --count /u.test(line)).length;
+  };
+  const few = await counts(2);
+  assert.equal(few, 1);
+  assert.equal(await counts(30), few);
+});
+
+test('finish refuses while a detached worktree holds commits made since the run started that HEAD lacks', async (t) => {
+  const { root, stateDir, at } = await passProject(t, { 'src/a.js': 'export const a = 1;\n' });
+  const { folder } = await openRunOf(stateDir, root);
+  const outside = await mkdtemp(path.join(os.tmpdir(), 'genesis-worktree-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  const tree = path.join(outside, 'helper');
+  await git(root, ['worktree', 'add', '-q', '--detach', tree, 'HEAD']);
+  await writeFile(path.join(tree, 'src/c.js'), 'export const c = 3;\n');
+  await commitAll(tree, 'A helper\'s unlanded work');
+  await throughReviewed(folder, root);
+
+  const unlanded = await finishPass(at).catch((error) => error);
+  assert.equal(unlanded.code, 'PASS_WORK_UNLANDED');
+  assert.deepEqual(unlanded.details.unlanded, [{ ref: await realpath(tree), commits: 1 }]);
+  await git(root, ['worktree', 'remove', '--force', tree]);
+  assert.equal((await finishPass(at)).recorded, true);
+});
+

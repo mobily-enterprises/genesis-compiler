@@ -2,14 +2,13 @@ import { lstat, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { inspectProjectChanges } from './changes.js';
-import { inspectPassRecord } from './pass-record.js';
+import { inspectPassRecord, passRecordStart } from './pass-record.js';
 import {
   PASS_SCHEMA, appendLedger, appendStep, cleanTree, headCommit, historyCommit, passById, passCommandName, passContext,
   readRun, refuse, refuseLinkedRun, runFolder, writeJson,
 } from './pass-state.js';
 import { runRequest } from './passes.js';
 import { runGit } from './process.js';
-import { inspectProjectPasses } from './prompt.js';
 import { projectSourceLines, sourceExclusion, stackPackageRoots } from './source-size.js';
 import { readStack } from './stack.js';
 import { inspectProjectTests } from './test-locations.js';
@@ -73,16 +72,15 @@ async function wholeInventory(root, pass, stackPackages) {
 const shortCommit = async (root, commit) => (await runGit(root, ['rev-parse', '--short', commit])).stdout.toString('utf8').trim();
 
 // The commit a run since one starts from, with its default request: the commit named, or the pass's last completed
-// run's from the pass listing.
-async function sinceStart(root, pass, scope, since, stackPackages) {
+// run's from its record entry.
+async function sinceStart(root, pass, scope, since, entry) {
   if (scope === 'since') {
     const commit = await historyCommit(root, since, '--since');
     return { commit, request: runRequest(pass, await shortCommit(root, commit)) };
   }
-  const listing = await inspectProjectPasses({ projectRoot: root, rootMode: 'directory', stackPackages });
-  const last = listing.passes.find(({ id }) => id === pass.task)?.runs.find(({ id }) => id === 'since-last');
-  if (!last) refuse('PASS_NO_RECORD', `The ${pass.task} pass has no completed run in HEAD's history to start from; start it with \`${passCommandName()} start ${pass.task} --whole\`.`);
-  return { commit: await historyCommit(root, last.commit, 'The last completed run\'s commit'), request: last.request };
+  const start = await passRecordStart(root, pass.task, entry ?? null);
+  if (!start) refuse('PASS_NO_RECORD', `The ${pass.task} pass has no completed run in HEAD's history to start from; start it with \`${passCommandName()} start ${pass.task} --whole\`.`);
+  return { commit: await historyCommit(root, start.commit, 'The last completed run\'s commit'), request: runRequest(pass, start.commit) };
 }
 
 // A run's id: the pass and the UTC time it started, to the second.
@@ -120,7 +118,7 @@ export async function startPass({
   }
   if (!await cleanTree(root)) refuse('PASS_DIRTY', 'Tracked files hold uncommitted changes; commit them, or set them aside, before a pass starts.');
 
-  const start = scope === 'whole' ? null : await sinceStart(root, definition, scope, since, stackPackages);
+  const start = scope === 'whole' ? null : await sinceStart(root, definition, scope, since, marked);
   const changes = start && await inspectProjectChanges({
     projectRoot: root, rootMode: 'directory', since: start.commit, pass: pass === 'review' ? 'review' : null, stackPackages,
   });

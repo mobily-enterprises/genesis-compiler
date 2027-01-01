@@ -4,7 +4,7 @@ import path from 'node:path';
 import { passQueueNext } from './pass-queue.js';
 import { inspectPassRecord, passRecordStart, recordProjectPassDone } from './pass-record.js';
 import {
-  appendStep, cleanTree, doneFolder, openRun, passCommandName, passContext, passSteps, readQueue, refuse, runStartCommit, writeQueue,
+  appendStep, cleanTree, doneFolder, fullCommit, headCommit, openRun, passCommandName, passContext, passSteps, readQueue, refuse, runStartCommit, writeQueue,
 } from './pass-state.js';
 import { gitOrEmpty, runGitText } from './process.js';
 import { readRegularFile } from './utils.js';
@@ -12,8 +12,6 @@ import { readRegularFile } from './utils.js';
 // The last step of a pass's run: finish, once every step before it holds on the code as it is, records the pass when
 // the run is its own, and moves the run to `done/`; abandon moves it there with a reason and records nothing. Either
 // marks the run's queue item, and a finish starts the queue's next pass.
-
-const fullCommit = (root, commit) => gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
 
 // Whether the run is the pass's own run, the one its record counts: over the whole app, or since the commit the pass's
 // last record counts from, as its entry names it or, after a Save rewrote that, as it is found now. A run since another
@@ -67,10 +65,31 @@ async function markQueueItem(stateRoot, run, mark) {
   return queue;
 }
 
+// The branches and detached worktree HEADs holding commits made since the run started that HEAD lacks, at most 20:
+// work the run made and never landed. Commits from before the run never count, and branches HEAD holds are left out.
+async function unlandedWork(root, run) {
+  const refs = new Map();
+  for (const line of (await runGitText(root, ['for-each-ref', '--no-merged=HEAD', '--format=%(refname:short) %(objectname)', 'refs/heads'])).split('\n')) {
+    const [ref, sha] = line.split(' ');
+    if (sha) refs.set(ref, sha);
+  }
+  for (const entry of (await runGitText(root, ['worktree', 'list', '--porcelain'])).split('\n\n')) {
+    const sha = /^HEAD (\S+)$/mu.exec(entry)?.[1];
+    if (sha && !/^branch /mu.test(entry)) refs.set(/^worktree (.+)$/mu.exec(entry)[1], sha);
+  }
+  const unlanded = [];
+  for (const [ref, sha] of refs) {
+    const commits = Number(await gitOrEmpty(root, ['rev-list', '--count', `--since=${run.startedAt}`, `HEAD..${sha}`]));
+    if (commits > 0) unlanded.push({ ref, commits });
+  }
+  return unlanded.slice(0, 20);
+}
+
 /**
  * Finishes the open run (the named pass's, or the queue's running item's first): refused PASS_STEPS_MISSING, changing
- * nothing, unless every step through the review holds now and the tracked tree is clean; the whole Verification is not
- * needed. The pass's own run is recorded and committed, saying whether the whole Verification held on the finished code;
+ * nothing, unless every step through the review holds now and the tracked tree is clean, and PASS_WORK_UNLANDED while a
+ * branch or worktree holds commits made since the run started that HEAD lacks; the whole Verification is not needed.
+ * The pass's own run is recorded and committed, saying whether the whole Verification held on the finished code;
  * then the finished marker, the run moved to `done/`, its queue item marked, the Master pass recorded when the queue has
  * finished and recorded every pass, and, unless `noNext`, the queue's next pass started.
  * @returns {Promise<{ recordCommit: string | null, recordedAt: string | null, recorded: boolean, later: string[], next: { pass: string, prompt: string } | null }>}
@@ -84,6 +103,12 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
     refuse('PASS_STEPS_MISSING', `The ${run.pass} pass cannot finish: ${missing.join(', ')} do not hold. `
       + `\`${passCommandName()} status\` shows each step.`, { missing });
   }
+  const unlanded = await unlandedWork(root, run);
+  if (unlanded.length) {
+    const named = unlanded.map(({ ref, commits }) => `${ref} holds ${commits} commits`).join(', ');
+    refuse('PASS_WORK_UNLANDED', `The ${run.pass} pass cannot finish: ${named} made since the run started that HEAD lacks `
+      + `(work the run made and never landed); merge them, or delete the branch.`, { unlanded });
+  }
 
   // The commit the pass was done at, before its record commit: the one the record names and counts from.
   let doneCommit = null;
@@ -91,7 +116,7 @@ export async function finishPass({ projectRoot, rootMode, stateDir, pass = null,
   let recordedAt = null;
   const recorded = await ownRun(root, run);
   if (recorded) {
-    doneCommit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+    doneCommit = await headCommit(root);
     const done = await recordProjectPassDone({ projectRoot: root, rootMode: 'directory', passes: [run.pass], at: doneCommit, verified: verified ? doneCommit : null, base: await runStartCommit(root, run), commitRecord: true, now });
     recordCommit = done.committed;
     recordedAt = done.lastRun;

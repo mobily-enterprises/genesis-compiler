@@ -150,6 +150,9 @@ verification. Then it records the pass (its own run only) at its done commit,
 HEAD, in a commit of its own, `Pass finished: <title> at <short> (focused
 tests only)` or `(verified at <short>)`, moves the run to `done/<runId>/`,
 marks its queue item and, unless `--no-next`, starts the queue's next pass.
+It refuses with `PASS_WORK_UNLANDED`, writing nothing, while a local branch or
+worktree holds commits made since the run started that HEAD lacks, naming each
+(merge them, or delete the branch); older commits never count.
 Once every queued pass finished and was recorded, the last finish also
 records the Master pass entry, at the last pass's done commit.
 

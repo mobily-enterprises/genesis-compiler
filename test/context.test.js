@@ -3,8 +3,10 @@ import fsPromises, { mkdir, readdir, realpath, writeFile } from 'node:fs/promise
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { getContext } from '../src/index.js';
+import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { testProject, writeSubsystemMap } from './helpers.js';
 
 async function programModule(root, subsystem, operation, sourcePath, contract) {
@@ -89,16 +91,30 @@ test('context includes effective selected Stack guidance', async (t) => {
 
 // A piece that builds on another (rails on ruby, express on nodejs) may leave the integration guidance to the piece it
 // requires, which every selection of it brings.
+// 31 Dec 2026: one project and context per piece took 1.6 to 5 s each on a loaded host, 39 of them past the 60 s
+// limit. Pieces that can be selected together share one project, so the catalogue takes three contexts, and each piece
+// is checked in its own guidance section and those of the pieces it requires.
 test('context delivers application integration ownership for every catalogue Stack', async (t) => {
   const entries = await readdir(new URL('../packages/genesis-stack/stacks/pieces/', import.meta.url));
-  for (const entry of entries.filter((name) => name.endsWith('.md')).sort()) {
-    const piece = entry.slice(0, -3);
-    await t.test(piece, async (st) => {
-      const root = await testProject(st, { stack: [piece], syncSkills: false });
-      const result = await getContext({ paths: ['genesis/stack.md'], projectRoot: root });
-      assert.ok(result.context.includes(`### \`${piece}\``));
-      assert.match(result.context, /integrations\.json/u);
-    });
+  const catalogue = new Map((await listStackCatalogPieces({ projectRoot: fileURLToPath(new URL('..', import.meta.url)), stackPackages: ['genesis-stack'] }))
+    .map((piece) => [piece.id, piece]));
+  const groups = [];
+  for (const piece of entries.filter((name) => name.endsWith('.md')).map((name) => name.slice(0, -3)).sort()) {
+    const together = (other) => !catalogue.get(piece).conflicts.includes(other) && !catalogue.get(other).conflicts.includes(piece);
+    const group = groups.find((members) => members.every(together));
+    if (group) group.push(piece);
+    else groups.push([piece]);
+  }
+  const closure = (piece) => [piece, ...catalogue.get(piece).requires.flatMap(closure)];
+  for (const group of groups) {
+    const root = await testProject(t, { stack: group, syncSkills: false, materializeContracts: false });
+    const { context } = await getContext({ paths: ['genesis/stack.md'], projectRoot: root });
+    const sections = new Map(context.split(/^(?=### `[a-z0-9-]+`$)/mu)
+      .map((part) => [/^### `([a-z0-9-]+)`$/mu.exec(part)?.[1], part.split(/\n## /u)[0]]));
+    for (const piece of group) {
+      assert.ok(sections.has(piece), `${piece} has its own guidance section`);
+      assert.ok(closure(piece).some((member) => sections.get(member)?.includes('integrations.json')), `${piece}'s guidance names integrations.json`);
+    }
   }
 });
 

@@ -3,9 +3,9 @@ import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { inspectionRoot } from './git.js';
-import { rewrittenCommit } from './pass-record.js';
+import { fullCommit, headCommit, inHeadHistory, rewrittenCommit } from './pass-record.js';
 import { MASTER_PASS, PASSES } from './passes.js';
-import { gitOrEmpty, runGitText } from './process.js';
+import { runGitText } from './process.js';
 import { codebaseHash } from './project-state.js';
 import { appendRegularFile, readRegularFile, refuseLinkedFolders, writeFileAtomic } from './utils.js';
 
@@ -246,7 +246,7 @@ export async function openRun(stateRoot, pass = null) {
   return { run, folder: runFolder(stateRoot, run.pass) };
 }
 
-export const headCommit = (root) => gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+export { fullCommit, headCommit };
 
 /** Whether Git's tracked files hold no uncommitted change. */
 export async function cleanTree(root) {
@@ -256,16 +256,10 @@ export async function cleanTree(root) {
 /** Genesis's hash of the code as it is now, which a verification is recorded against. */
 export const treeHash = (root) => codebaseHash(root);
 
-/** Whether HEAD's history holds `commit`, a full id. */
-export async function inHistory(root, commit) {
-  return Boolean(commit) && (await gitOrEmpty(root, ['merge-base', commit, 'HEAD'])) === commit;
-}
-
 /** A commit in HEAD's history by its full id; refused otherwise. */
 export async function historyCommit(root, value, option) {
-  const commit = typeof value === 'string' && /^[0-9a-f]{4,64}$|^HEAD$/u.test(value)
-    ? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${value}^{commit}`]) : '';
-  if (!commit || !await inHistory(root, commit)) refuse('PASS_COMMIT_INVALID', `${option} ${JSON.stringify(value)} is not a commit in HEAD's history.`);
+  const commit = typeof value === 'string' && /^[0-9a-f]{4,64}$|^HEAD$/u.test(value) ? await fullCommit(root, value) : '';
+  if (!await inHeadHistory(root, commit)) refuse('PASS_COMMIT_INVALID', `${option} ${JSON.stringify(value)} is not a commit in HEAD's history.`);
   return commit;
 }
 
